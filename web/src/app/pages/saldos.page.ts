@@ -1,10 +1,10 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { ApiService } from '../api.service';
+import { ApiService, errorMessage } from '../api.service';
 import {
   addMonths, compact, daysInMonth, firstDay, isWeekend, lastDay, longDate, money, monthShort, monthShortYear, monthTitle,
-  dayMonth, monthName, weekdayShort,
+  dayMonth, monthName, parseCents, weekdayShort,
 } from '../fmt';
-import { Projection } from '../models';
+import { MovementRequest, Projection } from '../models';
 import { Category, Entry, Store } from '../store';
 
 type Mode = 'dia' | 'movimento' | 'mensal';
@@ -109,9 +109,20 @@ interface Row {
             <div class="linha" [class.hoje]="r.today" [class.fds]="r.weekend && !r.today" [class.negativa]="(r.balance ?? 0) < 0 && !r.today">
               <span class="dia"><b>{{ r.label }}</b><small>{{ r.sub }}</small></span>
               @for (c of cols; track c.key) {
-                <span class="col" [class.vazio]="!r.values[c.key]" [class.verde]="c.key === 'entrada' && r.values[c.key] > 0">
-                  {{ r.values[c.key] ? money(r.values[c.key]) : '—' }}
-                </span>
+                @if (mode() !== 'mensal' && editing()?.day === r.key && editing()?.cat === c.key) {
+                  <span class="col">
+                    <input class="celula" [placeholder]="hint(c.key)" [disabled]="saving()"
+                      (keydown.enter)="commit($any($event.target).value)" (keydown.escape)="editing.set(null)"
+                      (blur)="commit($any($event.target).value)" />
+                  </span>
+                } @else {
+                  <span class="col editavel" [class.vazio]="!r.values[c.key]" [class.verde]="c.key === 'entrada' && r.values[c.key] > 0"
+                    [attr.role]="mode() !== 'mensal' ? 'button' : null" [attr.tabindex]="mode() !== 'mensal' ? 0 : null"
+                    [attr.title]="mode() !== 'mensal' ? 'Clique para lançar ' + c.label + ' neste dia' : null"
+                    (click)="edit(r.key, c.key)" (keydown.enter)="edit(r.key, c.key)">
+                    {{ r.values[c.key] ? money(r.values[c.key]) : '—' }}
+                  </span>
+                }
               }
               <span class="col saldo" [class.neg]="(r.balance ?? 0) < 0">{{ r.balance === null ? '—' : money(r.balance) }}</span>
             </div>
@@ -154,6 +165,7 @@ interface Row {
         </div>
       </div>
     </div>
+    @if (aviso(); as a) { <div class="aviso" [class.erro]="a.erro">{{ a.texto }}</div> }
   `,
   styles: `
     .meses { padding: 16px 20px 12px; display: flex; flex-direction: column; gap: 12px; }
@@ -198,6 +210,13 @@ interface Row {
     .rodape .dia { font-weight: 600; font-size: 12px; color: var(--texto-suave); }
     .rodape .col { font-family: var(--mono); font-weight: 600; font-size: 13px; }
     .lateral .painel > .linha:last-child { border-bottom: 0; }
+    .principal .linha .col.editavel { cursor: cell; align-self: stretch; margin: 0 -6px; padding: 0 6px; }
+    .principal .linha .col.editavel:hover { box-shadow: inset 0 0 0 1.5px var(--marca); border-radius: 6px; background: var(--superficie); }
+    .celula { width: 100%; height: 30px; text-align: right; font-family: var(--mono); font-size: 14px; border: 1.5px solid var(--marca);
+      border-radius: 6px; padding: 0 8px; outline: 0; background: var(--superficie); }
+    .aviso { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 40; padding: 10px 16px; border-radius: 10px;
+      background: var(--texto); color: #fff; font-size: 13px; box-shadow: 0 12px 32px rgba(0,0,0,.18); }
+    .aviso.erro { background: var(--negativo); }
   `,
 })
 export class SaldosPage {
@@ -376,6 +395,100 @@ export class SaldosPage {
     }
     return out;
   });
+
+  // ---------- Edição direta das células (como numa planilha) ----------
+  protected readonly editing = signal<{ day: string; cat: Category } | null>(null);
+  protected readonly saving = signal(false);
+  protected readonly aviso = signal<{ texto: string; erro: boolean } | null>(null);
+  private avisoTimer: ReturnType<typeof setTimeout> | undefined;
+
+  protected hint(cat: Category): string {
+    return cat === 'economia' ? 'valor (− resgata)' : 'valor e descrição';
+  }
+
+  edit(day: string, cat: Category) {
+    if (this.mode() === 'mensal' || this.saving()) return;
+    this.editing.set({ day, cat });
+    setTimeout(() => document.querySelector<HTMLInputElement>('input.celula')?.focus());
+  }
+
+  /** "45,90 padaria" vira valor + descrição. Cria o lançamento da categoria no dia da célula. */
+  async commit(text: string) {
+    const cell = this.editing();
+    if (!cell || this.saving()) return;
+    const raw = (text ?? '').trim();
+    if (!raw) { this.editing.set(null); return; }
+    const match = raw.match(/^([+\-−]?\s*(?:R\$\s*)?[\d.,]+)\s*(.*)$/);
+    const cents = match ? parseCents(match[1].replace('−', '-').replace(/\s/g, '')) : NaN;
+    if (!match || !cents || Number.isNaN(cents)) { this.toast('Digite um valor, por exemplo 45,90 ou 45,90 padaria', true); return; }
+    const description = match[2].trim() || null;
+    const accounts = this.store.accounts().filter((a) => !a.archived);
+    const main = accounts.find((a) => a.type === 'CHECKING') ?? accounts.find((a) => a.type !== 'RESERVE');
+    const wallet = accounts.find((a) => a.type === 'WALLET') ?? main;
+    const reserve = accounts.find((a) => a.type === 'RESERVE');
+    const card = this.store.cards().find((c) => !c.archived);
+    const amount = Math.abs(cents);
+    const base = { amountCents: amount, occurredOn: cell.day, tagIds: [] as string[] };
+    let body: MovementRequest;
+    let msg: string;
+    switch (cell.cat) {
+      case 'entrada':
+        if (!main) return this.toast('Cadastre uma conta antes', true);
+        body = { ...base, kind: 'INCOME', accountId: main.id, description: description ?? 'Entrada' };
+        msg = `Entrada de ${money(amount)} em ${main.name}`;
+        break;
+      case 'saida':
+        if (!main) return this.toast('Cadastre uma conta antes', true);
+        body = { ...base, kind: 'EXPENSE', accountId: main.id, description: description ?? 'Saída' };
+        msg = `Saída de ${money(amount)} em ${main.name}`;
+        break;
+      case 'diario':
+        if (!wallet) return this.toast('Cadastre uma conta antes', true);
+        body = { ...base, kind: 'EXPENSE', accountId: wallet.id, description: description ?? 'Gasto do dia' };
+        msg = `Gasto de ${money(amount)} em ${wallet.name}`;
+        break;
+      case 'economia': {
+        if (!main || !reserve) return this.toast('Crie um destino na tela Economias antes', true);
+        const resgate = cents < 0;
+        body = {
+          ...base, kind: 'TRANSFER', accountId: resgate ? reserve.id : main.id, destinationAccountId: resgate ? main.id : reserve.id,
+          description: description ?? (resgate ? 'Resgate' : reserve.name),
+        };
+        msg = resgate ? `Resgate de ${money(amount)} de ${reserve.name}` : `${money(amount)} guardados em ${reserve.name}`;
+        break;
+      }
+      default: {
+        if (!card) return this.toast('Cadastre um cartão antes', true);
+        body = { ...base, kind: 'EXPENSE', cardId: card.id, description: description ?? 'Compra no cartão' };
+        msg = `Compra de ${money(amount)} no ${card.name}`;
+      }
+    }
+    this.saving.set(true);
+    try {
+      const created = await this.api.createMovement(body);
+      await this.store.reload();
+      await this.refreshProjection();
+      const inv = created[0]?.invoiceId ? this.store.invoiceById().get(created[0].invoiceId) : undefined;
+      if (inv) msg += ` · entra na fatura que vence ${dayMonth(inv.dueDate)}`;
+      this.toast(msg, false);
+      this.editing.set(null);
+    } catch (e) {
+      this.toast(errorMessage(e), true);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private async refreshProjection() {
+    const p = this.proj();
+    if (p) this.proj.set(await this.api.projection(p.from, p.to));
+  }
+
+  private toast(texto: string, erro: boolean) {
+    this.aviso.set({ texto, erro });
+    clearTimeout(this.avisoTimer);
+    this.avisoTimer = setTimeout(() => this.aviso.set(null), erro ? 4000 : 3000);
+  }
 
   shift(n: number) {
     const s = addMonths(this.start(), n);
