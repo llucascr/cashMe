@@ -49,7 +49,7 @@ export class LoginPage {
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           });
       this.auth.save(res);
-      this.router.navigateByUrl('/hoje');
+      this.router.navigateByUrl('/saldos');
     } catch (e) {
       this.error.set(errorMessage(e));
     } finally {

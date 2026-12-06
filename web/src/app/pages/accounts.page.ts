@@ -8,6 +8,7 @@ import { brl, dateBr, fromCents, toCents, todayIso } from '../money';
   selector: 'app-accounts',
   imports: [FormsModule],
   template: `
+    <div class="apoio">
     <h1>Contas</h1>
     @if (error()) { <div class="error">{{ error() }}</div> }
     <div class="card">
@@ -45,6 +46,7 @@ import { brl, dateBr, fromCents, toCents, todayIso } from '../money';
           } @empty { <tr><td colspan="5" class="muted">Nenhuma conta ainda.</td></tr> }
         </tbody>
       </table>
+    </div>
     </div>
   `,
 })
@@ -88,11 +90,18 @@ export class AccountsPage implements OnInit {
     this.archived = false;
   }
 
+  /** Meta e descrição (editadas na tela Economias) seguem como estão. */
+  private keep() {
+    const a = this.list().find((x) => x.id === this.editingId);
+    return { goalCents: a?.goalCents ?? null, description: a?.description ?? null };
+  }
+
   async save() {
     try {
       await this.api.saveAccount({
         name: this.name, type: this.type, initialBalanceCents: toCents(this.balance),
         initialBalanceDate: this.balanceDate, archived: this.archived,
+        ...this.keep(),
       }, this.editingId || undefined);
       this.reset();
       this.error.set('');

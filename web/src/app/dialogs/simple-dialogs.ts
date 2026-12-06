@@ -1,0 +1,302 @@
+import { Component, OnInit, OutputEmitterRef, computed, inject, input, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ApiService, errorMessage } from '../api.service';
+import { money, monthName, parseCents, dayMonthSpace } from '../fmt';
+import { Account, Card, CardColor, Invoice, Movement, Tag } from '../models';
+import { Store, TAG_PALETTE, tagStyle } from '../store';
+
+abstract class Base {
+  protected readonly store = inject(Store);
+  protected readonly api = inject(ApiService);
+  abstract readonly close: OutputEmitterRef<void>;
+  protected readonly error = signal('');
+  protected readonly busy = signal(false);
+
+  protected async run(fn: () => Promise<unknown>) {
+    this.error.set('');
+    this.busy.set(true);
+    try {
+      await fn();
+      await this.store.reload();
+      this.close.emit();
+    } catch (e) {
+      this.error.set(errorMessage(e).replace(/^Error: /, ''));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}
+
+/** "Nova tag · diálogo (web)" do Figma. */
+@Component({
+  selector: 'app-tag-dialog',
+  imports: [FormsModule],
+  template: `
+    <div class="fundo-dialogo" (click)="close.emit()">
+      <form class="dialogo" (click)="$event.stopPropagation()" (ngSubmit)="save()">
+        <div class="topo">
+          <h2>{{ tag() ? 'Editar tag' : 'Nova tag' }}</h2><span class="spacer"></span>
+          <button type="button" class="fechar" (click)="close.emit()" aria-label="Fechar">✕</button>
+        </div>
+        @if (error()) { <div class="erro">{{ error() }}</div> }
+        <label class="campo"><span>Nome</span><input [(ngModel)]="name" name="name" maxlength="40" autofocus /></label>
+        <div class="campo" style="gap:8px">
+          <span>Cor</span>
+          <div class="cores">
+            @for (p of palette; track p.color) {
+              <button type="button" [style.background]="p.color" [class.ativo]="color === p.color" [attr.aria-label]="p.name" (click)="color = p.color"></button>
+            }
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="rotulo-campo">Prévia</span>
+          <span class="tag" [style.color]="style(color).color" [style.background]="style(color).background">
+            <span class="h">#</span><span class="n">{{ name.trim() || 'nome' }}</span>
+          </span>
+        </div>
+        <div class="acoes">
+          @if (tag(); as t) { <button type="button" class="btn perigo" (click)="remove(t)" [disabled]="busy()">Excluir</button><span class="spacer"></span> }
+          <button type="button" class="btn secundario" (click)="close.emit()">Cancelar</button>
+          <button type="submit" class="btn primario" [disabled]="busy() || !name.trim()">{{ tag() ? 'Salvar' : 'Criar tag' }}</button>
+        </div>
+      </form>
+    </div>
+  `,
+})
+export class TagDialog extends Base implements OnInit {
+  readonly close = output<void>();
+  readonly tag = input<Tag | null>(null);
+  protected readonly palette = TAG_PALETTE;
+  protected style = tagStyle;
+  name = '';
+  color = TAG_PALETTE[3].color;
+
+  ngOnInit() {
+    const t = this.tag();
+    if (t) { this.name = t.name; this.color = t.color.toUpperCase(); }
+  }
+  save() { return this.run(() => this.api.saveTag({ name: this.name.trim(), color: this.color }, this.tag()?.id)); }
+  remove(t: Tag) {
+    if (!confirm(`Excluir a tag #${t.name}? Ela sai de todos os lançamentos.`)) return;
+    return this.run(() => this.api.deleteTag(t.id));
+  }
+}
+
+/** Novo cartão / editar cartão. */
+@Component({
+  selector: 'app-card-dialog',
+  imports: [FormsModule],
+  template: `
+    <div class="fundo-dialogo" (click)="close.emit()">
+      <form class="dialogo largo" (click)="$event.stopPropagation()" (ngSubmit)="save()">
+        <div class="topo">
+          <h2>{{ card() ? 'Editar cartão' : 'Novo cartão' }}</h2><span class="spacer"></span>
+          <button type="button" class="fechar" (click)="close.emit()" aria-label="Fechar">✕</button>
+        </div>
+        @if (error()) { <div class="erro">{{ error() }}</div> }
+        <div class="linha-campos">
+          <label class="campo"><span>Apelido</span><input [(ngModel)]="name" name="name" placeholder="Cartão principal" /></label>
+          <label class="campo" style="flex:0 0 120px"><span>Final</span><input [(ngModel)]="lastDigits" name="last" maxlength="4" placeholder="1234" /></label>
+        </div>
+        <div class="linha-campos">
+          <label class="campo"><span>Limite (R$)</span><input [(ngModel)]="limit" name="limit" inputmode="decimal" /></label>
+          <label class="campo"><span>Fecha dia</span><input type="number" min="1" max="31" [(ngModel)]="closingDay" name="closing" /></label>
+          <label class="campo"><span>Vence dia</span><input type="number" min="1" max="31" [(ngModel)]="dueDay" name="due" /></label>
+        </div>
+        <div class="linha-campos">
+          <label class="campo"><span>Paga pela conta</span>
+            <select [(ngModel)]="paymentAccountId" name="acc">
+              @for (a of accounts(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+            </select>
+          </label>
+          <label class="campo"><span>Tipo</span>
+            <select [(ngModel)]="virtual" name="virtual">
+              <option [ngValue]="false">crédito</option>
+              <option [ngValue]="true">virtual</option>
+            </select>
+          </label>
+        </div>
+        <div class="campo" style="gap:8px">
+          <span>Cor</span>
+          <div class="cores">
+            @for (c of colors; track c.v) {
+              <button type="button" [style.background]="c.css" [class.ativo]="color === c.v" [attr.aria-label]="c.l" (click)="color = c.v"></button>
+            }
+          </div>
+        </div>
+        <div class="acoes">
+          @if (card(); as c) { <button type="button" class="btn perigo" (click)="archive(c)" [disabled]="busy()">Arquivar</button><span class="spacer"></span> }
+          <button type="button" class="btn secundario" (click)="close.emit()">Cancelar</button>
+          <button type="submit" class="btn primario" [disabled]="busy()">{{ card() ? 'Salvar' : 'Criar cartão' }}</button>
+        </div>
+      </form>
+    </div>
+  `,
+})
+export class CardDialog extends Base implements OnInit {
+  readonly close = output<void>();
+  readonly card = input<Card | null>(null);
+  protected readonly accounts = computed(() => this.store.accounts().filter((a) => !a.archived && a.type !== 'RESERVE'));
+  protected readonly colors: { v: CardColor; l: string; css: string }[] = [
+    { v: 'VIOLET', l: 'Violeta', css: 'var(--cartao-violeta)' },
+    { v: 'GREEN', l: 'Verde', css: 'var(--cartao-verde)' },
+    { v: 'GRAPHITE', l: 'Grafite', css: 'var(--cartao-grafite)' },
+  ];
+  name = '';
+  lastDigits = '';
+  limit = '';
+  closingDay = 1;
+  dueDay = 10;
+  paymentAccountId = '';
+  virtual = false;
+  color: CardColor = 'VIOLET';
+
+  ngOnInit() {
+    const c = this.card();
+    this.paymentAccountId = c?.paymentAccountId ?? this.accounts()[0]?.id ?? '';
+    if (!c) return;
+    Object.assign(this, {
+      name: c.name, lastDigits: c.lastDigits ?? '', limit: (c.limitCents / 100).toFixed(2).replace('.', ','),
+      closingDay: c.closingDay, dueDay: c.dueDay, virtual: c.virtual, color: c.color,
+    });
+  }
+  save() {
+    return this.run(async () => {
+      if (this.lastDigits && !/^\d{4}$/.test(this.lastDigits)) throw new Error('O final do cartão tem 4 números');
+      await this.api.saveCard({
+        name: this.name.trim(), limitCents: parseCents(this.limit) || 0, closingDay: this.closingDay, dueDay: this.dueDay,
+        paymentAccountId: this.paymentAccountId, archived: false, lastDigits: this.lastDigits || null, color: this.color, virtual: this.virtual,
+      }, this.card()?.id);
+    });
+  }
+  archive(c: Card) { return this.run(() => this.api.archiveCard(c.id)); }
+}
+
+/** Destino de economia (conta do tipo reserva) com meta opcional. */
+@Component({
+  selector: 'app-reserve-dialog',
+  imports: [FormsModule],
+  template: `
+    <div class="fundo-dialogo" (click)="close.emit()">
+      <form class="dialogo" (click)="$event.stopPropagation()" (ngSubmit)="save()">
+        <div class="topo">
+          <h2>{{ account() ? 'Editar destino' : 'Novo destino' }}</h2><span class="spacer"></span>
+          <button type="button" class="fechar" (click)="close.emit()" aria-label="Fechar">✕</button>
+        </div>
+        @if (error()) { <div class="erro">{{ error() }}</div> }
+        <label class="campo"><span>Nome</span><input [(ngModel)]="name" name="name" placeholder="Reserva de emergência" /></label>
+        <label class="campo"><span>Descrição</span><input [(ngModel)]="description" name="desc" placeholder="Poupança · rende 100% do CDI" /></label>
+        <div class="linha-campos">
+          <label class="campo"><span>Já tem (R$)</span><input [(ngModel)]="initial" name="initial" inputmode="decimal" /></label>
+          <label class="campo"><span>Meta (R$, opcional)</span><input [(ngModel)]="goal" name="goal" inputmode="decimal" /></label>
+        </div>
+        <div class="acoes">
+          <button type="button" class="btn secundario" (click)="close.emit()">Cancelar</button>
+          <button type="submit" class="btn primario" [disabled]="busy() || !name.trim()">Salvar</button>
+        </div>
+      </form>
+    </div>
+  `,
+})
+export class ReserveDialog extends Base implements OnInit {
+  readonly close = output<void>();
+  readonly account = input<Account | null>(null);
+  name = '';
+  description = '';
+  initial = '';
+  goal = '';
+
+  ngOnInit() {
+    const a = this.account();
+    if (!a) return;
+    this.name = a.name;
+    this.description = a.description ?? '';
+    this.initial = (a.initialBalanceCents / 100).toFixed(2).replace('.', ',');
+    this.goal = a.goalCents ? (a.goalCents / 100).toFixed(2).replace('.', ',') : '';
+  }
+  save() {
+    const a = this.account();
+    return this.run(() => this.api.saveAccount({
+      name: this.name.trim(), type: 'RESERVE', initialBalanceCents: parseCents(this.initial) || 0,
+      initialBalanceDate: a?.initialBalanceDate, archived: false, goalCents: this.goal ? parseCents(this.goal) : null,
+      description: this.description.trim() || null,
+    }, a?.id));
+  }
+}
+
+/** Fatura completa de um cartão, com pagar / desfazer pagamento. */
+@Component({
+  selector: 'app-invoice-dialog',
+  template: `
+    <div class="fundo-dialogo" (click)="close.emit()">
+      <div class="dialogo largo" (click)="$event.stopPropagation()">
+        <div class="topo">
+          <h2>{{ card()?.name }}</h2><span class="spacer"></span>
+          <button type="button" class="fechar" (click)="close.emit()" aria-label="Fechar">✕</button>
+        </div>
+        @if (error()) { <div class="erro">{{ error() }}</div> }
+        <div class="segmento" style="overflow-x:auto">
+          @for (i of invoices(); track i.id) {
+            <button type="button" [class.ativo]="i.id === selected()?.id" (click)="select(i)">{{ label(i) }}</button>
+          }
+        </div>
+        @if (selected(); as inv) {
+          <div style="display:flex;align-items:flex-end">
+            <div>
+              <p class="suave" style="font-size:12px;font-weight:500">Fatura de {{ monthName(inv.referenceMonth) }}</p>
+              <p class="mono" style="font-size:20px;font-weight:600">{{ money(inv.totalCents) }}</p>
+            </div>
+            <span class="spacer"></span>
+            <p class="suave" style="font-size:12px;text-align:right">fecha {{ day(inv.closingDate) }}<br /><b style="color:var(--texto);font-weight:500">vence {{ day(inv.dueDate) }}</b></p>
+          </div>
+          <div class="painel" style="max-height:320px;overflow:auto">
+            @for (m of items(); track m.id) {
+              <div class="lanc" style="cursor:default;height:48px">
+                <div class="data"><span class="d">{{ m.occurredOn.slice(8, 10) }}</span></div>
+                <div class="texto"><span class="t">{{ m.description || 'Compra' }}{{ m.installmentNumber ? ' · parcela ' + m.installmentNumber + ' de ' + m.installmentsCount : '' }}</span></div>
+                <div class="valor">{{ money(-m.amountCents) }}</div>
+              </div>
+            } @empty { <div class="vazio-lista">Nenhuma compra nesta fatura</div> }
+          </div>
+          <div class="acoes">
+            <span class="suave" style="font-size:13px">{{ inv.status === 'PAID' ? 'Paga' : inv.status === 'CLOSED' ? 'Fechada' : 'Aberta' }}</span>
+            <span class="spacer"></span>
+            @if (inv.status === 'PAID') {
+              <button class="btn secundario" (click)="unpay(inv)" [disabled]="busy()">Desfazer pagamento</button>
+            } @else if (inv.totalCents > 0) {
+              <button class="btn primario" (click)="pay(inv)" [disabled]="busy()">Pagar fatura</button>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  `,
+})
+export class InvoiceDialog extends Base implements OnInit {
+  readonly close = output<void>();
+  readonly cardId = input.required<string>();
+  protected readonly card = computed(() => this.store.cardById().get(this.cardId()));
+  protected readonly invoices = computed(() => this.store.invoices().filter((i) => i.cardId === this.cardId()));
+  protected readonly selected = signal<Invoice | null>(null);
+  protected readonly items = signal<Movement[]>([]);
+  protected money = money;
+  protected monthName = monthName;
+  protected day = dayMonthSpace;
+
+  ngOnInit() {
+    const current = this.store.currentMonth();
+    const list = this.invoices();
+    const inv = list.find((i) => i.referenceMonth === current) ?? list.find((i) => i.status !== 'PAID') ?? list[list.length - 1];
+    if (inv) this.select(inv);
+  }
+  label(i: Invoice) {
+    const m = monthName(i.referenceMonth).slice(0, 3);
+    return i.referenceMonth.slice(0, 4) === this.store.currentMonth().slice(0, 4) ? m : `${m}/${i.referenceMonth.slice(2, 4)}`;
+  }
+  async select(i: Invoice) {
+    this.selected.set(i);
+    this.items.set(await this.api.invoiceMovements(i.id));
+  }
+  pay(i: Invoice) { return this.run(() => this.api.payInvoice(i.id, {})); }
+  unpay(i: Invoice) { return this.run(() => this.api.unpayInvoice(i.id)); }
+}

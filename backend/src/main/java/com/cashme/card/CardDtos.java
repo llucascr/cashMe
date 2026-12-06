@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
@@ -21,11 +22,14 @@ public final class CardDtos {
             @Min(1) @Max(31) int closingDay,
             @Min(1) @Max(31) int dueDay,
             @NotNull UUID paymentAccountId,
-            boolean archived) {
+            boolean archived,
+            @Pattern(regexp = "\\d{4}") String lastDigits,
+            @Pattern(regexp = "VIOLET|GREEN|GRAPHITE") String color,
+            boolean virtual) {
     }
 
     public record CardResponse(UUID id, String name, long limitCents, long availableLimitCents, int closingDay,
-            int dueDay, UUID paymentAccountId, boolean archived) {
+            int dueDay, UUID paymentAccountId, boolean archived, String lastDigits, String color, boolean virtual) {
     }
 
     public record InvoiceResponse(UUID id, UUID cardId, String referenceMonth, LocalDate closingDate,

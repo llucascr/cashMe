@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 public final class AccountDtos {
@@ -18,10 +19,13 @@ public final class AccountDtos {
             @NotNull AccountType type,
             long initialBalanceCents,
             LocalDate initialBalanceDate,
-            boolean archived) {
+            boolean archived,
+            @PositiveOrZero Long goalCents,
+            @Size(max = 120) String description) {
     }
 
     public record AccountResponse(UUID id, String name, AccountType type, long initialBalanceCents,
-            LocalDate initialBalanceDate, boolean archived, long balanceTodayCents) {
+            LocalDate initialBalanceDate, boolean archived, long balanceTodayCents, Long goalCents,
+            String description) {
     }
 }
