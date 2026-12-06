@@ -8,6 +8,7 @@ import { brl, dateBr, fromCents, toCents, todayIso } from '../money';
   selector: 'app-recurrences',
   imports: [FormsModule],
   template: `
+    <div class="apoio">
     <h1>Recorrências</h1>
     @if (error()) { <div class="error">{{ error() }}</div> }
     <div class="card">
@@ -72,6 +73,7 @@ import { brl, dateBr, fromCents, toCents, todayIso } from '../money';
           } @empty { <tr><td colspan="7" class="muted">Nenhuma recorrência ainda.</td></tr> }
         </tbody>
       </table>
+    </div>
     </div>
   `,
 })

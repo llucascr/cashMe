@@ -100,10 +100,13 @@ public class AccountController {
         account.setInitialBalanceCents(req.initialBalanceCents());
         account.setInitialBalanceDate(req.initialBalanceDate() != null ? req.initialBalanceDate() : today);
         account.setArchived(req.archived());
+        account.setGoalCents(req.goalCents());
+        account.setDescription(req.description() != null && !req.description().isBlank() ? req.description().trim() : null);
     }
 
     private static AccountResponse toResponse(Account a, long balance) {
         return new AccountResponse(a.getId(), a.getName(), a.getType(), a.getInitialBalanceCents(),
-                a.getInitialBalanceDate(), a.isArchived(), balance);
+                a.getInitialBalanceDate(), a.isArchived(), balance, a.getGoalCents(),
+                a.getDescription());
     }
 }

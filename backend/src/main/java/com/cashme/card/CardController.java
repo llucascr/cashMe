@@ -176,12 +176,16 @@ public class CardController {
         card.setDueDay((short) req.dueDay());
         card.setPaymentAccountId(accounts.get(card.getUserId(), req.paymentAccountId()).getId());
         card.setArchived(req.archived());
+        card.setLastDigits(req.lastDigits());
+        card.setColor(req.color() != null ? req.color() : "VIOLET");
+        card.setVirtual(req.virtual());
     }
 
     private CardResponse toResponse(CreditCard c) {
         long used = c.getId() == null ? 0 : invoices.usedLimitOf(c.getId());
         return new CardResponse(c.getId(), c.getName(), c.getLimitCents(), c.getLimitCents() - used,
-                c.getClosingDay(), c.getDueDay(), c.getPaymentAccountId(), c.isArchived());
+                c.getClosingDay(), c.getDueDay(), c.getPaymentAccountId(), c.isArchived(), c.getLastDigits(),
+                c.getColor(), c.isVirtual());
     }
 
     private InvoiceResponse toResponse(Invoice i, LocalDate today) {

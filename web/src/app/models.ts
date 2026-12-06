@@ -11,12 +11,16 @@ export interface AuthResponse { accessToken: string; refreshToken: string; expir
 export interface Account {
   id: string; name: string; type: AccountType; initialBalanceCents: number;
   initialBalanceDate: string; archived: boolean; balanceTodayCents: number;
+  goalCents: number | null; description: string | null;
 }
 
 export interface Card {
   id: string; name: string; limitCents: number; availableLimitCents: number;
   closingDay: number; dueDay: number; paymentAccountId: string; archived: boolean;
+  lastDigits: string | null; color: CardColor; virtual: boolean;
 }
+
+export type CardColor = 'VIOLET' | 'GREEN' | 'GRAPHITE';
 
 export interface Invoice {
   id: string; cardId: string; referenceMonth: string; closingDate: string; dueDate: string;

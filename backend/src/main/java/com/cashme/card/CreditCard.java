@@ -32,6 +32,9 @@ public class CreditCard {
     private short dueDay;
     private UUID paymentAccountId;
     private boolean archived;
+    private String lastDigits;
+    private String color = "VIOLET";
+    private boolean virtual;
 
     @CreationTimestamp
     @Column(updatable = false)

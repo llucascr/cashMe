@@ -37,6 +37,8 @@ public class Account {
     private long initialBalanceCents;
     private LocalDate initialBalanceDate;
     private boolean archived;
+    private Long goalCents;
+    private String description;
 
     @CreationTimestamp
     @Column(updatable = false)

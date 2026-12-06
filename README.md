@@ -5,7 +5,7 @@ App de finanças pessoais que olha para frente: projeta o saldo dia a dia pelos 
 | Pasta | O que é |
 |---|---|
 | `backend/` | API em Spring Boot 4 (Java 21), PostgreSQL + Flyway, Spring Security com JWT, contrato OpenAPI. Todas as regras de cálculo ficam aqui. |
-| `web/` | Front Angular 22 **simples, só para testar** as funcionalidades da API. |
+| `web/` | Front Angular 22 com as telas do Figma (Saldos, Lançamentos, Cartões, Economias e Tags), usando a API de verdade. |
 | `ios/` | App SwiftUI **de teste** (iOS 17+), com cliente Swift gerado do OpenAPI e gráfico em Swift Charts. Veja `ios/README.md`. |
 
 ## Rodando local
@@ -24,6 +24,9 @@ mvn spring-boot:run
 cd ../web
 npm install
 npm start
+
+# 4. (opcional) dados de demonstração iguais aos do Figma: demo@cashme.dev / cashme123
+node scripts/seed-demo.mjs
 ```
 
 Variáveis da API: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (mínimo 32 caracteres; **troque em produção**), `CORS_ORIGINS`, `PORT`.
