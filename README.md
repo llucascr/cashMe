@@ -6,7 +6,7 @@ App de finanças pessoais que olha para frente: projeta o saldo dia a dia pelos 
 |---|---|
 | `backend/` | API em Spring Boot 4 (Java 21), PostgreSQL + Flyway, Spring Security com JWT, contrato OpenAPI. Todas as regras de cálculo ficam aqui. |
 | `web/` | Front Angular 22 **simples, só para testar** as funcionalidades da API. |
-| `ios/` | (futuro) app SwiftUI. |
+| `ios/` | App SwiftUI **de teste** (iOS 17+), com cliente Swift gerado do OpenAPI e gráfico em Swift Charts. Veja `ios/README.md`. |
 
 ## Rodando local
 
@@ -62,6 +62,6 @@ O contrato completo fica em `/v3/api-docs` (OpenAPI 3) com a API rodando.
 
 ## Ainda não feito
 
-- Sign in with Apple (a tabela já tem `apple_sub`); entra junto com o app iOS.
+- Sign in with Apple (a tabela já tem `apple_sub`); o app iOS de teste ainda usa email e senha.
 - Cliente TypeScript gerado do OpenAPI e Angular Material/ECharts: o front atual é só para teste, com cliente escrito à mão e gráfico em SVG.
 - Testcontainers: os testes usam um PostgreSQL local (`cashme_test`).

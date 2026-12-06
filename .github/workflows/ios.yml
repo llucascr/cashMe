@@ -1,0 +1,39 @@
+name: iOS
+
+on:
+  push:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+jobs:
+  kit-linux:
+    name: CashMeKit (swift test no Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    defaults:
+      run:
+        working-directory: ios/CashMeKit
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+
+  app-macos:
+    name: App (xcodebuild no simulador)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Escolher o Xcode mais novo
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version
+      - name: Gerar projeto
+        working-directory: ios/CashMe
+        run: brew install xcodegen && xcodegen generate
+      - name: Build
+        working-directory: ios/CashMe
+        run: |
+          xcodebuild build -project CashMe.xcodeproj -scheme CashMe \
+            -destination 'generic/platform=iOS Simulator' \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E 'error:|warning: .*CashMe/|BUILD' || true
+          grep -q 'BUILD SUCCEEDED' build.log

@@ -1,0 +1,7 @@
+# Gera os tipos e o cliente a partir do contrato da API (openapi.json, exportado de /v3/api-docs).
+# Para atualizar o contrato: ios/scripts/update-openapi.sh com a API rodando.
+generate:
+  - types
+  - client
+accessModifier: public
+namingStrategy: idiomatic

@@ -1,0 +1,47 @@
+# Projeto Xcode gerado com XcodeGen (https://github.com/yonaskolb/XcodeGen).
+# O CashMe.xcodeproj já vem gerado no repositório; rode `xcodegen` aqui só se mudar este arquivo
+# ou adicionar/remover arquivos .swift.
+name: CashMe
+options:
+  bundleIdPrefix: com.cashme
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: pt-BR
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  CashMeKit:
+    path: ../CashMeKit
+targets:
+  CashMe:
+    type: application
+    platform: iOS
+    scheme: {}
+    sources:
+      - CashMe
+    dependencies:
+      - package: CashMeKit
+        product: CashMeCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cashme.app
+        TARGETED_DEVICE_FAMILY: "1"
+        # Assinatura automática: escolha seu time em Signing & Capabilities para rodar no iPhone.
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: CashMe/Info.plist
+      properties:
+        CFBundleDisplayName: CashMe
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # App de teste: permite http para falar com a API local (localhost ou IP do Mac na rede).
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: O CashMe de teste conversa com a API rodando no seu Mac pela rede local.

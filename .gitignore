@@ -9,3 +9,10 @@ web/.angular/
 .vscode/
 *.iml
 .DS_Store
+# ios
+ios/CashMeKit/.build/
+ios/CashMeKit/.swiftpm/
+ios/CashMe/CashMe.xcodeproj/
+ios/CashMe/CashMe/Info.plist
+DerivedData/
+xcuserdata/

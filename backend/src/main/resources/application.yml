@@ -36,5 +36,7 @@ management:
         include: health
 
 springdoc:
+  # respostas declaradas como application/json (e não */*) para os clientes gerados do OpenAPI
+  default-produces-media-type: application/json
   swagger-ui:
     path: /swagger-ui.html
