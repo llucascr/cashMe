@@ -10,7 +10,7 @@ App SwiftUI nativo **só para testar** a API, com as mesmas telas do front web: 
 
 ## Rodando no Mac
 
-Pré-requisitos: Xcode 16 ou mais novo, Homebrew, e a API rodando (veja o README da raiz: `docker compose up -d` e `cd backend && mvn spring-boot:run`).
+Pré-requisitos: Xcode 16 ou mais novo, Homebrew, e a API rodando (veja o README da raiz: `cd backend && docker compose up -d && mvn spring-boot:run`).
 
 ```bash
 ios/scripts/bootstrap.sh     # instala o XcodeGen se faltar, gera CashMe.xcodeproj e abre no Xcode

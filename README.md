@@ -14,14 +14,14 @@ Pré-requisitos: Java 21+, Maven, Node 22+, Docker (ou um PostgreSQL 16 local).
 
 ```bash
 # 1. banco (cria cashme e cashme_test, usuário/senha cashme)
+cd backend
 docker compose up -d
 
 # 2. API em http://localhost:8080 (Swagger em /swagger-ui.html)
-cd backend
 mvn spring-boot:run
 
 # 3. front de teste em http://localhost:4200 (proxy de /api para a 8080)
-cd web
+cd ../web
 npm install
 npm start
 ```

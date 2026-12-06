@@ -10,6 +10,6 @@ services:
       - "5432:5432"
     volumes:
       - cashme-db:/var/lib/postgresql/data
-      - ./backend/db/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+      - ./db/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
 volumes:
   cashme-db:
