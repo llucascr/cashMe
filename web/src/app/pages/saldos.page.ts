@@ -6,6 +6,7 @@ import {
 } from '../fmt';
 import { MovementRequest, Projection } from '../models';
 import { Category, Entry, Store } from '../store';
+import { Dialogs } from '../ui';
 
 type Mode = 'dia' | 'movimento' | 'mensal';
 const COLS: { key: Category; label: string; color: string }[] = [
@@ -109,18 +110,41 @@ interface Row {
             <div class="linha" [class.hoje]="r.today" [class.fds]="r.weekend && !r.today" [class.negativa]="(r.balance ?? 0) < 0 && !r.today">
               <span class="dia"><b>{{ r.label }}</b><small>{{ r.sub }}</small></span>
               @for (c of cols; track c.key) {
-                @if (mode() !== 'mensal' && editing()?.day === r.key && editing()?.cat === c.key) {
-                  <span class="col">
-                    <input class="celula" [placeholder]="hint(c.key)" [disabled]="saving()"
-                      (keydown.enter)="commit($any($event.target).value)" (keydown.escape)="editing.set(null)"
-                      (blur)="commit($any($event.target).value)" />
+                @if (editing()?.day === r.key && editing()?.cat === c.key) {
+                  <span class="col celula-box">
+                    @if (editing()!.items.length <= 1) {
+                      <input class="celula" [value]="editing()!.initial" [disabled]="saving()" [attr.aria-label]="c.label + ' em ' + r.key"
+                        (keydown.enter)="commit($any($event.target).value)" (keydown.escape)="cancel()"
+                        (blur)="commit($any($event.target).value)" />
+                    } @else {
+                      <span class="pop-fundo" (click)="cancel()"></span>
+                      <span class="pop" (keydown.escape)="cancel()">
+                        @for (it of editing()!.items; track it.key) {
+                          <span class="pop-linha">
+                            <small [title]="it.title">{{ it.title }}</small>
+                            <input class="celula" [value]="amount(it)" [disabled]="saving()" [attr.aria-label]="it.title"
+                              (keydown.enter)="saveItem(it, $any($event.target).value)" (change)="saveItem(it, $any($event.target).value)" />
+                            <button class="x" (click)="remove(it)" [disabled]="saving()" [attr.aria-label]="'Apagar ' + it.title">✕</button>
+                          </span>
+                        }
+                        <span class="pop-linha">
+                          <small>novo</small>
+                          <input class="celula" value="" [disabled]="saving()" aria-label="novo valor"
+                            (keydown.enter)="addItem($any($event.target).value)" (change)="addItem($any($event.target).value)" />
+                          <button class="x" (click)="cancel()" aria-label="Fechar">✓</button>
+                        </span>
+                      </span>
+                    }
                   </span>
                 } @else {
-                  <span class="col editavel" [class.vazio]="!r.values[c.key]" [class.verde]="c.key === 'entrada' && r.values[c.key] > 0"
-                    [attr.role]="mode() !== 'mensal' ? 'button' : null" [attr.tabindex]="mode() !== 'mensal' ? 0 : null"
-                    [attr.title]="mode() !== 'mensal' ? 'Clique para lançar ' + c.label + ' neste dia' : null"
-                    (click)="edit(r.key, c.key)" (keydown.enter)="edit(r.key, c.key)">
-                    {{ r.values[c.key] ? money(r.values[c.key]) : '—' }}
+                  <span class="col" [class.vazio]="!r.values[c.key]" [class.verde]="c.key === 'entrada' && r.values[c.key] > 0">
+                    @if (mode() !== 'mensal') {
+                      <span class="editavel" role="button" tabindex="0" (click)="edit(r.key, c.key)" (keydown.enter)="edit(r.key, c.key)">
+                        {{ r.values[c.key] ? money(r.values[c.key]) : '—' }}
+                      </span>
+                    } @else {
+                      {{ r.values[c.key] ? money(r.values[c.key]) : '—' }}
+                    }
                   </span>
                 }
               }
@@ -210,10 +234,19 @@ interface Row {
     .rodape .dia { font-weight: 600; font-size: 12px; color: var(--texto-suave); }
     .rodape .col { font-family: var(--mono); font-weight: 600; font-size: 13px; }
     .lateral .painel > .linha:last-child { border-bottom: 0; }
-    .principal .linha .col.editavel { cursor: cell; align-self: stretch; margin: 0 -6px; padding: 0 6px; }
-    .principal .linha .col.editavel:hover { box-shadow: inset 0 0 0 1.5px var(--marca); border-radius: 6px; background: var(--superficie); }
-    .celula { width: 100%; height: 30px; text-align: right; font-family: var(--mono); font-size: 14px; border: 1.5px solid var(--marca);
-      border-radius: 6px; padding: 0 8px; outline: 0; background: var(--superficie); }
+    .editavel { cursor: text; padding: 4px 6px; margin-right: -6px; border-radius: 6px; }
+    .editavel:hover, .editavel:focus-visible { background: rgba(15, 107, 79, .08); color: var(--marca); outline: 0; }
+    .celula-box { position: relative; }
+    .celula { width: 112px; height: 28px; text-align: right; font-family: var(--mono); font-size: 14px; font-weight: 500;
+      border: 1px solid var(--marca); border-radius: 6px; padding: 0 6px; margin-right: -6px; outline: 0; background: var(--superficie); color: var(--texto); }
+    .pop { position: absolute; right: -6px; top: -8px; z-index: 30; display: flex; flex-direction: column; gap: 6px; padding: 8px;
+      background: var(--superficie); border: 1px solid var(--borda); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.12); }
+    .pop-fundo { position: fixed; inset: 0; z-index: 29; }
+    .pop-linha { display: flex; align-items: center; gap: 6px; }
+    .pop-linha small { width: 110px; font-family: var(--sans); font-size: 12px; color: var(--texto-suave); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pop-linha .celula { margin: 0; }
+    .x { border: 0; background: none; padding: 0 2px; font-size: 12px; color: var(--texto-apagado); }
+    .x:hover { color: var(--negativo); }
     .aviso { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 40; padding: 10px 16px; border-radius: 10px;
       background: var(--texto); color: #fff; font-size: 13px; box-shadow: 0 12px 32px rgba(0,0,0,.18); }
     .aviso.erro { background: var(--negativo); }
@@ -222,6 +255,7 @@ interface Row {
 export class SaldosPage {
   protected readonly store = inject(Store);
   private readonly api = inject(ApiService);
+  private readonly dialogs = inject(Dialogs);
 
   protected readonly cols = COLS;
   protected readonly money = money;
@@ -397,81 +431,137 @@ export class SaldosPage {
   });
 
   // ---------- Edição direta das células (como numa planilha) ----------
-  protected readonly editing = signal<{ day: string; cat: Category } | null>(null);
+  protected readonly editing = signal<{ day: string; cat: Category; items: Entry[]; initial: string } | null>(null);
   protected readonly saving = signal(false);
   protected readonly aviso = signal<{ texto: string; erro: boolean } | null>(null);
   private avisoTimer: ReturnType<typeof setTimeout> | undefined;
 
-  protected hint(cat: Category): string {
-    return cat === 'economia' ? 'valor (− resgata)' : 'valor e descrição';
+  /** Lançamentos da célula que dá para editar (faturas não: abrem a fatura). */
+  private cellItems(day: string, cat: Category): Entry[] {
+    return (this.byDay(day.slice(0, 7)).get(day) ?? []).filter((e) => e.category === cat);
+  }
+
+  protected amount(e: Entry): string {
+    const v = e.category === 'economia' && e.signedCents > 0 ? -e.movement!.amountCents : e.movement!.amountCents;
+    return (v / 100).toFixed(2).replace('.', ',').replace('-', '−');
   }
 
   edit(day: string, cat: Category) {
     if (this.mode() === 'mensal' || this.saving()) return;
-    this.editing.set({ day, cat });
-    setTimeout(() => document.querySelector<HTMLInputElement>('input.celula')?.focus());
+    const items = this.cellItems(day, cat);
+    const fatura = items.find((e) => e.invoice || e.movement?.paidInvoiceId);
+    if (fatura) {
+      const cardId = fatura.invoice?.cardId ?? this.store.invoiceById().get(fatura.movement!.paidInvoiceId!)?.cardId;
+      if (cardId) this.dialogs.invoice.set(cardId);
+      return;
+    }
+    this.editing.set({ day, cat, items, initial: items.length === 1 ? this.amount(items[0]) : '' });
+    setTimeout(() => document.querySelector<HTMLInputElement>('input.celula')?.select());
   }
 
-  /** "45,90 padaria" vira valor + descrição. Cria o lançamento da categoria no dia da célula. */
+  cancel() { this.editing.set(null); }
+
+  /** Campo único: célula vazia cria, célula com um lançamento edita; apagar o valor apaga o lançamento. */
   async commit(text: string) {
     const cell = this.editing();
     if (!cell || this.saving()) return;
     const raw = (text ?? '').trim();
-    if (!raw) { this.editing.set(null); return; }
-    const match = raw.match(/^([+\-−]?\s*(?:R\$\s*)?[\d.,]+)\s*(.*)$/);
-    const cents = match ? parseCents(match[1].replace('−', '-').replace(/\s/g, '')) : NaN;
-    if (!match || !cents || Number.isNaN(cents)) { this.toast('Digite um valor, por exemplo 45,90 ou 45,90 padaria', true); return; }
-    const description = match[2].trim() || null;
-    const accounts = this.store.accounts().filter((a) => !a.archived);
-    const main = accounts.find((a) => a.type === 'CHECKING') ?? accounts.find((a) => a.type !== 'RESERVE');
-    const wallet = accounts.find((a) => a.type === 'WALLET') ?? main;
-    const reserve = accounts.find((a) => a.type === 'RESERVE');
-    const card = this.store.cards().find((c) => !c.archived);
-    const amount = Math.abs(cents);
-    const base = { amountCents: amount, occurredOn: cell.day, tagIds: [] as string[] };
-    let body: MovementRequest;
-    let msg: string;
-    switch (cell.cat) {
-      case 'entrada':
-        if (!main) return this.toast('Cadastre uma conta antes', true);
-        body = { ...base, kind: 'INCOME', accountId: main.id, description: description ?? 'Entrada' };
-        msg = `Entrada de ${money(amount)} em ${main.name}`;
-        break;
-      case 'saida':
-        if (!main) return this.toast('Cadastre uma conta antes', true);
-        body = { ...base, kind: 'EXPENSE', accountId: main.id, description: description ?? 'Saída' };
-        msg = `Saída de ${money(amount)} em ${main.name}`;
-        break;
-      case 'diario':
-        if (!wallet) return this.toast('Cadastre uma conta antes', true);
-        body = { ...base, kind: 'EXPENSE', accountId: wallet.id, description: description ?? 'Gasto do dia' };
-        msg = `Gasto de ${money(amount)} em ${wallet.name}`;
-        break;
-      case 'economia': {
-        if (!main || !reserve) return this.toast('Crie um destino na tela Economias antes', true);
-        const resgate = cents < 0;
-        body = {
-          ...base, kind: 'TRANSFER', accountId: resgate ? reserve.id : main.id, destinationAccountId: resgate ? main.id : reserve.id,
-          description: description ?? (resgate ? 'Resgate' : reserve.name),
-        };
-        msg = resgate ? `Resgate de ${money(amount)} de ${reserve.name}` : `${money(amount)} guardados em ${reserve.name}`;
-        break;
-      }
-      default: {
-        if (!card) return this.toast('Cadastre um cartão antes', true);
-        body = { ...base, kind: 'EXPENSE', cardId: card.id, description: description ?? 'Compra no cartão' };
-        msg = `Compra de ${money(amount)} no ${card.name}`;
-      }
+    const item = cell.items[0];
+    if (!item) {
+      if (!raw) return this.cancel();
+      return this.addItem(raw, true);
     }
+    if (!raw) return this.remove(item, true);
+    if (raw === cell.initial) return this.cancel();
+    return this.saveItem(item, raw, true);
+  }
+
+  private parse(raw: string): { cents: number; description: string | null } | null {
+    const match = raw.trim().match(/^([+\-−]?\s*(?:R\$\s*)?[\d.,]+)\s*(.*)$/);
+    const cents = match ? parseCents(match[1].replace('−', '-').replace(/\s/g, '')) : NaN;
+    if (!match || !cents || Number.isNaN(cents)) return null;
+    return { cents, description: match[2].trim() || null };
+  }
+
+  async saveItem(e: Entry, raw: string, close = false) {
+    const m = e.movement;
+    if (!m || this.saving()) return;
+    if (!raw.trim()) return this.remove(e, close);
+    const v = this.parse(raw);
+    if (!v) return this.toast('Valor inválido', true);
+    let accountId = m.accountId;
+    let destinationAccountId = m.destinationAccountId;
+    // economias: valor negativo é resgate (da reserva para a conta)
+    if (m.kind === 'TRANSFER' && (v.cents < 0) !== (e.signedCents > 0)) [accountId, destinationAccountId] = [destinationAccountId, accountId];
+    if (Math.abs(v.cents) === m.amountCents && accountId === m.accountId && !v.description) return close ? this.cancel() : undefined;
+    await this.run(() => this.api.updateMovement(m.id, {
+      kind: m.kind, status: m.status, amountCents: Math.abs(v.cents), occurredOn: m.occurredOn,
+      description: v.description ?? m.description, accountId, cardId: m.cardId, destinationAccountId, tagIds: m.tagIds,
+    }), close);
+  }
+
+  async remove(e: Entry, close = false) {
+    if (!e.movement || this.saving()) return;
+    await this.run(() => this.api.deleteMovement(e.movement!.id), close);
+  }
+
+  async addItem(raw: string, close = false) {
+    const cell = this.editing();
+    if (!cell || this.saving() || !raw.trim()) return;
+    const v = this.parse(raw);
+    if (!v) return this.toast('Valor inválido', true);
+    const body = await this.newBody(cell.day, cell.cat, v.cents, v.description);
+    if (!body) return;
+    await this.run(async () => {
+      const created = await this.api.createMovement(body);
+      const inv = created[0]?.invoiceId ? this.store.invoiceById().get(created[0].invoiceId) : undefined;
+      if (cell.cat === 'cartao') this.toast(`Compra no cartão: entra na fatura${inv ? ' que vence ' + dayMonth(inv.dueDate) : ''}`, false);
+    }, close);
+  }
+
+  /** Para onde vai um valor novo de cada coluna. */
+  private async newBody(day: string, cat: Category, cents: number, description: string | null): Promise<MovementRequest | null> {
+    const accounts = this.store.accounts().filter((a) => !a.archived);
+    const main = accounts.find((a) => a.type === 'CHECKING') ?? accounts.find((a) => a.type !== 'RESERVE' && a.type !== 'WALLET');
+    const base = { amountCents: Math.abs(cents), occurredOn: day, tagIds: [] as string[] };
+    if (!main) { this.toast('Cadastre uma conta antes', true); return null; }
+    if (cat === 'entrada') return { ...base, kind: 'INCOME', accountId: main.id, description: description ?? 'Entrada' };
+    if (cat === 'saida') return { ...base, kind: 'EXPENSE', accountId: main.id, description: description ?? 'Saída' };
+    if (cat === 'diario') {
+      // diários saem da carteira; cria uma se ainda não existir
+      let wallet = accounts.find((a) => a.type === 'WALLET');
+      if (!wallet) {
+        wallet = await this.api.saveAccount({ name: 'Carteira', type: 'WALLET', initialBalanceCents: 0, archived: false });
+        await this.store.reload();
+      }
+      return { ...base, kind: 'EXPENSE', accountId: wallet.id, description: description ?? 'Gasto do dia' };
+    }
+    if (cat === 'economia') {
+      const reserve = accounts.find((a) => a.type === 'RESERVE');
+      if (!reserve) { this.toast('Crie um destino na tela Economias antes', true); return null; }
+      const resgate = cents < 0;
+      return {
+        ...base, kind: 'TRANSFER', accountId: resgate ? reserve.id : main.id, destinationAccountId: resgate ? main.id : reserve.id,
+        description: description ?? (resgate ? 'Resgate' : reserve.name),
+      };
+    }
+    const card = this.store.cards().find((c) => !c.archived);
+    if (!card) { this.toast('Cadastre um cartão antes', true); return null; }
+    return { ...base, kind: 'EXPENSE', cardId: card.id, description: description ?? 'Compra no cartão' };
+  }
+
+  private async run(fn: () => Promise<unknown>, close: boolean) {
     this.saving.set(true);
     try {
-      const created = await this.api.createMovement(body);
+      await fn();
       await this.store.reload();
       await this.refreshProjection();
-      const inv = created[0]?.invoiceId ? this.store.invoiceById().get(created[0].invoiceId) : undefined;
-      if (inv) msg += ` · entra na fatura que vence ${dayMonth(inv.dueDate)}`;
-      this.toast(msg, false);
-      this.editing.set(null);
+      const cell = this.editing();
+      if (close || !cell) this.editing.set(null);
+      else {
+        const items = this.cellItems(cell.day, cell.cat);
+        this.editing.set(items.length > 1 ? { ...cell, items } : null);
+      }
     } catch (e) {
       this.toast(errorMessage(e), true);
     } finally {

@@ -147,9 +147,8 @@ export class Store {
       category = 'entrada';
     } else {
       signed = -m.amountCents;
-      // gasto do dia a dia: não é conta fixa nem parcela, e já aconteceu ou sai da carteira
-      const avulso = !m.recurrenceId && !m.installmentGroupId;
-      category = avulso && (!planned || account?.type === 'WALLET') ? 'diario' : 'saida';
+      // diários são os gastos do dia a dia, que saem da carteira; o resto é saída
+      category = account?.type === 'WALLET' ? 'diario' : 'saida';
     }
     if (m.recurrenceId && !m.cardId) subtitle += ' · todo mês';
     else if (m.recurrenceId) subtitle = `${this.cardById().get(m.cardId!)?.name ?? 'Cartão'} · todo mês`;
