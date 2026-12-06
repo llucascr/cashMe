@@ -12,7 +12,7 @@ import { Dialogs } from './ui';
   template: `
     @if (auth.loggedIn()) {
       <header class="topbar">
-        <a class="logo" routerLink="/saldos"><span class="marca-c">c</span><span class="nome">cashme</span></a>
+        <a class="logo" routerLink="/saldos"><img class="marca" src="logo.svg" alt="" width="28" height="28" /><span class="nome">cashme</span></a>
         <nav class="nav">
           <a routerLink="/saldos" routerLinkActive="ativo">Saldos</a>
           <a routerLink="/lancamentos" routerLinkActive="ativo">Lançamentos</a>
