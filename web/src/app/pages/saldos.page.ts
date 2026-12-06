@@ -99,7 +99,13 @@ interface Row {
           @if (mode() === 'mensal') {
             <div class="painel-titulo"><h2>Resumo mensal</h2><span class="pilula">{{ rangeLabel() }}</span></div>
           } @else {
-            <div class="painel-titulo"><h2>{{ monthTitle(selected()) }}</h2><span class="pilula">{{ pill() }}</span></div>
+            <div class="painel-titulo">
+              <h2>{{ monthTitle(selected()) }}</h2><span class="pilula">{{ pill() }}</span>
+              <span class="setas">
+                <button (click)="step(-1)" [disabled]="selected() <= store.currentMonth()" aria-label="Mês anterior">‹</button>
+                <button (click)="step(1)" aria-label="Próximo mês">›</button>
+              </span>
+            </div>
           }
           <div class="cab">
             <span class="dia">{{ mode() === 'mensal' ? 'mês' : 'dia' }}</span>
@@ -206,6 +212,11 @@ interface Row {
     .barra.neg .v { color: var(--negativo); } .barra.neg .b { background: var(--negativo); }
     .barra.sel, .barra.sel:hover { background: var(--marca-suave); }
     .barra.sel .v, .barra.sel .m { color: var(--marca); } .barra.sel .m { font-weight: 600; } .barra.sel .b { background: var(--marca); }
+    .setas { display: flex; gap: 2px; margin-left: 2px; }
+    .setas button { width: 26px; height: 24px; border: 0; border-radius: 7px; background: none; font-weight: 500; font-size: 15px; line-height: 1;
+      color: var(--texto-suave); display: flex; align-items: center; justify-content: center; }
+    .setas button:hover:not(:disabled) { background: var(--superficie-sutil); color: var(--texto); }
+    .setas button:disabled { opacity: .35; cursor: default; }
     .tabelas { display: flex; gap: 16px; align-items: flex-start; }
     .principal { flex: 1 0 0; min-width: 1px; }
     .lateral { width: 400px; flex: none; display: flex; flex-direction: column; gap: 16px; }
@@ -358,8 +369,7 @@ export class SaldosPage {
     const m = this.selected();
     const cur = this.store.currentMonth();
     if (m === cur) {
-      const d = Number(this.store.todayIso().slice(8, 10));
-      return `mês atual · ${d} a ${daysInMonth(m)} de ${daysInMonth(m)} dias`;
+      return 'mês atual';
     }
     return m < cur ? 'fechado' : 'projeção';
   });
@@ -578,6 +588,14 @@ export class SaldosPage {
     this.aviso.set({ texto, erro });
     clearTimeout(this.avisoTimer);
     this.avisoTimer = setTimeout(() => this.aviso.set(null), erro ? 4000 : 3000);
+  }
+
+  /** Setas ao lado do título: vai para o mês anterior ou o próximo, puxando o período junto se precisar. */
+  step(n: number) {
+    const m = addMonths(this.selected(), n);
+    if (m < this.store.currentMonth()) return;
+    if (m < this.start() || m > addMonths(this.start(), 11)) this.start.set(m < this.start() ? m : addMonths(m, -11));
+    this.selected.set(m);
   }
 
   shift(n: number) {
