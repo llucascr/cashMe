@@ -1,0 +1,67 @@
+# CashMe
+
+App de finanças pessoais que olha para frente: projeta o saldo dia a dia pelos próximos 12 meses e diz quanto ainda dá para gastar hoje (o **diário disponível**).
+
+| Pasta | O que é |
+|---|---|
+| `backend/` | API em Spring Boot 4 (Java 21), PostgreSQL + Flyway, Spring Security com JWT, contrato OpenAPI. Todas as regras de cálculo ficam aqui. |
+| `web/` | Front Angular 22 **simples, só para testar** as funcionalidades da API. |
+| `ios/` | (futuro) app SwiftUI. |
+
+## Rodando local
+
+Pré-requisitos: Java 21+, Maven, Node 22+, Docker (ou um PostgreSQL 16 local).
+
+```bash
+# 1. banco (cria cashme e cashme_test, usuário/senha cashme)
+docker compose up -d
+
+# 2. API em http://localhost:8080 (Swagger em /swagger-ui.html)
+cd backend
+mvn spring-boot:run
+
+# 3. front de teste em http://localhost:4200 (proxy de /api para a 8080)
+cd web
+npm install
+npm start
+```
+
+Variáveis da API: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (mínimo 32 caracteres; **troque em produção**), `CORS_ORIGINS`, `PORT`.
+
+Testes: `cd backend && mvn test` (usa o banco `cashme_test`; outro endereço com `TEST_DB_URL`).
+
+## Regras de cálculo (na API)
+
+- **Valores em centavos** (`long`) e datas sem hora (`LocalDate`). "Hoje" é calculado no fuso do usuário.
+- **Saldo(d)** = saldos iniciais das contas que não são reserva + entradas − saídas até `d`, previstas e realizadas. O saldo inicial vale no começo da data informada; lançamentos anteriores a ela não contam.
+- **Cartão**: a compra não sai da conta na data. Ela entra na fatura (compra antes do dia de fechamento vai para a fatura do mês; no dia ou depois, para a do mês seguinte). A fatura não paga vira saída na conta de pagamento no vencimento. Pagar a fatura cria uma saída realizada e tira a fatura da projeção.
+- **Parcelas**: o total é dividido em N parcelas mensais; os centavos que sobram ficam na primeira.
+- **Recorrências** geram lançamentos previstos de verdade até o fim do 12º mês à frente. Uma rotina diária (03:15) estende o horizonte. Editar altera "esta e as próximas": os previstos de hoje em diante são regenerados; os passados e confirmados ficam.
+- **Reserva** (caixinha) é uma conta fora do saldo projetado; guardar dinheiro é uma transferência para ela.
+- **Diário disponível** = (saldo previsto no fim do mês + o que já saiu das contas hoje − meta de sobra) ÷ dias restantes contando hoje. Somar de volta o gasto de hoje mantém o número estável durante o dia; o quanto ainda dá para gastar hoje é o diário menos o gasto de hoje (contas e cartão).
+
+## Endpoints principais
+
+| Método | Caminho | Para quê |
+|---|---|---|
+| POST | `/api/auth/register`, `/login`, `/refresh`, `/logout` | Conta e tokens (access JWT de 15 min + refresh rotativo de 30 dias) |
+| GET/PUT | `/api/me` | Perfil e fuso horário |
+| CRUD | `/api/accounts` | Contas, com saldo de hoje |
+| CRUD | `/api/cards`, GET `/api/cards/{id}/invoices` | Cartões e faturas |
+| POST/DELETE | `/api/invoices/{id}/payment` | Pagar / desfazer pagamento de fatura |
+| CRUD | `/api/movements`, GET `/api/movements/pending`, POST `/api/movements/{id}/confirm` | Lançamentos (com `installments` para parcelar) |
+| DELETE | `/api/installment-groups/{id}` | Apaga todas as parcelas de uma compra |
+| CRUD | `/api/recurrences` | Recorrências |
+| CRUD | `/api/tags` | Etiquetas |
+| GET/PUT | `/api/plans/{AAAA-MM}` | Meta de sobra do mês |
+| GET | `/api/today` | Tela Hoje: diário disponível, saldos e próximos vencimentos |
+| GET | `/api/projection?from&to` | Saldo dia a dia e por mês, com o primeiro dia negativo |
+| GET | `/api/summary/{AAAA-MM}` | Entrou, saiu, economizado e gasto por tag |
+
+O contrato completo fica em `/v3/api-docs` (OpenAPI 3) com a API rodando.
+
+## Ainda não feito
+
+- Sign in with Apple (a tabela já tem `apple_sub`); entra junto com o app iOS.
+- Cliente TypeScript gerado do OpenAPI e Angular Material/ECharts: o front atual é só para teste, com cliente escrito à mão e gráfico em SVG.
+- Testcontainers: os testes usam um PostgreSQL local (`cashme_test`).

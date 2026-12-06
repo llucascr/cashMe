@@ -1,0 +1,11 @@
+# backend
+backend/target/
+# web
+web/node_modules/
+web/dist/
+web/.angular/
+# IDEs
+.idea/
+.vscode/
+*.iml
+.DS_Store

@@ -1,0 +1,10 @@
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/cashme_test}
+    username: ${DB_USER:cashme}
+    password: ${DB_PASSWORD:cashme}
+  flyway:
+    clean-disabled: false
+cashme:
+  recurrence:
+    cron: "-"
