@@ -90,13 +90,12 @@ final class AppModel {
 
     private func watchSession() {
         let api = self.api
-        Task {
-            await api.session.setOnExpired { [weak self] in
-                Task { @MainActor in
-                    guard let self, self.api === api else { return }
-                    self.user = nil
-                }
+        let onExpired: @Sendable () -> Void = { [weak self] in
+            Task { @MainActor in
+                guard let self, self.api === api else { return }
+                self.user = nil
             }
         }
+        Task { await api.session.setOnExpired(onExpired) }
     }
 }
