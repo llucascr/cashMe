@@ -64,9 +64,9 @@ struct TabBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            item(.saldos, "▦", "Saldos")
+            item(.saldos, "Saldos")
             Spacer(minLength: 0)
-            item(.lancamentos, "≡", "Lançamentos")
+            item(.lancamentos, "Lançamentos")
             Spacer(minLength: 0)
             Button(action: onAdd) {
                 Text("+")
@@ -79,9 +79,9 @@ struct TabBar: View {
             .accessibilityLabel("Novo lançamento")
             .accessibilityIdentifier("tab.novo")
             Spacer(minLength: 0)
-            item(.cartoes, "▭", "Cartões")
+            item(.cartoes, "Cartões")
             Spacer(minLength: 0)
-            item(.economias, "◎", "Economias")
+            item(.economias, "Economias")
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
@@ -90,14 +90,13 @@ struct TabBar: View {
         .topDivider()
     }
 
-    private func item(_ t: AppTab, _ icon: String, _ label: String) -> some View {
+    private func item(_ t: AppTab, _ label: String) -> some View {
         let selected = tab == t
         return Button {
             tab = t
         } label: {
             VStack(spacing: 2) {
-                Text(icon)
-                    .font(.inter(18, .semibold))
+                TabIcon(tab: t, filled: selected)
                     .foregroundStyle(selected ? Theme.marca : Theme.textoApagado)
                 Text(label)
                     .font(.inter(10, .medium))
