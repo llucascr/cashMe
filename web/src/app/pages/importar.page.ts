@@ -26,7 +26,7 @@ interface Preview {
   };
   counts: { newItems: number; duplicates: number; different: number; blocked: number };
 }
-interface ConfirmResult { created: number; duplicates: number; skipped: number; errors: string[]; }
+interface ConfirmResult { created: number; duplicates: number; skipped: number; errors: string[]; adjusted: string[]; }
 
 interface Row { key: string; item: PreviewItem; }
 /** O que dá para criar na hora, a partir da prévia. */
@@ -148,6 +148,7 @@ const STATUS: Record<ItemStatus, string> = {
         <div class="aviso ok">
           <strong>{{ r.created }} {{ r.created === 1 ? 'lançamento criado' : 'lançamentos criados' }}.</strong>
           @if (r.duplicates) { {{ r.duplicates }} já estavam lançados e foram pulados. }
+          @if (r.adjusted.length) { O saldo de {{ r.adjusted.join(', ') }} agora conta desde o primeiro mês importado. }
           <a routerLink="/saldos" class="link">Ver em Saldos</a>
           @for (e of r.errors; track $index) { <div class="neg">{{ e }}</div> }
         </div>
@@ -206,8 +207,16 @@ const STATUS: Record<ItemStatus, string> = {
           </div>
         }
 
-        @if (temPassado()) {
-          <p class="dica suave">Meses passados vêm desmarcados: servem só de histórico, porque o saldo das contas começa na data do saldo inicial. Marque se quiser trazê-los.</p>
+        @if (ajusteSaldo(); as aj) {
+          <label class="aviso historico">
+            <span class="marcar"><input type="checkbox" [checked]="contarHistorico()" (change)="contarHistorico.set($any($event.target).checked)" />
+              <strong>Contar os meses passados no saldo</strong></span>
+            <span>
+              O saldo inicial de {{ aj.contas }} passa a valer desde {{ aj.desde }}, para os lançamentos antigos entrarem no saldo,
+              como na planilha, que começa do zero no primeiro mês. Se a conta tinha dinheiro antes disso, ajuste o saldo inicial em Contas.
+              Desmarcado, os meses passados ficam só no histórico.
+            </span>
+          </label>
         }
         @for (g of meses(); track g.month) {
           <div class="painel">
@@ -321,6 +330,8 @@ const STATUS: Record<ItemStatus, string> = {
     .destino select.falta { border-color: var(--negativo); color: var(--negativo); }
     .destino .link { align-self: flex-start; }
     .pendencia { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--borda); border-radius: 10px; font-size: 14px; }
+    .historico { cursor: pointer; }
+    .historico .marcar { text-transform: none; }
     .pendencia .suave { font-size: 12px; margin-top: 2px; }
     .pendencia.ok { background: var(--marca-suave); border-color: var(--entradas); color: var(--marca); }
     .pendencia .feito { font-size: 12px; margin-top: 2px; font-weight: 500; }
@@ -425,7 +436,24 @@ export class ImportarPage {
     }));
   });
 
-  protected readonly temPassado = computed(() => this.meses().some((g) => g.past && g.importable));
+  protected readonly contarHistorico = signal(true);
+  /** Primeiro dia do mês mais antigo marcado, quando ele é anterior ao saldo inicial de alguma conta de destino. */
+  protected readonly ajusteSaldo = computed(() => {
+    const t = this.previa()?.targets;
+    const sel = this.marcados();
+    const datas = this.rows().filter((r) => sel.has(r.key)).map((r) => r.item.date).sort();
+    if (!t || !datas.length) return null;
+    const desde = datas[0].slice(0, 7) + '-01';
+    const ids = [t.incomeAndExpenseAccountId, t.dailyAccountId, t.savingAccountId].filter((x): x is string => !!x);
+    const contas = this.store.accounts().filter((a) => ids.includes(a.id) && a.initialBalanceDate > desde);
+    if (!contas.length) return null;
+    const { y, m } = { y: desde.slice(0, 4), m: Number(desde.slice(5, 7)) };
+    return {
+      iso: desde,
+      desde: `01/${String(m).padStart(2, "0")}/${y}`,
+      contas: contas.map((a) => `${a.name} (${money(a.initialBalanceCents)})`).join(', '),
+    };
+  });
   protected readonly totalImportavel = computed(() => this.rows().filter((r) => this.importavel(r.item)).length);
 
   /** Lançamentos que serão criados: uma célula nova com soma vira um por valor; diferença vira um só. */
@@ -576,11 +604,10 @@ export class ImportarPage {
       this.previa.set(p);
       // já vêm marcados os novos a partir do mês atual; meses passados ficam só como histórico (lançamentos antes
       // da data do saldo inicial da conta não mudam o saldo) e podem criar faturas antigas em aberto no cartão
-      const cur = this.store.currentMonth();
       const antes = this.marcados();
       const releitura = antes.size > 0;
       this.marcados.set(new Set(p.items.filter((i) => i.status === 'NEW'
-        && (releitura ? antes.has(`${i.date}|${i.column}`) || this.recemLiberado(i, cur) : i.date.slice(0, 7) >= cur))
+        && (releitura ? antes.has(`${i.date}|${i.column}`) || this.bloqueadosAntes.has(`${i.date}|${i.column}`) : true))
         .map((i) => `${i.date}|${i.column}`)));
       // falta conta, destino ou cartão: abre o popup para criar na hora
       const ja = new Set(this.vistas().map((x) => x.tipo));
@@ -595,10 +622,6 @@ export class ImportarPage {
     }
   }
 
-  /** Célula que estava bloqueada e foi liberada pela escolha de um destino entra marcada. */
-  private recemLiberado(i: PreviewItem, cur: string) {
-    return i.date.slice(0, 7) >= cur && this.bloqueadosAntes.has(`${i.date}|${i.column}`);
-  }
   private bloqueadosAntes = new Set<string>();
 
   protected async confirmar() {
@@ -611,11 +634,14 @@ export class ImportarPage {
       incomeAndExpenseAccountId: t?.incomeAndExpenseAccountId, dailyAccountId: t?.dailyAccountId,
       savingAccountId: t?.savingAccountId, cardId: t?.cardId,
     };
+    // também vale com a carteira que ainda vai ser criada: ela nasce com o saldo desde o primeiro mês
+    const primeiro = items.map((i) => i.date).sort()[0];
+    const balancesFrom = this.contarHistorico() && primeiro < this.store.todayIso() ? primeiro.slice(0, 7) + '-01' : null;
     if (!items.length || this.salvando()) return;
     this.salvando.set(true);
     this.erro.set(null);
     try {
-      const r = await firstValueFrom(this.http.post<ConfirmResult>('/api/imports/spreadsheet/confirm', { items, destinations }));
+      const r = await firstValueFrom(this.http.post<ConfirmResult>('/api/imports/spreadsheet/confirm', { items, destinations, balancesFrom }));
       this.resultado.set(r);
       this.previa.set(null);
       this.marcados.set(new Set());

@@ -150,7 +150,18 @@ public class ImportService {
         boolean needsWallet = dest.wallet() == null && items.stream().anyMatch(i -> i.column() == ImportColumn.DAILY
                 && (i.status() == ItemStatus.NEW || i.status() == ItemStatus.DIFFERENT));
         if (needsWallet) {
-            dest = new Destinations(dest.main(), createWallet(userId), dest.reserve(), dest.card());
+            dest = new Destinations(dest.main(), createWallet(userId, req.balancesFrom()), dest.reserve(),
+                    dest.card());
+        }
+        List<String> adjusted = new ArrayList<>();
+        if (req.balancesFrom() != null) {
+            for (Account a : java.util.Arrays.asList(dest.main(), dest.wallet(), dest.reserve())) {
+                if (a != null && a.getInitialBalanceDate().isAfter(req.balancesFrom())) {
+                    a.setInitialBalanceDate(req.balancesFrom());
+                    accounts.save(a);
+                    adjusted.add(a.getName());
+                }
+            }
         }
 
         int created = 0;
@@ -187,7 +198,7 @@ public class ImportService {
                 }
             }
         }
-        return new ConfirmResult(created, duplicates, skipped, errors);
+        return new ConfirmResult(created, duplicates, skipped, errors, adjusted);
     }
 
     // ---------- comparação com o que já existe ----------
@@ -327,13 +338,14 @@ public class ImportService {
         };
     }
 
-    private Account createWallet(UUID userId) {
+    private Account createWallet(UUID userId, LocalDate balancesFrom) {
         Account wallet = new Account();
         wallet.setUserId(userId);
         wallet.setName("Carteira");
         wallet.setType(AccountType.WALLET);
         wallet.setInitialBalanceCents(0);
-        wallet.setInitialBalanceDate(users.today(userId));
+        LocalDate today = users.today(userId);
+        wallet.setInitialBalanceDate(balancesFrom != null && balancesFrom.isBefore(today) ? balancesFrom : today);
         return accounts.save(wallet);
     }
 

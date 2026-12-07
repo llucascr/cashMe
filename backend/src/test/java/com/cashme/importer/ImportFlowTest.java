@@ -203,6 +203,38 @@ class ImportFlowTest {
     }
 
     @Test
+    void mesesPassadosEntramNoSaldoQuandoPedido() throws Exception {
+        registraSoComConta();
+        MockMultipartFile file = new MockMultipartFile("file", "p.xlsx", "application/octet-stream", planilhaPassada());
+        String preview = call(multipart("/api/imports/spreadsheet/preview").file(file)).andReturn().getResponse()
+                .getContentAsString();
+        List<Map<String, Object>> items = JsonPath.read(preview, "$.items");
+        call(post("/api/imports/spreadsheet/confirm"), json.writeValueAsString(Map.of("items", items,
+                "balancesFrom", "2026-11-01")))
+                .andExpect(jsonPath("$.created").value(3))
+                .andExpect(jsonPath("$.adjusted[0]").value("Corrente"));
+        // 0 + 1000 - 200 (novembro) + 50 (dia 2) = 850; a carteira criada também começa em 01/11
+        call(get("/api/accounts/" + conta)).andExpect(jsonPath("$.balanceTodayCents").value(85000))
+                .andExpect(jsonPath("$.initialBalanceDate").value("2026-11-01"));
+    }
+
+    private static byte[] planilhaPassada() throws Exception {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            Sheet s = wb.createSheet("2026");
+            String[] header = { "Data", "Entrada", "Saída", "Diário", "Economia", "Cartão", "Saldo" };
+            row(s, 0, 0, "NOVEMBRO");
+            row(s, 0, 8, "DEZEMBRO");
+            row(s, 1, 0, (Object[]) header);
+            row(s, 1, 8, (Object[]) header);
+            row(s, 2, 0, 10, 1000, 200);
+            row(s, 2, 8, 2, 50);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            wb.write(out);
+            return out.toByteArray();
+        }
+    }
+
+    @Test
     void arquivoQueNaoEPlanilhaDaErroClaro() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "p.xlsx", "application/octet-stream",
                 "não sou planilha".getBytes());

@@ -68,10 +68,17 @@ public final class ImportDtos {
             @NotEmpty @Size(max = 50) List<@Valid Part> parts, boolean acceptDifference) {
     }
 
+    /**
+     * balancesFrom: quando a planilha traz meses anteriores ao saldo inicial das contas, o saldo inicial das contas
+     * usadas passa a valer desde essa data, para os lançamentos antigos entrarem no saldo (o saldo da planilha começa
+     * do zero no primeiro mês). Vazio não mexe nas contas.
+     */
     public record ConfirmRequest(@NotEmpty @Size(max = 5000) List<@Valid ConfirmItem> items,
-            DestinationChoice destinations) {
+            DestinationChoice destinations, LocalDate balancesFrom) {
     }
 
-    public record ConfirmResult(int created, int duplicates, int skipped, List<String> errors) {
+    /** adjusted: contas cujo saldo inicial passou a valer desde balancesFrom. */
+    public record ConfirmResult(int created, int duplicates, int skipped, List<String> errors,
+            List<String> adjusted) {
     }
 }
