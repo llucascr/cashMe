@@ -11,6 +11,11 @@ struct SaldosView: View {
     @State private var selected: String?
     /// Filtro de categoria do cabeçalho da tabela: nil mostra as cinco.
     @State private var filter: Category?
+    /// Altura visível da rolagem, para parar o dia de hoje logo abaixo do cabeçalho preso.
+    @State private var viewport: CGFloat = 0
+    /// Já rolou até hoje desde que o app abriu (ou voltou do segundo plano).
+    @State private var autoScrolled = false
+    @Environment(\.scenePhase) private var scenePhase
 
     private var data: AppData { model.data }
     private var month: String { selected ?? data.currentMonth }
@@ -44,13 +49,10 @@ struct SaldosView: View {
                         Section {
                             ForEach(rows) { row in
                                 dayBlock(row)
-                                    // Âncora na altura do cabeçalho preso, acima do bloco: ao rolar até ela, o dia fica
-                                    // logo abaixo do cabeçalho. O alignmentGuide muda a posição de layout (o offset só
-                                    // mudaria o desenho, e o scrollTo usa o layout).
+                                    // Marca de 1pt no topo do bloco: é o alvo do scroll que para o dia logo abaixo
+                                    // do cabeçalho preso (veja scrollToToday).
                                     .background(alignment: .top) {
-                                        Color.clear.frame(height: 1)
-                                            .alignmentGuide(.top) { _ in Self.tableHeaderHeight }
-                                            .id("ancora." + row.date.iso)
+                                        Color.clear.frame(height: 1).id("ancora." + row.date.iso)
                                     }
                             }
                         } header: {
@@ -61,6 +63,21 @@ struct SaldosView: View {
                 }
                 .scrollIndicators(.hidden)
                 .refreshable { try? await model.reload() }
+                .background {
+                    GeometryReader { g in
+                        Color.clear
+                            .onAppear { viewport = g.size.height }
+                            .onChange(of: g.size.height) { _, h in viewport = h }
+                    }
+                }
+            }
+            // Sempre que o app abre (ou volta do segundo plano), a tabela já começa no dia de hoje.
+            .onAppear { autoScroll(proxy) }
+            .onChange(of: data.projection != nil) { autoScroll(proxy) }
+            .onChange(of: viewport) { autoScroll(proxy) }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { autoScrolled = false }
+                if phase == .active { autoScroll(proxy) }
             }
         }
         .sheet(item: $openDay) { open in
@@ -106,19 +123,39 @@ struct SaldosView: View {
         .foregroundStyle(Theme.textoSuave)
     }
 
+    private func autoScroll(_ proxy: ScrollViewProxy) {
+        guard !autoScrolled, data.projection != nil, viewport > 0 else { return }
+        autoScrolled = true
+        scrollToToday(proxy, animated: false)
+    }
+
+    /// Volta para o mês atual e rola até hoje, com o bloco do dia logo abaixo do cabeçalho preso da tabela.
+    ///
+    /// O `scrollTo` não sabe do cabeçalho preso: com âncora `.top` o dia fica escondido atrás dele. Por isso o
+    /// alvo é a marca de 1pt no topo do bloco, com a âncora a 48pt do topo da área visível
+    /// (y = 48 / altura visível): o ponto da marca vai exatamente para essa altura.
+    private func scrollToToday(_ proxy: ScrollViewProxy, animated: Bool) {
+        selected = nil
+        let today = data.todayDate
+        let anchor = UnitPoint(x: 0.5, y: viewport > 0 ? Self.tableHeaderHeight / viewport : 0)
+        Task { @MainActor in
+            // 1º passo: a identidade do ForEach, que a LazyVStack acha mesmo fora da tela (e cria o bloco).
+            try? await Task.sleep(for: .milliseconds(60))
+            proxy.scrollTo(today, anchor: .top)
+            // 2º passo: a marca do bloco, já criado, na altura certa.
+            try? await Task.sleep(for: .milliseconds(80))
+            if animated {
+                withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo("ancora." + today.iso, anchor: anchor) }
+            } else {
+                proxy.scrollTo("ancora." + today.iso, anchor: anchor)
+            }
+        }
+    }
+
     /// Calendário com o dia de hoje: volta para o mês atual e rola até hoje.
     private func todayButton(_ proxy: ScrollViewProxy) -> some View {
         Button {
-            selected = nil
-            let today = data.todayDate
-            Task { @MainActor in
-                // 1º passo: a identidade do ForEach, que a LazyVStack acha mesmo fora da tela.
-                // 2º passo: a âncora 48pt acima do bloco, para o dia não ficar atrás do cabeçalho preso.
-                try? await Task.sleep(for: .milliseconds(80))
-                proxy.scrollTo(today, anchor: .top)
-                try? await Task.sleep(for: .milliseconds(120))
-                withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo("ancora." + today.iso, anchor: .top) }
-            }
+            scrollToToday(proxy, animated: true)
         } label: {
             VStack(spacing: 0) {
                 Rectangle().fill(Theme.marca).frame(height: 9)

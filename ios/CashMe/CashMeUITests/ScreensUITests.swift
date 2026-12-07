@@ -22,7 +22,12 @@ final class ScreensUITests: XCTestCase {
         // Saldos
         XCTAssertTrue(app.descendants(matching: .any)["saldos.diario"].waitForExistence(timeout: 30), "Saldos não carregou")
         waitForData()
+        // O app abre já rolado até o dia de hoje
         snap("01-saldos")
+        app.swipeDown()
+        app.swipeDown()
+        settle()
+        snap("00-saldos-topo")
 
         // Mês seguinte: no seed o saldo fica negativo em janeiro e só a coluna de saldo fica vermelha
         let proximo = app.buttons["saldos.mes.proximo"]
