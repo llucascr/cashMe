@@ -32,6 +32,7 @@ interface Row { key: string; item: PreviewItem; }
 /** O que dá para criar na hora, a partir da prévia. */
 type Falta = 'conta' | 'carteira' | 'reserva' | 'cartao';
 interface Pendencia { tipo: Falta; titulo: string; texto: string; celulas: number; botao: string; }
+interface PendenciaVista extends Pendencia { resolvida: string | null; }
 
 /** Conta nova (corrente ou carteira) criada de dentro da importação. */
 @Component({
@@ -257,7 +258,7 @@ const STATUS: Record<ItemStatus, string> = {
       }
     </div>
 
-    @if (mostrarPendencias() && pendencias().length && !dialogo()) {
+    @if (mostrarPendencias() && listaPendencias().length && !dialogo()) {
       <div class="fundo-dialogo" (click)="fecharPendencias()">
         <div class="dialogo largo" (click)="$event.stopPropagation()">
           <div class="topo">
@@ -265,18 +266,28 @@ const STATUS: Record<ItemStatus, string> = {
             <button type="button" class="fechar" (click)="fecharPendencias()" aria-label="Fechar">✕</button>
           </div>
           <p class="suave" style="font-size:13px">Crie o que falta e a prévia é refeita na hora. O que continuar faltando fica de fora da importação.</p>
-          @for (pd of pendencias(); track pd.tipo) {
-            <div class="pendencia">
+          @for (pd of listaPendencias(); track pd.tipo) {
+            <div class="pendencia" [class.ok]="pd.resolvida !== null">
               <div>
                 <strong>{{ pd.titulo }}</strong>
-                <div class="suave">{{ pd.texto }} · {{ pd.celulas }} {{ pd.celulas === 1 ? 'célula' : 'células' }}</div>
+                @if (pd.resolvida !== null) {
+                  <div class="feito">✓ {{ pd.resolvida || 'Criado' }} · as células já entram na importação</div>
+                } @else {
+                  <div class="suave">{{ pd.texto }} · {{ pd.celulas }} {{ pd.celulas === 1 ? 'célula' : 'células' }}</div>
+                }
               </div>
               <span class="spacer"></span>
-              <button type="button" class="btn primario" (click)="abrir(pd.tipo)">{{ pd.botao }}</button>
+              @if (pd.resolvida === null) {
+                <button type="button" class="btn primario" (click)="abrir(pd.tipo)">{{ pd.botao }}</button>
+              }
             </div>
           }
           <div class="acoes">
-            <button type="button" class="btn secundario" (click)="fecharPendencias()">Importar sem eles</button>
+            @if (faltamAinda()) {
+              <button type="button" class="btn secundario" (click)="fecharPendencias()">Importar sem eles</button>
+            } @else {
+              <button type="button" class="btn primario" (click)="fecharPendencias()">Continuar</button>
+            }
           </div>
         </div>
       </div>
@@ -311,6 +322,8 @@ const STATUS: Record<ItemStatus, string> = {
     .destino .link { align-self: flex-start; }
     .pendencia { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--borda); border-radius: 10px; font-size: 14px; }
     .pendencia .suave { font-size: 12px; margin-top: 2px; }
+    .pendencia.ok { background: var(--marca-suave); border-color: var(--entradas); color: var(--marca); }
+    .pendencia .feito { font-size: 12px; margin-top: 2px; font-weight: 500; }
     .msg .link { font-size: 12px; }
     .mes { border-bottom: 1px solid var(--borda); background: var(--superficie-sutil); }
     .marcar { display: flex; align-items: center; gap: 8px; text-transform: capitalize; }
@@ -352,6 +365,15 @@ export class ImportarPage {
   /** Destinos escolhidos; vazio é a escolha automática do servidor. */
   private readonly escolha = signal<{ main?: string; daily?: string; saving?: string; card?: string }>({});
   protected readonly dialogo = signal<Falta | null>(null);
+  /** Tudo que faltou desde que o arquivo foi lido: o que já foi resolvido continua no popup, em verde. */
+  private readonly vistas = signal<Pendencia[]>([]);
+  protected readonly listaPendencias = computed<PendenciaVista[]>(() => {
+    const atuais = new Set(this.pendencias().map((x) => x.tipo));
+    const t = this.previa()?.targets;
+    const nome = (f: Falta) => (f === 'conta' ? t?.incomeAndExpenseAccount : f === 'reserva' ? t?.savingAccount : f === 'cartao' ? t?.card : t?.dailyAccount) ?? '';
+    return this.vistas().map((x) => ({ ...(this.pendencias().find((y) => y.tipo === x.tipo) ?? x), resolvida: atuais.has(x.tipo) ? null : nome(x.tipo) }));
+  });
+  protected readonly faltamAinda = computed(() => this.listaPendencias().some((x) => !x.resolvida));
   protected readonly mostrarPendencias = signal(false);
   private pendenciasDispensadas = false;
   private antesDoDialogo = new Set<string>();
@@ -368,8 +390,10 @@ export class ImportarPage {
     const bloqueados = p.items.filter((i) => i.status === 'BLOCKED');
     const n = (cols: ImportColumn[]) => bloqueados.filter((i) => cols.includes(i.column)).length;
     const out: Pendencia[] = [];
-    if (!p.targets.incomeAndExpenseAccountId && n(['INCOME', 'EXPENSE', 'SAVING'])) {
-      out.push({ tipo: 'conta', titulo: 'Conta corrente', texto: 'Recebe as entradas e paga as saídas e economias', celulas: n(['INCOME', 'EXPENSE']) + (p.targets.savingAccountId ? n(['SAVING']) : 0), botao: 'Criar conta' });
+    // economia sem conta corrente só conta aqui quando o destino já existe; sem destino ela aparece no item do destino
+    const semConta = n(['INCOME', 'EXPENSE']) + (p.targets.savingAccountId ? n(['SAVING']) : 0);
+    if (!p.targets.incomeAndExpenseAccountId && semConta) {
+      out.push({ tipo: 'conta', titulo: 'Conta corrente', texto: 'Recebe as entradas e paga as saídas e economias', celulas: semConta, botao: 'Criar conta' });
     }
     if (!p.targets.savingAccountId && n(['SAVING'])) {
       out.push({ tipo: 'reserva', titulo: 'Destino das economias', texto: 'Reserva para onde vai o que você guarda', celulas: n(['SAVING']), botao: 'Criar destino' });
@@ -515,6 +539,8 @@ export class ImportarPage {
     this.previa.set(null);
     this.marcados.set(new Set());
     this.pendenciasDispensadas = false;
+    this.vistas.set([]);
+    this.mostrarPendencias.set(false);
     this.ler(f);
   }
   protected reler() {
@@ -523,6 +549,8 @@ export class ImportarPage {
   }
   protected limpar() {
     this.pendenciasDispensadas = false;
+    this.vistas.set([]);
+    this.mostrarPendencias.set(false);
     this.arquivo.set(null);
     this.previa.set(null);
     this.marcados.set(new Set());
@@ -555,8 +583,10 @@ export class ImportarPage {
         && (releitura ? antes.has(`${i.date}|${i.column}`) || this.recemLiberado(i, cur) : i.date.slice(0, 7) >= cur))
         .map((i) => `${i.date}|${i.column}`)));
       // falta conta, destino ou cartão: abre o popup para criar na hora
+      const ja = new Set(this.vistas().map((x) => x.tipo));
+      const novas = this.pendencias().filter((x) => !ja.has(x.tipo));
+      if (novas.length) this.vistas.set([...this.vistas(), ...novas]);
       if (this.pendencias().length && !this.pendenciasDispensadas) this.mostrarPendencias.set(true);
-      if (!this.pendencias().length) this.mostrarPendencias.set(false);
     } catch (e) {
       this.previa.set(null);
       this.erro.set(errorMessage(e));
