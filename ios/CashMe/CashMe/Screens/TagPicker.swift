@@ -166,9 +166,7 @@ struct NewTagSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ModalHeader(leading: "Cancelar", title: "Nova tag", trailing: "Criar",
-                        trailingEnabled: !name.trimmingCharacters(in: .whitespaces).isEmpty && !saving,
-                        onLeading: { dismiss() }, onTrailing: { Task { await save() } })
+            ModalTitle(title: "Nova tag")
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Text("Nome").font(.inter(16)).foregroundStyle(Theme.texto)
@@ -210,8 +208,13 @@ struct NewTagSheet: View {
             Spacer()
         }
         .padding(16)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            ModalActions(confirmTitle: "Criar",
+                         confirmEnabled: !name.trimmingCharacters(in: .whitespaces).isEmpty && !saving,
+                         onCancel: { dismiss() }, onConfirm: { Task { await save() } })
+        }
         .background(Theme.fundo.ignoresSafeArea())
-        .presentationDetents([.height(300)])
+        .presentationDetents([.height(380)])
         .onAppear { name = initialName }
         .errorAlert($error)
     }

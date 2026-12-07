@@ -4,7 +4,7 @@ import XCTest
 /// screenshot de cada uma, para comparar com os frames iPhone do Figma.
 ///
 /// Os PNGs vão para a pasta em SCREENSHOT_DIR (no xcodebuild: TEST_RUNNER_SCREENSHOT_DIR=...) e também ficam
-/// como anexos no .xcresult. O teste não grava nada na API: o novo lançamento é cancelado no fim.
+/// como anexos no .xcresult. O único lançamento que o teste grava é apagado logo depois (apagarSemConfirmar).
 final class ScreensUITests: XCTestCase {
     private var app: XCUIApplication!
 
@@ -71,7 +71,8 @@ final class ScreensUITests: XCTestCase {
             if app.textFields["editor.valor"].waitForExistence(timeout: 5) {
                 settle()
                 snap("19-novo-pela-entrada")
-                app.buttons["header.leading"].tap()  // Cancelar, sem gravar
+                XCTAssertFalse(app.buttons["acao.confirmar"].isEnabled, "Salvar deveria ficar desativado sem valor")
+                app.buttons["acao.cancelar"].tap()  // Cancelar, sem gravar
                 settle()
             }
         }
@@ -153,7 +154,68 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Novo lançamento"].waitForExistence(timeout: 10))
         settle()
         snap("06-novo-lancamento")
-        app.buttons["header.leading"].tap()  // Cancelar, sem gravar
+        botoesDoRodape(confirmar: "Salvar")
+        app.buttons["acao.cancelar"].tap()  // Cancelar, sem gravar
+        XCTAssertTrue(app.textFields["editor.valor"].waitForNonExistence(timeout: 5), "Cancelar não fechou o lançamento")
+
+        apagarSemConfirmar()
+    }
+
+    /// Cancelar e Salvar no rodapé: grandes (>= 44pt, o mínimo da Apple), lado a lado e Salvar mais largo.
+    private func botoesDoRodape(confirmar: String) {
+        let cancelar = app.buttons["acao.cancelar"]
+        let salvar = app.buttons["acao.confirmar"]
+        XCTAssertTrue(cancelar.waitForExistence(timeout: 5), "Falta o Cancelar do rodapé")
+        XCTAssertTrue(salvar.exists, "Falta o \(confirmar) do rodapé")
+        XCTAssertEqual(cancelar.label, "Cancelar")
+        XCTAssertEqual(salvar.label, confirmar)
+        XCTAssertTrue(cancelar.isHittable && salvar.isHittable)
+        XCTAssertGreaterThanOrEqual(cancelar.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(salvar.frame.height, 44)
+        XCTAssertGreaterThan(salvar.frame.width, cancelar.frame.width)
+        XCTAssertEqual(cancelar.frame.midY, salvar.frame.midY, accuracy: 1)
+        // No rodapé, na metade de baixo da tela
+        XCTAssertGreaterThan(cancelar.frame.minY, app.frame.height / 2)
+    }
+
+    /// Cria um lançamento, abre para editar e toca em "Apagar lançamento": apaga direto, sem perguntar de novo.
+    private func apagarSemConfirmar() {
+        let nome = "Apagar direto"
+        app.buttons["tab.novo"].tap()
+        let valor = app.textFields["editor.valor"]
+        XCTAssertTrue(valor.waitForExistence(timeout: 10))
+        valor.tap()
+        valor.typeText("100")
+        let descricao = app.textFields["editor.descricao"]
+        descricao.tap()
+        descricao.typeText(nome + "\n")
+        app.buttons["editor.categoria.diario"].tap()
+        app.buttons["editor.conta"].tap()
+        let carteira = app.buttons["Carteira"]
+        if carteira.waitForExistence(timeout: 5) { carteira.tap() }
+        XCTAssertTrue(app.buttons["acao.confirmar"].isEnabled)
+        app.buttons["acao.confirmar"].tap()
+        XCTAssertTrue(valor.waitForNonExistence(timeout: 15), "Salvar não fechou o lançamento")
+
+        app.buttons["tab.lancamentos"].tap()
+        let busca = app.textFields["lancamentos.busca"]
+        if busca.waitForExistence(timeout: 10) {
+            busca.tap()
+            busca.typeText(nome)
+        }
+        let linha = app.staticTexts[nome].firstMatch
+        XCTAssertTrue(linha.waitForExistence(timeout: 10), "O lançamento criado não apareceu")
+        linha.tap()
+        let apagar = app.buttons["editor.apagar"]
+        XCTAssertTrue(apagar.waitForExistence(timeout: 10), "Editar lançamento sem o Apagar")
+        XCTAssertTrue(app.staticTexts["Editar lançamento"].exists)
+        settle()
+        snap("20-editar-lancamento")
+        botoesDoRodape(confirmar: "Salvar")
+        apagar.tap()
+        XCTAssertFalse(app.sheets.firstMatch.waitForExistence(timeout: 1), "Apagar ainda pede confirmação")
+        XCTAssertTrue(apagar.waitForNonExistence(timeout: 15), "Apagar não fechou a edição")
+        XCTAssertTrue(app.staticTexts[nome].waitForNonExistence(timeout: 10), "O lançamento não foi apagado")
     }
 
     // MARK: Ajudantes
