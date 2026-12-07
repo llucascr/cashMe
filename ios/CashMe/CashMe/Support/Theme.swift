@@ -1,3 +1,4 @@
+import CashMeCore
 import SwiftUI
 
 /// Cores e fontes do design do Figma (opção A). Os nomes seguem as variáveis do Figma e do front web.
@@ -18,6 +19,21 @@ enum Theme {
     static let negativoSuave = Color(hex: "#FCEDEA")
     static let neutroSuave = Color(hex: "#EEEFEE")
     static let avatar = Color(hex: "#DCE3DF")
+
+    // Tabela de Saldos (issue #20)
+    static let bordaForte = Color(hex: "#CFD2CE")
+    static let linhaSutil = Color(hex: "#F0EFEA")
+    static let zerado = Color(hex: "#C6CAC5")
+    static let glifoApagado = Color(hex: "#DFE2DE")
+
+    /// Fundo da coluna de saldo previsto: verde (bom), amarelo (caindo muito), vermelho (negativo).
+    static func saldo(_ tone: BalanceTone) -> Color {
+        switch tone {
+        case .bom: Color(hex: "#D3ECDF")
+        case .caindo: Color(hex: "#F8E4B4")
+        case .negativo: Color(hex: "#F3C9C3")
+        }
+    }
 }
 
 /// Categorias de um lançamento, com as cores do design.

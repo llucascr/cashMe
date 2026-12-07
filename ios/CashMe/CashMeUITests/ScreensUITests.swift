@@ -24,10 +24,10 @@ final class ScreensUITests: XCTestCase {
         waitForData()
         snap("01-saldos")
 
-        // Mês seguinte: no seed o saldo fica negativo em janeiro e a linha inteira fica vermelha
-        let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'saldos.mes.2'"))
-        if chips.count > 1 {
-            chips.element(boundBy: 1).tap()
+        // Mês seguinte: no seed o saldo fica negativo em janeiro e só a coluna de saldo fica vermelha
+        let proximo = app.buttons["saldos.mes.proximo"]
+        if proximo.isEnabled {
+            proximo.tap()
             settle()
             snap("10-saldos-mes-seguinte")
             app.swipeUp()
@@ -35,7 +35,7 @@ final class ScreensUITests: XCTestCase {
             settle()
             snap("11-saldos-negativo")
             // Tela do dia: lançamentos do dia e o botão de adicionar
-            let linha = app.buttons.matching(NSPredicate(format: "label CONTAINS 'R$'")).element(boundBy: 2)
+            let linha = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'saldos.dia.'")).element(boundBy: 2)
             if linha.exists {
                 linha.tap()
                 if app.buttons["dia.adicionar"].waitForExistence(timeout: 5) {
@@ -45,11 +45,27 @@ final class ScreensUITests: XCTestCase {
                     settle()
                 }
             }
-            app.swipeDown()
-            app.swipeDown()
-            chips.element(boundBy: 0).tap()
-            settle()
         }
+
+        // Calendário ao lado do avatar: volta para o mês atual e rola até hoje
+        app.buttons["saldos.hoje"].tap()
+        settle()
+        snap("16-saldos-hoje")
+
+        // Filtro de categoria do cabeçalho da tabela
+        app.buttons["saldos.filtro"].tap()
+        let diario = app.buttons["Diário"]
+        if diario.waitForExistence(timeout: 5) {
+            diario.tap()
+            settle()
+            snap("17-saldos-filtro-diario")
+            app.buttons["saldos.filtro"].tap()
+            let todas = app.buttons["Todas"]
+            if todas.waitForExistence(timeout: 5) { todas.tap() }
+        }
+        app.swipeDown()
+        app.swipeDown()
+        settle()
 
         // Lançamentos
         dismissSavePassword(tries: 2)
@@ -177,10 +193,12 @@ final class ScreensUITests: XCTestCase {
         }
     }
 
-    /// Espera a primeira carga da API (o cartão "Diário disponível" mostra valores).
+    /// Espera a primeira carga da API (a projeção dos próximos meses).
     private func waitForData() {
-        let chip = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'saldos.mes.2'")).firstMatch
-        XCTAssertTrue(chip.waitForExistence(timeout: 30), "A API não respondeu")
+        // O botão de mês seguinte só fica ativo quando a projeção chega.
+        let proximo = app.buttons["saldos.mes.proximo"]
+        let ativo = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: proximo)
+        XCTAssertEqual(XCTWaiter.wait(for: [ativo], timeout: 30), .completed, "A API não respondeu")
         dismissSavePassword(tries: 8)
         settle()
     }

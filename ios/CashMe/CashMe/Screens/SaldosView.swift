@@ -1,51 +1,142 @@
 import CashMeCore
 import SwiftUI
 
-/// Tela principal (Figma "A · iOS — Saldos"): diário disponível, alerta de saldo negativo, meses à frente e o
-/// saldo de cada dia do mês escolhido com os movimentos por categoria.
+/// Tela principal (issue #20): o cartão "Diário disponível" e, abaixo, a tabela de dias do mês, numa rolagem só.
+/// Cada dia mostra as cinco categorias, uma abaixo da outra, e o saldo previsto numa coluna pintada pela regra
+/// de `BalanceTone` (vermelho, amarelo, verde). O calendário ao lado do avatar volta para hoje.
 struct SaldosView: View {
     @Environment(AppModel.self) private var model
     /// Dia tocado na tabela: abre a tela com tudo o que foi lançado nele.
     @State private var openDay: DayRow?
     @State private var selected: String?
+    /// Filtro de categoria do cabeçalho da tabela: nil mostra as cinco.
+    @State private var filter: Category?
 
     private var data: AppData { model.data }
     private var month: String { selected ?? data.currentMonth }
 
+    /// Altura do cabeçalho da tabela, que fica preso no topo ao rolar.
+    private static let tableHeaderHeight: CGFloat = 48
+
     var body: some View {
-        ScreenScroll {
-            header
-            brandCard
-            if let alert { alertBox(alert) }
-            monthStrip
-            table
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
+                // O topo (mês, calendário e avatar) fica fixo; o cartão verde e a tabela rolam juntos.
+                header(proxy)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
+                ScrollView {
+                    LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if let error = model.loadError, data.today == nil {
+                                Text(error)
+                                    .font(.inter(13, .medium))
+                                    .foregroundStyle(Theme.negativo)
+                                    .padding(12)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Theme.negativoSuave, in: RoundedRectangle(cornerRadius: 12))
+                            }
+                            brandCard
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 14)
+                        Section {
+                            ForEach(rows) { row in
+                                Button {
+                                    openDay = row
+                                } label: {
+                                    dayBlock(row)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("saldos.dia." + row.date.iso)
+                                // Âncora acima do bloco, na altura do cabeçalho preso: o dia não fica escondido atrás dele.
+                                .background(alignment: .top) {
+                                    Color.clear.frame(height: 1).offset(y: -Self.tableHeaderHeight).id("ancora." + row.date.iso)
+                                }
+                            }
+                        } header: {
+                            tableHeader
+                        }
+                    }
+                    .padding(.bottom, 24)
+                }
+                .scrollIndicators(.hidden)
+                .refreshable { try? await model.reload() }
+            }
+        }
+        .sheet(item: $openDay) { row in
+            DiaView(date: row.date)
+                .presentationDragIndicator(.visible)
         }
     }
 
     // MARK: Cabeçalho
 
-    private var header: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 0) {
-                Menu {
-                    ForEach(months, id: \.month) { m in
-                        Button(Fmt.monthTitle(m.month)) { selected = m.month }
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(Fmt.monthName(month)).font(.inter(15))
-                        DownChevron(size: 8)
-                    }
-                    .foregroundStyle(Theme.textoSuave)
+    private var months: [String] { (data.projection?.months ?? []).prefix(12).map(\.month) }
+
+    private func header(_ proxy: ScrollViewProxy) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Button {
+                selected = YM.add(month, -1)
+            } label: {
+                Image(systemName: "chevron.left").font(.system(size: 17, weight: .medium)).frame(width: 28, height: 36)
+            }
+            .disabled(month <= data.currentMonth)
+            .accessibilityIdentifier("saldos.mes.anterior")
+            Menu {
+                ForEach(months, id: \.self) { m in
+                    Button(Fmt.monthTitle(m)) { selected = m }
                 }
-                .accessibilityIdentifier("saldos.mes")
-                Text("Saldos")
-                    .font(.inter(34, .bold))
+            } label: {
+                Text(Fmt.monthShortYY(month))
+                    .font(.inter(24, .semibold))
                     .foregroundStyle(Theme.texto)
             }
+            .accessibilityIdentifier("saldos.mes")
+            Button {
+                selected = YM.add(month, 1)
+            } label: {
+                Image(systemName: "chevron.right").font(.system(size: 17, weight: .medium)).frame(width: 28, height: 36)
+            }
+            .disabled(months.isEmpty || month >= (months.last ?? month))
+            .accessibilityIdentifier("saldos.mes.proximo")
             Spacer()
+            todayButton(proxy)
             ProfileMenu()
         }
+        .foregroundStyle(Theme.textoSuave)
+    }
+
+    /// Calendário com o dia de hoje: volta para o mês atual e rola até hoje.
+    private func todayButton(_ proxy: ScrollViewProxy) -> some View {
+        Button {
+            selected = nil
+            let today = data.todayDate
+            Task { @MainActor in
+                // 1º passo: a identidade do ForEach, que a LazyVStack acha mesmo fora da tela.
+                // 2º passo: a âncora 48pt acima do bloco, para o dia não ficar atrás do cabeçalho preso.
+                try? await Task.sleep(for: .milliseconds(80))
+                proxy.scrollTo(today, anchor: .top)
+                try? await Task.sleep(for: .milliseconds(120))
+                withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo("ancora." + today.iso, anchor: .top) }
+            }
+        } label: {
+            VStack(spacing: 0) {
+                Rectangle().fill(Theme.marca).frame(height: 9)
+                Text("\(data.todayDate.day)")
+                    .font(.inter(15, .bold))
+                    .foregroundStyle(Theme.texto)
+                    .frame(maxHeight: .infinity)
+            }
+            .frame(width: 34, height: 36)
+            .background(Theme.superficie)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.borda))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Voltar para hoje")
+        .accessibilityIdentifier("saldos.hoje")
     }
 
     private var brandCard: some View {
@@ -85,103 +176,33 @@ struct SaldosView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: Alerta
-
-    private struct NegAlert {
-        let date: LocalDate
-        let min: Int64
-    }
-
-    private var alert: NegAlert? {
-        guard let p = data.projection, let neg = p.firstNegativeDate, let min = p.days.min(by: { $0.balanceCents < $1.balanceCents })
-        else { return nil }
-        return NegAlert(date: neg, min: min.balanceCents)
-    }
-
-    private func alertBox(_ a: NegAlert) -> some View {
-        HStack(spacing: 8) {
-            Text("⚠︎").font(.inter(14, .semibold))
-            Text("Fica negativo em \(Fmt.dayMonth(a.date)) · mínimo \(Fmt.money(a.min))")
-                .font(.inter(13, .medium))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .foregroundStyle(Theme.negativo)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.negativoSuave, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    // MARK: Meses
-
-    private var months: [MonthBalance] { Array((data.projection?.months ?? []).prefix(12)) }
-
-    private var monthStrip: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(months, id: \.month) { m in
-                    let on = m.month == month
-                    Button {
-                        selected = m.month
-                    } label: {
-                        VStack(spacing: 2) {
-                            Text(Fmt.monthShort(m.month))
-                                .font(.inter(12, .semibold))
-                                .foregroundStyle(on ? .white : Theme.texto)
-                            Text(Fmt.compact(m.endBalanceCents))
-                                .font(.mono(11, .medium))
-                                .foregroundStyle(on ? Theme.sobreMarca : m.endBalanceCents < 0 ? Theme.negativo : Theme.textoSuave)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(on ? Theme.texto : Theme.superficie, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay {
-                            if !on { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.borda) }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("saldos.mes." + m.month)
-                }
-            }
-            .padding(.horizontal, 16)
-        }
-        .scrollIndicators(.hidden)
-        .padding(.horizontal, -16)
-    }
-
     // MARK: Tabela de dias
-
-    private struct CatValue: Identifiable {
-        let category: Category
-        let cents: Int64
-        var id: Category { category }
-    }
 
     private struct DayRow: Identifiable {
         let date: LocalDate
         let isToday: Bool
-        let values: [CatValue]
+        /// Soma de cada categoria no dia.
+        let values: [Category: Int64]
         let balance: Int64?
+        let tone: BalanceTone?
         var id: LocalDate { date }
     }
+
+    private static let order: [Category] = [.entrada, .saida, .diario, .economia, .cartao]
 
     private var rows: [DayRow] {
         let today = data.todayDate
         let balances = data.balances
         var byDay: [LocalDate: [Entry]] = [:]
         for e in data.saldoEntries where e.date.yearMonth == month { byDay[e.date, default: []].append(e) }
-        let start = 1
         let past = pastBalances(today: today, balances: balances)
-        let order: [Category] = [.entrada, .saida, .diario, .economia, .cartao]
-        return (start...max(start, YM.days(month))).map { d in
+        let all = balances.merging(past) { a, _ in a }
+        let tones = BalanceTone.tones(all)
+        return (1...max(1, YM.days(month))).map { d in
             let date = YM.day(month, d)
-            let entries = byDay[date] ?? []
-            let values = order.compactMap { c -> CatValue? in
-                let sum = entries.filter { $0.category == c }.reduce(Int64(0)) { $0 + $1.signedCents }
-                return sum == 0 ? nil : CatValue(category: c, cents: sum)
-            }
-            return DayRow(date: date, isToday: date == today, values: values, balance: balances[date] ?? past[date])
+            var values: [Category: Int64] = [:]
+            for e in byDay[date] ?? [] where Self.order.contains(e.category) { values[e.category, default: 0] += e.signedCents }
+            return DayRow(date: date, isToday: date == today, values: values, balance: all[date], tone: tones[date])
         }
     }
 
@@ -204,86 +225,143 @@ struct SaldosView: View {
         return out
     }
 
-    private var table: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                Text("DIA")
-                Spacer()
-                Text("MOVIMENTO")
-                Spacer().frame(width: 40)
-                Text("SALDO")
-            }
-            .font(.inter(11, .semibold))
-            .foregroundStyle(Theme.textoSuave)
-            .padding(.leading, 8)
-            .padding(.trailing, 14)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
-            ForEach(rows) { row in
-                Button {
-                    openDay = row
-                } label: {
-                    dayRow(row)
-                }
-                .buttonStyle(.plain)
-                // Fundo fora do botão e num retângulo: a linha inteira fica colorida, sem cantos arredondados.
-                .background {
-                    Rectangle().fill((row.balance ?? 0) < 0 ? Theme.negativoSuave : Color.clear)
-                }
-            }
+    private var tableHeader: some View {
+        HStack(spacing: 0) {
+            Text("dia")
+                .font(.inter(14, .medium))
+                .foregroundStyle(Theme.textoSuave)
+                .padding(.leading, 14)
+                .frame(width: 50, alignment: .leading)
+            filterMenu
+                .padding(.leading, 8)
+            Spacer(minLength: 4)
+            Text("saldo previsto")
+                .font(.inter(13, .semibold))
+                .foregroundStyle(Theme.texto)
+                .padding(.trailing, 14)
         }
-        .cardBox(radius: 16)
+        .frame(height: Self.tableHeaderHeight)
+        .background(Theme.superficie)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("saldos.tabela")
-        .sheet(item: $openDay) { row in
-            DiaView(date: row.date)
-                .presentationDragIndicator(.visible)
-        }
+        .overlay(alignment: .top) { Rectangle().fill(Theme.borda).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.borda).frame(height: 1) }
     }
 
-    private func dayRow(_ row: DayRow) -> some View {
-        HStack(spacing: 10) {
-            // Número e dia da semana centralizados na mesma coluna, em todas as linhas.
-            // Hoje: o número fica dentro de um círculo verde (sem pintar a linha).
-            VStack(alignment: .center, spacing: 1) {
+    private var filterMenu: some View {
+        Menu {
+            Button("Todas") { filter = nil }
+            ForEach(Self.order, id: \.self) { c in
+                Button(c.label) { filter = c }
+            }
+        } label: {
+            HStack(spacing: 7) {
+                if let filter {
+                    CategoryGlyph(category: filter, active: true, size: 18)
+                    Text(filter.label.lowercased())
+                } else {
+                    Image(systemName: "circle.grid.cross.fill").font(.system(size: 10))
+                    Text("todas")
+                }
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.textoSuave)
+            }
+            .font(.inter(14, .semibold))
+            .foregroundStyle(Theme.texto)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .overlay(Capsule().strokeBorder(Theme.borda, lineWidth: 1.5))
+        }
+        .accessibilityIdentifier("saldos.filtro")
+    }
+
+    private func dayBlock(_ row: DayRow) -> some View {
+        let cats = filter.map { [$0] } ?? Self.order
+        return HStack(alignment: .top, spacing: 0) {
+            // Dia e dia da semana. Hoje: o número dentro de um círculo verde.
+            VStack(alignment: .leading, spacing: 2) {
                 Text("\(row.date.day)")
                     .font(.inter(row.isToday ? 14 : 16, .semibold))
                     .foregroundStyle(row.isToday ? Color.white : Theme.texto)
-                    .frame(width: 26, height: 26)
+                    .frame(width: row.isToday ? 26 : nil, height: 26)
                     .background {
                         if row.isToday { Circle().fill(Theme.marca) }
                     }
+                    .padding(.leading, row.isToday ? -4 : 0)
                 Text(Fmt.weekdayShort(row.date))
-                    .font(.inter(10))
+                    .font(.inter(10, .medium))
                     .foregroundStyle(Theme.textoApagado)
             }
-            .frame(width: 28, height: 40)
+            .padding(.leading, 14)
+            .padding(.top, 6)
+            .frame(width: 50, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(row.isToday ? "hoje, dia \(row.date.day)" : "dia \(row.date.day)")
-            HStack(spacing: 4) {
-                Spacer(minLength: 0)
-                if !row.values.isEmpty {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 4) {
-                            ForEach(row.values) { MovementChip(category: $0.category, cents: $0.cents) }
+            Rectangle().fill(Theme.borda).frame(width: 1)
+            VStack(spacing: 0) {
+                ForEach(Array(cats.enumerated()), id: \.element) { i, c in
+                    categoryLine(c, row.values[c] ?? 0)
+                        .overlay(alignment: .bottom) {
+                            if i < cats.count - 1 { Rectangle().fill(Theme.linhaSutil).frame(height: 1) }
                         }
-                        HStack(spacing: 4) {
-                            MovementChip(category: row.values[0].category, cents: row.values[0].cents)
-                            Text("+\(row.values.count - 1)").font(.inter(11, .semibold)).foregroundStyle(Theme.textoSuave)
-                        }
-                    }
                 }
             }
             .frame(maxWidth: .infinity)
             Text(row.balance.map { Fmt.money($0) } ?? "")
                 .font(.mono(14, .semibold))
-                .foregroundStyle((row.balance ?? 0) < 0 ? Theme.negativo : Theme.texto)
+                .foregroundStyle(Theme.texto)
                 .lineLimit(1)
-                .frame(minWidth: 96, alignment: .trailing)
+                .minimumScaleFactor(0.8)
+                .padding(.top, 10)
+                .padding(.trailing, 14)
+                .frame(width: 128, alignment: .topTrailing)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .background(row.tone.map(Theme.saldo) ?? Color.clear)
+                .accessibilityValue(row.tone?.rawValue ?? "")
         }
-        .padding(.leading, 6)
-        .padding(.trailing, 14)
-        .frame(height: 44)
-        .topDivider()
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Theme.superficie)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.bordaForte).frame(height: 1) }
         .contentShape(Rectangle())
+    }
+
+    private func categoryLine(_ c: Category, _ cents: Int64) -> some View {
+        HStack(spacing: 8) {
+            CategoryGlyph(category: c, active: cents != 0)
+            Spacer(minLength: 4)
+            Text(Fmt.money(cents))
+                .font(.mono(14, .medium))
+                .foregroundStyle(cents == 0 ? Theme.zerado : c == .entrada ? c.color : Theme.texto)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 10)
+        .frame(height: 36)
+    }
+}
+
+/// Ícone redondo de categoria da tabela de Saldos: setas para entrada e saída, letra para as outras.
+/// Cinza quando a categoria não tem valor no dia.
+struct CategoryGlyph: View {
+    let category: Category
+    var active = true
+    var size: CGFloat = 20
+
+    var body: some View {
+        Group {
+            switch category {
+            case .entrada: Image(systemName: "arrow.down.left").font(.system(size: size * 0.5, weight: .bold))
+            case .saida: Image(systemName: "arrow.up.right").font(.system(size: size * 0.5, weight: .bold))
+            case .diario: Text("D")
+            case .economia: Text("E")
+            case .cartao: Text("C")
+            case .neutro: Image(systemName: "arrow.left.arrow.right").font(.system(size: size * 0.45, weight: .bold))
+            }
+        }
+        .font(.inter(size * 0.55, .bold))
+        .foregroundStyle(.white)
+        .frame(width: size, height: size)
+        .background(active ? category.color : Theme.glifoApagado, in: Circle())
+        .accessibilityHidden(true)
     }
 }
