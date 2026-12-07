@@ -144,8 +144,7 @@ struct MovementEditor: View {
     static let categories: [Category] = [.entrada, .saida, .diario, .economia, .cartao]
 
     private var kind: MovementKind {
-        if let m = editing { return m.kind }
-        return switch category {
+        switch category {
         case .entrada: .income
         case .economia, .neutro: .transfer
         case .saida, .diario, .cartao: .expense
@@ -157,24 +156,23 @@ struct MovementEditor: View {
             ForEach(Self.categories, id: \.self) { c in
                 let on = category == c
                 Button {
+                    guard c != category else { return }
                     category = c
-                    source = nil
-                    destination = nil
                     normalizeSource()
                 } label: {
                     // A categoria escolhida fica em verde-escuro (cor da marca) para se destacar.
                     Text(c.label)
-                        .font(.inter(15, on ? .semibold : .medium))
+                        .font(.inter(14, on ? .semibold : .medium))
                         .foregroundStyle(on ? Color.white : Theme.textoSuave)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 3)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                         .background(on ? Theme.marca : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(editing != nil)
                 .accessibilityIdentifier("editor.categoria." + c.rawValue)
             }
         }
@@ -186,8 +184,6 @@ struct MovementEditor: View {
     private var sourceAccounts: [Account] {
         let active = data.accounts.filter { !$0.archived }
         let reserves = data.reserveIds
-        // Na edição a categoria não muda; vale qualquer conta, como na web.
-        if editing != nil { return category == .cartao ? [] : active }
         switch category {
         case .entrada: return active.filter { !reserves.contains($0.id) }
         case .saida: return active.filter { $0.type != .wallet && !reserves.contains($0.id) }
@@ -200,7 +196,7 @@ struct MovementEditor: View {
     /// Destinos de uma economia: guardar (conta → reserva) ou resgatar (reserva → conta).
     private var destinationAccounts: [Account] {
         let active = data.accounts.filter { !$0.archived && $0.id != source?.accountId }
-        guard category == .economia, editing == nil else { return active }
+        guard category == .economia else { return active }
         let fromReserve = source?.accountId.map { data.reserveIds.contains($0) } ?? false
         return active.filter { data.reserveIds.contains($0.id) != fromReserve }
     }
@@ -383,9 +379,15 @@ struct MovementEditor: View {
 
     private func load() {
         if let m = editing {
-            // Pagamento de fatura sai de uma conta: edita como saída.
+            // A categoria vem da mesma regra da web. Gasto ou entrada direto numa reserva aparece como
+            // economia na lista, mas aqui é editado pelo tipo dele.
             let c = data.entry(m).category
-            category = m.cardId != nil ? .cartao : (c == .cartao ? .saida : c)
+            category = switch c {
+            case .economia where m.kind == .income: .entrada
+            case .economia where m.kind == .expense: .saida
+            case .cartao where m.cardId == nil: .saida
+            default: c
+            }
             cents = m.amountCents
             digits = String(m.amountCents)
             text = (m.description ?? "").isEmpty ? "" : AppData.baseTitle(m)
@@ -428,7 +430,14 @@ struct MovementEditor: View {
         defer { saving = false }
         let description = text.trimmingCharacters(in: .whitespaces).isEmpty ? nil : text.trimmingCharacters(in: .whitespaces)
         await perform($error) {
-            if let m = editing {
+            if let m = editing, m.kind != kind {
+                // A API não troca o tipo de um lançamento: grava um novo com a categoria nova e apaga o antigo.
+                try await model.api.createMovement(MovementInput(
+                    kind: kind, status: m.status, amountCents: cents, occurredOn: date, description: description,
+                    accountId: source.accountId, cardId: source.cardId,
+                    destinationAccountId: kind == .transfer ? destination : nil, tagIds: tagIds, installments: nil))
+                try await model.api.deleteMovement(m.id)
+            } else if let m = editing {
                 var input = MovementInput(m)
                 input.amountCents = cents
                 input.description = description

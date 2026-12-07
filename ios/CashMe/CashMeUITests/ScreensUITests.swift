@@ -29,6 +29,23 @@ final class ScreensUITests: XCTestCase {
             chips.element(boundBy: 1).tap()
             settle()
             snap("10-saldos-mes-seguinte")
+            app.swipeUp()
+            app.swipeUp()
+            settle()
+            snap("11-saldos-negativo")
+            // Tela do dia: lançamentos do dia e o botão de adicionar
+            let linha = app.buttons.matching(NSPredicate(format: "label CONTAINS 'R$'")).element(boundBy: 2)
+            if linha.exists {
+                linha.tap()
+                if app.buttons["dia.adicionar"].waitForExistence(timeout: 5) {
+                    settle()
+                    snap("12-dia")
+                    app.buttons["header.leading"].tap()
+                    settle()
+                }
+            }
+            app.swipeDown()
+            app.swipeDown()
             chips.element(boundBy: 0).tap()
             settle()
         }

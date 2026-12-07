@@ -5,6 +5,8 @@ import SwiftUI
 /// saldo de cada dia do mês escolhido com os movimentos por categoria.
 struct SaldosView: View {
     @Environment(AppModel.self) private var model
+    /// Dia tocado na tabela: abre a tela com tudo o que foi lançado nele.
+    @State private var openDay: DayRow?
     @State private var selected: String?
 
     private var data: AppData { model.data }
@@ -198,7 +200,7 @@ struct SaldosView: View {
             .padding(.bottom, 8)
             ForEach(rows) { row in
                 Button {
-                    model.composer = ComposeRequest(date: row.date)
+                    openDay = row
                 } label: {
                     dayRow(row)
                 }
@@ -207,6 +209,10 @@ struct SaldosView: View {
         }
         .cardBox(radius: 16)
         .accessibilityIdentifier("saldos.tabela")
+        .sheet(item: $openDay) { row in
+            DiaView(date: row.date)
+                .presentationDragIndicator(.visible)
+        }
     }
 
     private func dayRow(_ row: DayRow) -> some View {
