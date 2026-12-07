@@ -72,10 +72,7 @@ p, h1, h2, h3 { margin: 0; }
   background: var(--superficie); border-bottom: 1px solid var(--borda);
 }
 .logo { display: flex; align-items: center; gap: 8px; }
-.logo .marca-c {
-  width: 28px; height: 28px; border-radius: 8px; background: var(--marca); color: #fff;
-  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px;
-}
+.logo .marca { width: 28px; height: 28px; display: block; }
 .logo .nome { font-weight: 600; font-size: 18px; }
 .nav { display: flex; gap: 4px; }
 .nav a { padding: 6px 12px; border-radius: 8px; font-weight: 500; font-size: 14px; color: var(--texto-suave); }
