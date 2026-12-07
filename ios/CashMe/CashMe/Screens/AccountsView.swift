@@ -72,6 +72,8 @@ struct AccountFormView: View {
     @State private var hasDate = false
     @State private var date = LocalDate.today()
     @State private var archived = false
+    @State private var goal = ""
+    @State private var note = ""
     @State private var error: String?
 
     var body: some View {
@@ -85,6 +87,10 @@ struct AccountFormView: View {
                 Toggle("Informar a data do saldo", isOn: $hasDate)
                 if hasDate {
                     LocalDatePicker(title: "Na data", date: $date)
+                }
+                if type == .reserve {
+                    AmountField(title: "Meta", text: $goal)
+                    TextField("Descrição (ex.: rende 100% do CDI)", text: $note)
                 }
                 if account != nil {
                     Toggle("Arquivada", isOn: $archived)
@@ -108,6 +114,8 @@ struct AccountFormView: View {
                     date = d
                 }
                 archived = a.archived
+                goal = a.goalCents.map(Money.editText) ?? ""
+                note = a.description ?? ""
             }
             .errorAlert($error)
         }
@@ -118,8 +126,11 @@ struct AccountFormView: View {
             error = "Saldo inválido"
             return
         }
+        let goalCents = goal.isEmpty ? nil : Money.parse(goal)
         let input = AccountInput(name: name, type: type, initialBalanceCents: cents,
-                                 initialBalanceDate: hasDate ? date : nil, archived: archived)
+                                 initialBalanceDate: hasDate ? date : nil, archived: archived,
+                                 goalCents: type == .reserve ? goalCents : nil,
+                                 description: type == .reserve && !note.isEmpty ? note : nil)
         await perform($error) {
             try await model.api.saveAccount(input, id: account?.id)
             try await model.loadReference()

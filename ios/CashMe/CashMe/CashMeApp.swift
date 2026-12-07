@@ -15,6 +15,8 @@ struct CashMeApp: App {
                 }
             }
             .environment(model)
+            .tint(Theme.marca)
+            .preferredColorScheme(.light)
         }
     }
 }

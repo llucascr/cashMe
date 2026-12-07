@@ -10,6 +10,8 @@ struct LoginView: View {
     @State private var server = ""
     @State private var busy = false
     @State private var error: String?
+    /// Nos testes de interface o iOS não deve oferecer salvar a senha (o alerta cobre as telas).
+    private let uiTest = ProcessInfo.processInfo.arguments.contains("-uiTestReset")
 
     var body: some View {
         NavigationStack {
@@ -29,12 +31,14 @@ struct LoginView: View {
                         TextField("Nome", text: $name).textContentType(.name)
                     }
                     TextField("Email", text: $email)
-                        .textContentType(.emailAddress)
+                        .accessibilityIdentifier("login.email")
+                        .textContentType(uiTest ? nil : .emailAddress)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     SecureField("Senha (mínimo 8)", text: $password)
-                        .textContentType(registering ? UITextContentType.newPassword : UITextContentType.password)
+                        .accessibilityIdentifier("login.senha")
+                        .textContentType(uiTest ? nil : registering ? UITextContentType.newPassword : UITextContentType.password)
                 }
 
                 Section {
@@ -48,6 +52,7 @@ struct LoginView: View {
                         }
                     }
                     .disabled(busy || email.isEmpty || password.count < 8 || (registering && name.isEmpty))
+                    .accessibilityIdentifier("login.entrar")
                 }
 
                 Section {

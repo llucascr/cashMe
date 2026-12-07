@@ -20,7 +20,9 @@ targets:
   CashMe:
     type: application
     platform: iOS
-    scheme: {}
+    scheme:
+      testTargets:
+        - CashMeUITests
     sources:
       - CashMe
     dependencies:
@@ -39,6 +41,19 @@ targets:
       properties:
         CFBundleDisplayName: CashMe
         UILaunchScreen: {}
+        # Fontes do design (Figma): Inter nos textos, Geist em tags e cartões, Geist Mono nos valores. Licença OFL.
+        UIAppFonts:
+          - Inter-Regular.ttf
+          - Inter-Medium.ttf
+          - Inter-SemiBold.ttf
+          - Inter-Bold.ttf
+          - Geist-Regular.ttf
+          - Geist-Medium.ttf
+          - Geist-SemiBold.ttf
+          - Geist-Bold.ttf
+          - GeistMono-Regular.ttf
+          - GeistMono-Medium.ttf
+          - GeistMono-SemiBold.ttf
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
@@ -47,3 +62,21 @@ targets:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: O CashMe de teste conversa com a API rodando no seu Mac pela rede local.
+
+  # Testes de interface: percorrem as telas com a API real (dados de demonstração) e salvam screenshots para
+  # comparar com os frames iPhone do Figma. Veja CashMeUITests/ScreensUITests.swift.
+  CashMeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - CashMeUITests
+    dependencies:
+      - target: CashMe
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cashme.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: CashMe
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: CAXHSV5J6X

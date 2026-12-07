@@ -1,11 +1,13 @@
 # CashMe iOS (app de teste)
 
-App SwiftUI nativo **só para testar** a API, com as mesmas telas do front web: Hoje, Lançamentos, Projeção (Swift Charts), Contas, Cartões (faturas), Recorrências e Tags. Nenhuma regra de cálculo fica no app: tudo vem pronto da API.
+App SwiftUI nativo com as telas do Figma (estilo "opção A", frames iPhone): **Saldos**, **Lançamentos**, **Cartões** (pilha de cartões com detalhe de assinaturas e parcelas), **Economias** e o **novo lançamento** com a escolha de tags ("Criar nova tag" no fim da lista). Contas e recorrências ficam no menu do avatar, em Saldos. O saldo e a projeção vêm prontos da API; o app só agrupa os lançamentos por categoria, como o front web.
 
 | Pasta | O que é |
 |---|---|
 | `CashMeKit/` | Pacote Swift sem UI. `CashMeAPI` é o **cliente gerado do OpenAPI** (swift-openapi-generator, a partir de `Sources/CashMeAPI/openapi.json`, a cada build). `CashMeCore` tem os modelos do app, a sessão (Bearer, refresh rotativo com um único refresh por vez, tokens no Keychain) e a formatação de reais e datas. Compila e testa no Linux. |
-| `CashMe/` | O app SwiftUI (iOS 17+). O projeto Xcode é gerado pelo XcodeGen a partir de `project.yml`. |
+| `CashMe/` | O app SwiftUI (iOS 17+). O projeto Xcode é gerado pelo XcodeGen a partir de `project.yml`. Cores, fontes (Inter, Geist e Geist Mono, licença OFL, em `CashMe/Fonts`) e componentes do Figma ficam em `CashMe/Support/Theme.swift`. |
+| `CashMe/CashMeUITests/` | XCUITest que percorre as telas com a API real e salva um screenshot de cada uma. |
+| `design/figma-iphone/` | Os frames iPhone do Figma exportados, para comparar com os screenshots. |
 | `scripts/` | `bootstrap.sh` gera e abre o projeto; `update-openapi.sh` baixa o contrato novo da API. |
 
 ## Rodando no Mac
@@ -32,6 +34,19 @@ CASHME_API_URL=http://localhost:8080 swift test     # + fluxo completo contra a 
 O fluxo completo cria um usuário, contas, cartão, compra parcelada, recorrência, meta, confere Hoje/projeção/resumo, paga e desfaz fatura e testa o refresh com um access token inválido.
 
 O GitHub Actions (`.github/workflows/ios.yml`) roda o `swift test` no Linux e compila o app no simulador num runner macOS a cada mudança em `ios/`.
+
+### Telas contra o Figma (XCUITest)
+
+O job **Telas (XCUITest + screenshots)** sobe o Postgres e a API no próprio Mac, cria o usuário demo com `web/scripts/seed-demo.mjs` (demo@cashme.dev / cashme123), roda `CashMeUITests` num iPhone 16 do simulador com a barra de status em 9:41 e compara cada screenshot com `design/figma-iphone/` (`scripts/compare-screens.py`). O artifact `telas-iphone` traz os PNGs e as comparações lado a lado (Figma | app | diferença). Os valores mudam com a data do dia, porque vêm da API.
+
+Para rodar no Mac, com a API e os dados demo no ar:
+
+```bash
+cd ios/CashMe && xcodegen generate
+TEST_RUNNER_SCREENSHOT_DIR=$PWD/screens xcodebuild test -project CashMe.xcodeproj -scheme CashMe \
+  -destination 'platform=iOS Simulator,name=iPhone 16'
+python3 ../scripts/compare-screens.py screens
+```
 
 ## Quando a API mudar
 

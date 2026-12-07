@@ -13,9 +13,27 @@ final class AppModel {
     private(set) var serverURL: URL
     var user: User?
 
-    var accounts: [Account] = []
-    var cards: [Card] = []
-    var tags: [Tag] = []
+    /// Tudo o que as telas mostram, carregado de uma vez por `reload()`.
+    var data = AppData()
+    var loading = false
+    /// Editor de lançamento aberto (novo ou edição), apresentado pela RootView.
+    var composer: ComposeRequest?
+    var loadError: String?
+    /// Muda a cada recarga, para as telas atualizarem.
+    private(set) var version = 0
+
+    var accounts: [Account] {
+        get { data.accounts }
+        set { data.accounts = newValue }
+    }
+    var cards: [Card] {
+        get { data.cards }
+        set { data.cards = newValue }
+    }
+    var tags: [Tag] {
+        get { data.tags }
+        set { data.tags = newValue }
+    }
 
     var activeAccounts: [Account] { accounts.filter { !$0.archived } }
     var activeCards: [Card] { cards.filter { !$0.archived } }
@@ -24,6 +42,8 @@ final class AppModel {
         let saved = UserDefaults.standard.string(forKey: Self.serverKey)
         let url = URL(string: saved ?? Self.defaultServer) ?? URL(string: Self.defaultServer)!
         let store = KeychainTokenStore()
+        // Testes de interface começam sempre sem sessão (o Keychain do simulador sobrevive entre execuções).
+        if ProcessInfo.processInfo.arguments.contains("-uiTestReset") { store.clear() }
         serverURL = url
         user = store.load()?.user
         api = CashMeService(serverURL: url, store: store)
@@ -56,17 +76,49 @@ final class AppModel {
     func logout() async {
         await api.logout()
         user = nil
-        accounts = []
-        cards = []
-        tags = []
+        data = AppData()
     }
 
-    /// Recarrega contas, cartões e tags (usados nos formulários e para mostrar nomes).
+    /// Recarrega tudo depois de uma gravação (os formulários antigos chamam este nome).
     func loadReference() async throws {
-        async let a = api.accounts()
-        async let c = api.cards()
-        async let t = api.tags()
-        (accounts, cards, tags) = try await (a, c, t)
+        try await reload()
+    }
+
+    /// Carrega contas, cartões, tags, recorrências, lançamentos, faturas, Hoje e a projeção de 12 meses.
+    func reload() async throws {
+        loading = true
+        defer { loading = false }
+        do {
+            async let a = api.accounts()
+            async let c = api.cards()
+            async let t = api.tags()
+            async let r = api.recurrences()
+            async let m = api.movements()
+            async let today = api.today()
+            async let p = api.projection()
+            var next = AppData()
+            next.accounts = try await a
+            next.cards = try await c
+            next.tags = try await t
+            next.recurrences = try await r
+            next.movements = try await m
+            next.today = try await today
+            next.projection = try await p
+            let service = api
+            let cardIds = next.cards.map(\.id)
+            next.invoices = try await withThrowingTaskGroup(of: [Invoice].self) { group in
+                for id in cardIds { group.addTask { try await service.invoices(cardId: id) } }
+                var all: [Invoice] = []
+                for try await list in group { all += list }
+                return all
+            }
+            data = next
+            loadError = nil
+            version += 1
+        } catch {
+            loadError = error.localizedDescription
+            throw error
+        }
     }
 
     func accountName(_ id: ID?) -> String {

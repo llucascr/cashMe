@@ -1,0 +1,129 @@
+import XCTest
+
+/// Percorre as telas do Figma com a API real (usuário demo criado por web/scripts/seed-demo.mjs) e salva um
+/// screenshot de cada uma, para comparar com os frames iPhone do Figma.
+///
+/// Os PNGs vão para a pasta em SCREENSHOT_DIR (no xcodebuild: TEST_RUNNER_SCREENSHOT_DIR=...) e também ficam
+/// como anexos no .xcresult. O teste não grava nada na API: o novo lançamento é cancelado no fim.
+final class ScreensUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments += ["-uiTestReset", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+        app.launch()
+    }
+
+    func testTelasDoFigma() throws {
+        login()
+
+        // Saldos
+        XCTAssertTrue(app.descendants(matching: .any)["saldos.diario"].waitForExistence(timeout: 30), "Saldos não carregou")
+        waitForData()
+        snap("01-saldos")
+
+        // Lançamentos
+        dismissSavePassword(tries: 2)
+        app.buttons["tab.lancamentos"].tap()
+        XCTAssertTrue(app.staticTexts["PREVISTOS"].waitForExistence(timeout: 10))
+        snap("02-lancamentos")
+
+        // Cartões e detalhe do cartão da frente
+        app.buttons["tab.cartoes"].tap()
+        XCTAssertTrue(app.staticTexts["Próximas faturas"].waitForExistence(timeout: 10))
+        snap("03-cartoes")
+        app.buttons["card.front"].tap()
+        XCTAssertTrue(app.buttons["detalhe.voltar"].waitForExistence(timeout: 10))
+        settle()
+        snap("04-cartao-detalhe")
+        app.buttons["detalhe.voltar"].tap()
+
+        // Economias
+        app.buttons["tab.economias"].tap()
+        XCTAssertTrue(app.staticTexts["Onde está o dinheiro"].waitForExistence(timeout: 10))
+        snap("05-economias")
+
+        // Novo lançamento: R$ 45,90 na Carteira, Padaria, tag alimentação
+        app.buttons["tab.novo"].tap()
+        let valor = app.textFields["editor.valor"]
+        XCTAssertTrue(valor.waitForExistence(timeout: 10))
+        valor.tap()
+        valor.typeText("4590")
+        let descricao = app.textFields["editor.descricao"]
+        descricao.tap()
+        descricao.typeText("Padaria\n")
+        app.buttons["editor.conta"].tap()
+        let carteira = app.buttons["Carteira"]
+        if carteira.waitForExistence(timeout: 5) { carteira.tap() }
+
+        app.buttons["editor.tags"].tap()
+        let alimentacao = app.buttons["tag.alimentação"]
+        XCTAssertTrue(alimentacao.waitForExistence(timeout: 10))
+        alimentacao.tap()
+        settle()
+        snap("07-tags")
+        app.buttons["header.trailing"].tap()  // OK
+        XCTAssertTrue(app.staticTexts["Novo lançamento"].waitForExistence(timeout: 10))
+        settle()
+        snap("06-novo-lancamento")
+        app.buttons["header.leading"].tap()  // Cancelar, sem gravar
+    }
+
+    // MARK: Ajudantes
+
+    private func login() {
+        let email = app.textFields["login.email"]
+        guard email.waitForExistence(timeout: 15) else { return }  // já logado
+        email.tap()
+        email.typeText("demo@cashme.dev")
+        let senha = app.secureTextFields["login.senha"]
+        senha.tap()
+        senha.typeText("cashme123")
+        app.buttons["login.entrar"].tap()
+        dismissSavePassword()
+    }
+
+    /// O iOS oferece salvar a senha depois do login; o alerta cobre a tela.
+    /// Às vezes o alerta só aparece depois que a primeira tela carrega, por isso é
+    /// chamado de novo (com espera curta) antes de cada screenshot.
+    private func dismissSavePassword(tries: Int = 10) {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<tries {
+            for target in [app!, springboard] {
+                let notNow = target.buttons["Not Now"].exists ? target.buttons["Not Now"] : target.buttons["Agora Não"]
+                if notNow.exists {
+                    notNow.tap()
+                    return
+                }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+    }
+
+    /// Espera a primeira carga da API (o cartão "Diário disponível" mostra valores).
+    private func waitForData() {
+        let chip = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'saldos.mes.2'")).firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 30), "A API não respondeu")
+        dismissSavePassword(tries: 8)
+        settle()
+    }
+
+    private func settle() {
+        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+    }
+
+    private func snap(_ name: String) {
+        dismissSavePassword(tries: 1)
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"], !dir.isEmpty {
+            let url = URL(fileURLWithPath: dir).appendingPathComponent(name + ".png")
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? shot.pngRepresentation.write(to: url)
+        }
+    }
+}

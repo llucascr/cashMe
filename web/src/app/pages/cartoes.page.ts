@@ -108,8 +108,8 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
     }
   `,
   styles: `
-    .colunas { display: flex; gap: 20px; align-items: flex-start; }
-    .coluna { flex: 1 0 0; min-width: 1px; border-radius: 18px; }
+    .colunas { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+    .coluna { flex: 1 1 340px; max-width: 445px; min-width: 0; border-radius: 18px; }
     .topo { display: flex; flex-direction: column; gap: 16px; padding: 20px 20px 16px; }
     .plastico {
       position: relative; overflow: hidden; height: 254px; border: 0; border-radius: 18px; padding: 20px 22px; color: #fff; text-align: left;
