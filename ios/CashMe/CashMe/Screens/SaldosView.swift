@@ -12,14 +12,27 @@ struct SaldosView: View {
     private var data: AppData { model.data }
     private var month: String { selected ?? data.currentMonth }
 
+    /// A tela não rola: o topo fica fixo e só a tabela de dias rola (como na web, onde a lista para em 20 dias).
     var body: some View {
-        ScreenScroll {
+        VStack(alignment: .leading, spacing: 14) {
+            if let error = model.loadError, data.today == nil {
+                Text(error)
+                    .font(.inter(13, .medium))
+                    .foregroundStyle(Theme.negativo)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.negativoSuave, in: RoundedRectangle(cornerRadius: 12))
+            }
             header
             brandCard
             if let alert { alertBox(alert) }
             monthStrip
             table
         }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     // MARK: Cabeçalho
@@ -171,7 +184,8 @@ struct SaldosView: View {
         let balances = data.balances
         var byDay: [LocalDate: [Entry]] = [:]
         for e in data.saldoEntries where e.date.yearMonth == month { byDay[e.date, default: []].append(e) }
-        let start = month == data.currentMonth ? today.day : 1
+        let start = 1
+        let past = pastBalances(today: today, balances: balances)
         let order: [Category] = [.entrada, .saida, .diario, .economia, .cartao]
         return (start...max(start, YM.days(month))).map { d in
             let date = YM.day(month, d)
@@ -180,8 +194,27 @@ struct SaldosView: View {
                 let sum = entries.filter { $0.category == c }.reduce(Int64(0)) { $0 + $1.signedCents }
                 return sum == 0 ? nil : CatValue(category: c, cents: sum)
             }
-            return DayRow(date: date, isToday: date == today, values: values, balance: balances[date])
+            return DayRow(date: date, isToday: date == today, values: values, balance: balances[date] ?? past[date])
         }
+    }
+
+    /// A projeção da API começa hoje. Para os dias que já passaram, o saldo no fim do dia é o de hoje menos o
+    /// efeito do que foi lançado depois daquele dia (até hoje).
+    private func pastBalances(today: LocalDate, balances: [LocalDate: Int64]) -> [LocalDate: Int64] {
+        guard YM.first(month) < today, let end = balances[today] ?? data.today?.balanceTodayCents else { return [:] }
+        var effectByDay: [LocalDate: Int64] = [:]
+        for e in data.entries where e.movement != nil && !e.planned && e.date <= today && e.date >= YM.first(month) {
+            effectByDay[e.date, default: 0] += data.balanceEffect(e)
+        }
+        var out: [LocalDate: Int64] = [:]
+        var running = end
+        var d = today
+        while d > YM.first(month) {
+            running -= effectByDay[d] ?? 0
+            d = d.adding(days: -1)
+            if d.yearMonth == month { out[d] = running }
+        }
+        return out
     }
 
     private var table: some View {
@@ -198,24 +231,47 @@ struct SaldosView: View {
             .padding(.horizontal, 14)
             .padding(.top, 10)
             .padding(.bottom, 8)
-            ForEach(rows) { row in
-                Button {
-                    openDay = row
-                } label: {
-                    dayRow(row)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(rows) { row in
+                            Button {
+                                openDay = row
+                            } label: {
+                                dayRow(row)
+                            }
+                            .buttonStyle(.plain)
+                            // Fundo fora do botão e num retângulo: a linha inteira fica colorida, sem cantos arredondados.
+                            .background {
+                                Rectangle().fill(row.isToday ? Theme.marcaSuave : (row.balance ?? 0) < 0 ? Theme.negativoSuave : Color.clear)
+                            }
+                            .id(row.date)
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
-                // Fundo fora do botão e num retângulo: a linha inteira fica colorida, sem cantos arredondados.
-                .background {
-                    Rectangle().fill(row.isToday ? Theme.marcaSuave : (row.balance ?? 0) < 0 ? Theme.negativoSuave : Color.clear)
-                }
+                .scrollIndicators(.visible)
+                .refreshable { try? await model.reload() }
+                .onAppear { scrollToToday(proxy) }
+                .onChange(of: month) { _, _ in scrollToToday(proxy) }
             }
+            // No máximo 20 linhas de altura; num iPhone o espaço que sobra costuma ser menor que isso.
+            .frame(maxHeight: 20 * 44)
         }
         .cardBox(radius: 16)
         .accessibilityIdentifier("saldos.tabela")
         .sheet(item: $openDay) { row in
             DiaView(date: row.date)
                 .presentationDragIndicator(.visible)
+        }
+    }
+
+    /// Abre no dia 1; mais para o fim do mês, rola até hoje para ele aparecer.
+    private func scrollToToday(_ proxy: ScrollViewProxy) {
+        let today = data.todayDate
+        if month == data.currentMonth, today.day > 8 {
+            proxy.scrollTo(today, anchor: .center)
+        } else {
+            proxy.scrollTo(YM.first(month), anchor: .top)
         }
     }
 
