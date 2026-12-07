@@ -140,6 +140,7 @@ final class ScreensUITests: XCTestCase {
         app.buttons["login.modo.entrar"].tap()
         app.buttons["login.entrar"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["login.erro"].waitForExistence(timeout: 15), "Login errado sem mensagem")
+        dismissSavePassword(tries: 6)  // o iOS oferece salvar a senha mesmo com o login recusado
         settle()
         snap("15-login-erro")
 
