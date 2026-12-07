@@ -215,7 +215,8 @@ struct SaldosView: View {
             }
             .font(.inter(11, .semibold))
             .foregroundStyle(Theme.textoSuave)
-            .padding(.horizontal, 14)
+            .padding(.leading, 8)
+            .padding(.trailing, 14)
             .padding(.top, 10)
             .padding(.bottom, 8)
             ForEach(rows) { row in
@@ -255,7 +256,7 @@ struct SaldosView: View {
                     .font(.inter(10))
                     .foregroundStyle(Theme.textoApagado)
             }
-            .frame(width: 34, height: 40)
+            .frame(width: 28, height: 40)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(row.isToday ? "hoje, dia \(row.date.day)" : "dia \(row.date.day)")
             HStack(spacing: 4) {
@@ -279,7 +280,8 @@ struct SaldosView: View {
                 .lineLimit(1)
                 .frame(minWidth: 96, alignment: .trailing)
         }
-        .padding(.horizontal, 14)
+        .padding(.leading, 6)
+        .padding(.trailing, 14)
         .frame(height: 44)
         .topDivider()
         .contentShape(Rectangle())
