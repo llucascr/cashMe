@@ -162,14 +162,15 @@ struct MovementEditor: View {
                     destination = nil
                     normalizeSource()
                 } label: {
+                    // A categoria escolhida fica em verde-escuro (cor da marca) para se destacar.
                     Text(c.label)
-                        .font(.inter(13, on ? .semibold : .medium))
-                        .foregroundStyle(on ? Theme.texto : Theme.textoSuave)
+                        .font(.inter(15, on ? .semibold : .medium))
+                        .foregroundStyle(on ? Color.white : Theme.textoSuave)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 7)
-                        .background(on ? Theme.superficie : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .padding(.vertical, 12)
+                        .background(on ? Theme.marca : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -177,8 +178,8 @@ struct MovementEditor: View {
                 .accessibilityIdentifier("editor.categoria." + c.rawValue)
             }
         }
-        .padding(3)
-        .cardBox(radius: 10, fill: Theme.superficieSutil)
+        .padding(4)
+        .cardBox(radius: 13, fill: Theme.superficieSutil)
     }
 
     /// Contas que valem como origem para a categoria escolhida.
