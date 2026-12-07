@@ -1,0 +1,10 @@
+// Endereço da API que o app usa. Vazio = o que estiver salvo no app (rodapé "Servidor da API" do login)
+// ou http://localhost:8080, que funciona no simulador.
+//
+// Para o iPhone de verdade, crie Config/Local.xcconfig (fica fora do git; veja Local.xcconfig.example)
+// com o IP do Mac na rede, por exemplo:
+//   CASHME_API_URL = http:/$()/192.168.0.10:8080
+// O "/$()/" é necessário porque "//" começa um comentário em .xcconfig.
+CASHME_API_URL =
+
+#include? "Local.xcconfig"

@@ -9,6 +9,19 @@ final class AppModel {
     static let defaultServer = "http://localhost:8080"
     private static let serverKey = "cashme.serverURL"
 
+    /// Endereço definido fora do app, que vence o salvo no aparelho:
+    /// 1. variável de ambiente CASHME_API_URL do scheme (Edit Scheme > Run > Arguments), só quando roda pelo Xcode;
+    /// 2. CASHME_API_URL do Config/Local.xcconfig, gravado no Info.plist (vale também abrindo o app pelo iPhone).
+    static var configuredServer: String? {
+        let candidates = [
+            ProcessInfo.processInfo.environment["CASHME_API_URL"],
+            Bundle.main.object(forInfoDictionaryKey: "CashMeAPIURL") as? String,
+        ]
+        return candidates
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty && !$0.contains("$(") }
+    }
+
     private(set) var api: CashMeService
     private(set) var serverURL: URL
     var user: User?
@@ -40,7 +53,7 @@ final class AppModel {
 
     init() {
         let saved = UserDefaults.standard.string(forKey: Self.serverKey)
-        let url = URL(string: saved ?? Self.defaultServer) ?? URL(string: Self.defaultServer)!
+        let url = URL(string: Self.configuredServer ?? saved ?? Self.defaultServer) ?? URL(string: Self.defaultServer)!
         let store = KeychainTokenStore()
         // Testes de interface começam sempre sem sessão (o Keychain do simulador sobrevive entre execuções).
         if ProcessInfo.processInfo.arguments.contains("-uiTestReset") { store.clear() }
