@@ -130,11 +130,9 @@ struct LoginView: View {
                         if showPassword {
                             TextField("", text: $password, prompt: passwordPrompt)
                         } else {
-                            // Com a Geist, os pontos da senha sumiam quando o campo perdia o foco (visto no
-                            // XCUITest). Campo seguro com fonte customizada é um problema conhecido do UIKit;
-                            // a fonte do sistema só aqui resolve.
+                            // Nos screenshots do XCUITest a senha digitada aparece vazia: o iOS tira o conteúdo
+                            // de campos seguros de capturas de tela. No aparelho os pontos aparecem normalmente.
                             SecureField("", text: $password, prompt: passwordPrompt)
-                                .font(.system(size: 17))
                         }
                     }
                     .textContentType(uiTest ? nil : registering ? .newPassword : .password)
