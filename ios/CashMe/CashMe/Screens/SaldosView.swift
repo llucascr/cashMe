@@ -5,6 +5,8 @@ import SwiftUI
 /// saldo de cada dia do mês escolhido com os movimentos por categoria.
 struct SaldosView: View {
     @Environment(AppModel.self) private var model
+    /// Dia tocado na tabela: abre a tela com tudo o que foi lançado nele.
+    @State private var openDay: DayRow?
     @State private var selected: String?
 
     private var data: AppData { model.data }
@@ -169,7 +171,8 @@ struct SaldosView: View {
         let balances = data.balances
         var byDay: [LocalDate: [Entry]] = [:]
         for e in data.saldoEntries where e.date.yearMonth == month { byDay[e.date, default: []].append(e) }
-        let start = month == data.currentMonth ? today.day : 1
+        let start = 1
+        let past = pastBalances(today: today, balances: balances)
         let order: [Category] = [.entrada, .saida, .diario, .economia, .cartao]
         return (start...max(start, YM.days(month))).map { d in
             let date = YM.day(month, d)
@@ -178,8 +181,27 @@ struct SaldosView: View {
                 let sum = entries.filter { $0.category == c }.reduce(Int64(0)) { $0 + $1.signedCents }
                 return sum == 0 ? nil : CatValue(category: c, cents: sum)
             }
-            return DayRow(date: date, isToday: date == today, values: values, balance: balances[date])
+            return DayRow(date: date, isToday: date == today, values: values, balance: balances[date] ?? past[date])
         }
+    }
+
+    /// A projeção da API começa hoje. Para os dias que já passaram, o saldo no fim do dia é o de hoje menos o
+    /// efeito do que foi lançado depois daquele dia (até hoje).
+    private func pastBalances(today: LocalDate, balances: [LocalDate: Int64]) -> [LocalDate: Int64] {
+        guard YM.first(month) < today, let end = balances[today] ?? data.today?.balanceTodayCents else { return [:] }
+        var effectByDay: [LocalDate: Int64] = [:]
+        for e in data.entries where e.movement != nil && !e.planned && e.date <= today && e.date >= YM.first(month) {
+            effectByDay[e.date, default: 0] += data.balanceEffect(e)
+        }
+        var out: [LocalDate: Int64] = [:]
+        var running = end
+        var d = today
+        while d > YM.first(month) {
+            running -= effectByDay[d] ?? 0
+            d = d.adding(days: -1)
+            if d.yearMonth == month { out[d] = running }
+        }
+        return out
     }
 
     private var table: some View {
@@ -198,15 +220,23 @@ struct SaldosView: View {
             .padding(.bottom, 8)
             ForEach(rows) { row in
                 Button {
-                    model.composer = ComposeRequest(date: row.date)
+                    openDay = row
                 } label: {
                     dayRow(row)
                 }
                 .buttonStyle(.plain)
+                // Fundo fora do botão e num retângulo: a linha inteira fica colorida, sem cantos arredondados.
+                .background {
+                    Rectangle().fill(row.isToday ? Theme.marcaSuave : (row.balance ?? 0) < 0 ? Theme.negativoSuave : Color.clear)
+                }
             }
         }
         .cardBox(radius: 16)
         .accessibilityIdentifier("saldos.tabela")
+        .sheet(item: $openDay) { row in
+            DiaView(date: row.date)
+                .presentationDragIndicator(.visible)
+        }
     }
 
     private func dayRow(_ row: DayRow) -> some View {
@@ -243,7 +273,6 @@ struct SaldosView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
-        .background(row.isToday ? Theme.marcaSuave : Color.clear)
         .topDivider()
         .contentShape(Rectangle())
     }

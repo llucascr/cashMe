@@ -1,14 +1,17 @@
 import CashMeCore
 import SwiftUI
 
-/// Novo lançamento / edição (Figma "Novo lançamento · iOS"): valor grande, tipo, descrição, conta, data, tags,
-/// repetir e parcelar. As tags são escolhidas na tela seguinte (Figma "Escolher tags · iOS").
+/// Novo lançamento / edição (Figma "Novo lançamento · iOS"): valor grande, categoria, descrição, conta, data,
+/// tags e repetir. As tags são escolhidas na tela seguinte (Figma "Escolher tags · iOS").
 struct MovementEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let request: ComposeRequest
 
-    @State private var kind: MovementKind = .expense
+    /// A categoria define o tipo e de onde sai o dinheiro, com as mesmas regras da web (store.ts):
+    /// entrada = receita numa conta; saída = gasto fora da carteira; diário = gasto na carteira;
+    /// economia = transferência para (ou de) uma reserva; cartão = compra no cartão.
+    @State private var category: Category = .saida
     @State private var cents: Int64 = 0
     /// Dígitos digitados no campo do valor ("4590" = R$ 45,90), como nos apps de banco.
     @State private var digits = ""
@@ -18,7 +21,6 @@ struct MovementEditor: View {
     @State private var date = LocalDate.today()
     @State private var tagIds: [ID] = []
     @State private var repeatFrequency: Frequency?
-    @State private var installments = 1
     @State private var pickingDate = false
     @State private var pickingTags = false
     @State private var confirmDelete = false
@@ -40,7 +42,7 @@ struct MovementEditor: View {
                                 trailing: "Salvar", trailingEnabled: canSave && !saving,
                                 onLeading: { dismiss() }, onTrailing: { Task { await save() } })
                     amountBlock
-                    kindPicker
+                    categoryPicker
                     mainGroup
                     extraGroup
                     Text("Toque em Tags para escolher ou criar uma tag")
@@ -137,31 +139,66 @@ struct MovementEditor: View {
         return "saldo do dia depois: \(Fmt.money(base + effect))"
     }
 
-    // MARK: Tipo
+    // MARK: Categoria
 
-    private var kindPicker: some View {
+    static let categories: [Category] = [.entrada, .saida, .diario, .economia, .cartao]
+
+    private var kind: MovementKind {
+        switch category {
+        case .entrada: .income
+        case .economia, .neutro: .transfer
+        case .saida, .diario, .cartao: .expense
+        }
+    }
+
+    private var categoryPicker: some View {
         HStack(spacing: 0) {
-            ForEach([MovementKind.expense, .income, .transfer]) { k in
-                let on = kind == k
+            ForEach(Self.categories, id: \.self) { c in
+                let on = category == c
                 Button {
-                    kind = k
+                    guard c != category else { return }
+                    category = c
                     normalizeSource()
                 } label: {
-                    Text(k.label)
+                    // A categoria escolhida fica em verde-escuro (cor da marca) para se destacar.
+                    Text(c.label)
                         .font(.inter(14, on ? .semibold : .medium))
-                        .foregroundStyle(on ? Theme.texto : Theme.textoSuave)
+                        .foregroundStyle(on ? Color.white : Theme.textoSuave)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 3)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 7)
-                        .background(on ? Theme.superficie : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .padding(.vertical, 12)
+                        .background(on ? Theme.marca : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(editing != nil)
-                .accessibilityIdentifier("editor.tipo." + k.rawValue)
+                .accessibilityIdentifier("editor.categoria." + c.rawValue)
             }
         }
-        .padding(3)
-        .cardBox(radius: 10, fill: Theme.superficieSutil)
+        .padding(4)
+        .cardBox(radius: 13, fill: Theme.superficieSutil)
+    }
+
+    /// Contas que valem como origem para a categoria escolhida.
+    private var sourceAccounts: [Account] {
+        let active = data.accounts.filter { !$0.archived }
+        let reserves = data.reserveIds
+        switch category {
+        case .entrada: return active.filter { !reserves.contains($0.id) }
+        case .saida: return active.filter { $0.type != .wallet && !reserves.contains($0.id) }
+        case .diario: return active.filter { $0.type == .wallet }
+        case .economia, .neutro: return active
+        case .cartao: return []
+        }
+    }
+
+    /// Destinos de uma economia: guardar (conta → reserva) ou resgatar (reserva → conta).
+    private var destinationAccounts: [Account] {
+        let active = data.accounts.filter { !$0.archived && $0.id != source?.accountId }
+        guard category == .economia else { return active }
+        let fromReserve = source?.accountId.map { data.reserveIds.contains($0) } ?? false
+        return active.filter { data.reserveIds.contains($0.id) != fromReserve }
     }
 
     // MARK: Campos
@@ -180,25 +217,26 @@ struct MovementEditor: View {
                     .accessibilityIdentifier("editor.descricao")
             }
             Menu {
-                Section("Contas") {
-                    ForEach(data.accounts.filter { !$0.archived }) { a in
-                        Button(a.name) { source = .account(a.id) }
+                if category == .cartao {
+                    ForEach(data.cards.filter { !$0.archived }) { c in
+                        Button(c.name) { source = .card(c.id) }
                     }
-                }
-                if kind == .expense {
-                    Section("Cartões") {
-                        ForEach(data.cards.filter { !$0.archived }) { c in
-                            Button(c.name) { source = .card(c.id) }
+                } else {
+                    ForEach(sourceAccounts) { a in
+                        Button(a.name) {
+                            source = .account(a.id)
+                            if let d = destination, !destinationAccounts.contains(where: { $0.id == d }) { destination = nil }
+                            normalizeSource()
                         }
                     }
                 }
             } label: {
-                row { valueRow(kind == .transfer ? "De" : "Conta", sourceName) }
+                row { valueRow(sourceLabel, sourceName) }
             }
             .accessibilityIdentifier("editor.conta")
             if kind == .transfer {
                 Menu {
-                    ForEach(data.accounts.filter { !$0.archived && $0.id != source?.accountId }) { a in
+                    ForEach(destinationAccounts) { a in
                         Button(a.name) { destination = a.id }
                     }
                 } label: {
@@ -217,7 +255,6 @@ struct MovementEditor: View {
 
     private var extraGroup: some View {
         let tags = tagIds.compactMap { data.tag($0) }
-        let isCard = source?.cardId != nil
         return VStack(spacing: 0) {
             Button { focus = nil; pickingTags = true } label: {
                 HStack(spacing: 10) {
@@ -252,14 +289,6 @@ struct MovementEditor: View {
                     row { valueRow("Repetir", repeatLabel) }
                 }
                 .accessibilityIdentifier("editor.repetir")
-                Menu {
-                    Button("Não") { installments = 1 }
-                    ForEach(2...12, id: \.self) { n in Button("\(n)x") { installments = n; repeatFrequency = nil } }
-                } label: {
-                    row { valueRow("Parcelar", installments > 1 ? "\(installments)x de \(Fmt.money(cents / Int64(installments)))" : "Não") }
-                }
-                .disabled(!isCard)
-                .accessibilityIdentifier("editor.parcelar")
             }
         }
         .cardBox(radius: 14)
@@ -285,6 +314,14 @@ struct MovementEditor: View {
 
     private var chevron: some View {
         Text("›").font(.inter(18, .medium)).foregroundStyle(Theme.textoApagado)
+    }
+
+    private var sourceLabel: String {
+        switch category {
+        case .cartao: "Cartão"
+        case .economia, .neutro: "De"
+        default: "Conta"
+        }
     }
 
     private var sourceName: String {
@@ -336,12 +373,21 @@ struct MovementEditor: View {
     private var canSave: Bool {
         guard cents > 0, source != nil else { return false }
         if kind == .transfer { return destination != nil && destination != source?.accountId }
-        return true
+        if category == .cartao { return source?.cardId != nil }
+        return source?.accountId != nil
     }
 
     private func load() {
         if let m = editing {
-            kind = m.kind
+            // A categoria vem da mesma regra da web. Gasto ou entrada direto numa reserva aparece como
+            // economia na lista, mas aqui é editado pelo tipo dele.
+            let c = data.entry(m).category
+            category = switch c {
+            case .economia where m.kind == .income: .entrada
+            case .economia where m.kind == .expense: .saida
+            case .cartao where m.cardId == nil: .saida
+            default: c
+            }
             cents = m.amountCents
             digits = String(m.amountCents)
             text = (m.description ?? "").isEmpty ? "" : AppData.baseTitle(m)
@@ -355,23 +401,27 @@ struct MovementEditor: View {
         }
     }
 
-    /// Escolhe uma conta padrão que combine com o tipo: carteira para saídas, corrente para entradas.
+    /// Mantém origem e destino válidos para a categoria, escolhendo um padrão quando falta.
     private func normalizeSource() {
-        let active = data.accounts.filter { !$0.archived }
-        if kind != .expense, source?.cardId != nil { source = nil }
-        if source == nil {
-            let preferred: Account? = switch kind {
-            case .expense: active.first { $0.type == .wallet } ?? active.first { $0.type == .checking }
-            case .income, .transfer: active.first { $0.type == .checking }
+        if category == .cartao {
+            if source?.cardId == nil { source = data.cards.first { !$0.archived }.map { .card($0.id) } }
+        } else {
+            let options = sourceAccounts
+            if source?.accountId == nil || !options.contains(where: { $0.id == source?.accountId }) {
+                let preferred: Account? = switch category {
+                case .entrada, .saida, .economia: options.first { $0.type == .checking }
+                default: nil
+                }
+                source = (preferred ?? options.first).map { .account($0.id) }
             }
-            source = (preferred ?? active.first).map { .account($0.id) }
         }
-        if kind == .transfer, destination == nil {
-            destination = (active.first { $0.type == .reserve && $0.id != source?.accountId }
-                ?? active.first { $0.id != source?.accountId })?.id
+        if kind == .transfer {
+            if destination == nil || !destinationAccounts.contains(where: { $0.id == destination }) {
+                destination = destinationAccounts.first?.id
+            }
+        } else {
+            destination = nil
         }
-        if kind != .transfer { destination = nil }
-        if source?.cardId == nil { installments = 1 }
     }
 
     private func save() async {
@@ -380,7 +430,14 @@ struct MovementEditor: View {
         defer { saving = false }
         let description = text.trimmingCharacters(in: .whitespaces).isEmpty ? nil : text.trimmingCharacters(in: .whitespaces)
         await perform($error) {
-            if let m = editing {
+            if let m = editing, m.kind != kind {
+                // A API não troca o tipo de um lançamento: grava um novo com a categoria nova e apaga o antigo.
+                try await model.api.createMovement(MovementInput(
+                    kind: kind, status: m.status, amountCents: cents, occurredOn: date, description: description,
+                    accountId: source.accountId, cardId: source.cardId,
+                    destinationAccountId: kind == .transfer ? destination : nil, tagIds: tagIds, installments: nil))
+                try await model.api.deleteMovement(m.id)
+            } else if let m = editing {
                 var input = MovementInput(m)
                 input.amountCents = cents
                 input.description = description
@@ -392,7 +449,7 @@ struct MovementEditor: View {
                 try await model.api.updateMovement(m.id, input)
             } else if let freq = repeatFrequency {
                 try await model.api.saveRecurrence(RecurrenceInput(
-                    kind: kind, amountCents: cents, description: description ?? kind.label,
+                    kind: kind, amountCents: cents, description: description ?? category.label,
                     accountId: source.accountId, cardId: source.cardId,
                     destinationAccountId: kind == .transfer ? destination : nil, frequency: freq,
                     startDate: date, tagIds: tagIds))
@@ -401,7 +458,7 @@ struct MovementEditor: View {
                     kind: kind, amountCents: cents, occurredOn: date, description: description,
                     accountId: source.accountId, cardId: source.cardId,
                     destinationAccountId: kind == .transfer ? destination : nil, tagIds: tagIds,
-                    installments: installments > 1 ? installments : nil))
+                    installments: nil))
             }
             try await model.reload()
             dismiss()

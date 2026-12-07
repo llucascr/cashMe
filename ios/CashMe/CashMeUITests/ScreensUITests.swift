@@ -23,6 +23,33 @@ final class ScreensUITests: XCTestCase {
         waitForData()
         snap("01-saldos")
 
+        // Mês seguinte: no seed o saldo fica negativo em janeiro e a linha inteira fica vermelha
+        let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'saldos.mes.2'"))
+        if chips.count > 1 {
+            chips.element(boundBy: 1).tap()
+            settle()
+            snap("10-saldos-mes-seguinte")
+            app.swipeUp()
+            app.swipeUp()
+            settle()
+            snap("11-saldos-negativo")
+            // Tela do dia: lançamentos do dia e o botão de adicionar
+            let linha = app.buttons.matching(NSPredicate(format: "label CONTAINS 'R$'")).element(boundBy: 2)
+            if linha.exists {
+                linha.tap()
+                if app.buttons["dia.adicionar"].waitForExistence(timeout: 5) {
+                    settle()
+                    snap("12-dia")
+                    app.buttons["header.leading"].tap()
+                    settle()
+                }
+            }
+            app.swipeDown()
+            app.swipeDown()
+            chips.element(boundBy: 0).tap()
+            settle()
+        }
+
         // Lançamentos
         dismissSavePassword(tries: 2)
         app.buttons["tab.lancamentos"].tap()
@@ -53,6 +80,19 @@ final class ScreensUITests: XCTestCase {
         let descricao = app.textFields["editor.descricao"]
         descricao.tap()
         descricao.typeText("Padaria\n")
+
+        // As cinco categorias da web, sem a opção de parcelar
+        for c in ["entrada", "saida", "diario", "economia", "cartao"] {
+            XCTAssertTrue(app.buttons["editor.categoria." + c].exists, "Falta a categoria \(c)")
+        }
+        XCTAssertFalse(app.buttons["editor.parcelar"].exists, "Parcelar deveria ter saído")
+        app.buttons["editor.categoria.economia"].tap()
+        XCTAssertTrue(app.buttons["editor.destino"].waitForExistence(timeout: 5), "Economia precisa do destino")
+        snap("08-categoria-economia")
+        app.buttons["editor.categoria.cartao"].tap()
+        XCTAssertFalse(app.buttons["editor.destino"].exists)
+        snap("09-categoria-cartao")
+        app.buttons["editor.categoria.diario"].tap()
         app.buttons["editor.conta"].tap()
         let carteira = app.buttons["Carteira"]
         if carteira.waitForExistence(timeout: 5) { carteira.tap() }
