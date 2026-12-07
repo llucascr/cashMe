@@ -18,6 +18,7 @@ export const routes: Routes = [
       { path: 'economias', loadComponent: () => import('./pages/economias.page').then((m) => m.EconomiasPage) },
       { path: 'tags', loadComponent: () => import('./pages/tags.page').then((m) => m.TagsPage) },
       { path: 'contas', loadComponent: () => import('./pages/accounts.page').then((m) => m.AccountsPage) },
+      { path: 'importar', loadComponent: () => import('./pages/importar.page').then((m) => m.ImportarPage) },
       { path: 'recorrencias', loadComponent: () => import('./pages/recurrences.page').then((m) => m.RecurrencesPage) },
     ],
   },

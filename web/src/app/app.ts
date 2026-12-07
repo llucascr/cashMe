@@ -31,6 +31,7 @@ import { Dialogs } from './ui';
               <span class="quem">{{ auth.user()?.name }} · {{ auth.user()?.email }}</span>
               <a routerLink="/contas">Contas</a>
               <a routerLink="/recorrencias">Recorrências</a>
+              <a routerLink="/importar">Importar planilha</a>
               <button (click)="logout()">Sair</button>
             </div>
           }
