@@ -27,7 +27,7 @@ No Xcode, escolha um simulador de iPhone e dê **Run** (⌘R). Na primeira vez o
   CASHME_API_URL = http:/$()/192.168.0.10:8080
   ```
 
-  O `bootstrap.sh` cria esse arquivo com o IP atual do Mac na primeira vez (`ipconfig getifaddr en0`). Quando mudar de rede, troque o IP e rode de novo (⌘R). O `/$()/` é porque `//` começa um comentário em `.xcconfig`. Para trocar só numa execução, dá para pôr `CASHME_API_URL` em Edit Scheme > Run > Arguments > Environment Variables, que vence o xcconfig. Sem nenhum dos dois, vale o endereço salvo no app (rodapé "Servidor da API" do login) ou `http://localhost:8080`. O app de teste libera http (ATS) só por ser de teste.
+  O `bootstrap.sh` cria esse arquivo com o IP atual do Mac na primeira vez (`ipconfig getifaddr en0`). Quando mudar de rede, troque o IP e rode de novo (⌘R). O `/$()/` é porque `//` começa um comentário em `.xcconfig`. Para trocar só numa execução, dá para pôr `CASHME_API_URL` em Edit Scheme > Run > Arguments > Environment Variables, que vence o xcconfig. Sem nenhum dos dois, o app usa `http://localhost:8080`. O app de teste libera http (ATS) só por ser de teste.
 
 ## Testes
 

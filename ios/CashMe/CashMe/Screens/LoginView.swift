@@ -11,7 +11,6 @@ struct LoginView: View {
     @State private var showPassword = false
     @State private var busy = false
     @State private var error: String?
-    @State private var editingServer = false
     @FocusState private var focus: Field?
     /// Nos testes de interface o iOS não deve oferecer salvar a senha (o alerta cobre as telas).
     private let uiTest = ProcessInfo.processInfo.arguments.contains("-uiTestReset")
@@ -46,10 +45,6 @@ struct LoginView: View {
         .scrollBounceBehavior(.basedOnSize)
         .background(Theme.fundo.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) { footer }
-        .sheet(isPresented: $editingServer) {
-            ServerSheet()
-                .presentationDetents([.medium])
-        }
     }
 
     // MARK: Partes
@@ -201,24 +196,15 @@ struct LoginView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Rodapé: no cadastro, o fuso que vai para a API; sempre, o endereço da API (para usar num iPhone de verdade).
-    private var footer: some View {
-        VStack(spacing: 4) {
-            if registering {
-                Text("Fuso horário \(TimeZone.current.identifier), detectado no aparelho.")
-            }
-            Button {
-                editingServer = true
-            } label: {
-                Text("Servidor da API: \(model.serverURL.host() ?? model.serverURL.absoluteString)")
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("login.servidor")
+    /// Rodapé do cadastro: o fuso que vai para a API.
+    @ViewBuilder private var footer: some View {
+        if registering {
+            Text("Fuso horário \(TimeZone.current.identifier), detectado no aparelho.")
+                .font(.geist(12))
+                .foregroundStyle(Theme.textoApagado)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 8)
         }
-        .font(.geist(12))
-        .foregroundStyle(Theme.textoApagado)
-        .frame(maxWidth: .infinity)
-        .padding(.bottom, 8)
     }
 
     private func submit() async {
@@ -298,47 +284,6 @@ private struct PasswordHint: View {
             Text("Pelo menos 8 caracteres")
                 .font(.geist(13))
                 .foregroundStyle(Theme.textoSuave)
-        }
-    }
-}
-
-/// Endereço da API. No simulador localhost funciona; no iPhone, o IP do Mac na mesma rede.
-private struct ServerSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var server = ""
-    @State private var error: String?
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("http://localhost:8080", text: $server)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                } footer: {
-                    Text("No simulador, localhost funciona. No iPhone, use o IP do Mac na mesma rede, ex.: http://192.168.0.10:8080.")
-                }
-            }
-            .navigationTitle("Servidor da API")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Usar") {
-                        Task {
-                            await perform($error) {
-                                try await model.setServer(server)
-                                dismiss()
-                            }
-                        }
-                    }
-                    .disabled(server == model.serverURL.absoluteString)
-                }
-            }
-            .onAppear { server = model.serverURL.absoluteString }
-            .errorAlert($error)
         }
     }
 }

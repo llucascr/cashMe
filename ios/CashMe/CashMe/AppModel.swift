@@ -7,9 +7,8 @@ import Observation
 @Observable
 final class AppModel {
     static let defaultServer = "http://localhost:8080"
-    private static let serverKey = "cashme.serverURL"
 
-    /// Endereço definido fora do app, que vence o salvo no aparelho:
+    /// Endereço da API, definido no Xcode (sem ele, localhost, que funciona no simulador):
     /// 1. variável de ambiente CASHME_API_URL do scheme (Edit Scheme > Run > Arguments), só quando roda pelo Xcode;
     /// 2. CASHME_API_URL do Config/Local.xcconfig, gravado no Info.plist (vale também abrindo o app pelo iPhone).
     static var configuredServer: String? {
@@ -52,29 +51,13 @@ final class AppModel {
     var activeCards: [Card] { cards.filter { !$0.archived } }
 
     init() {
-        let saved = UserDefaults.standard.string(forKey: Self.serverKey)
-        let url = URL(string: Self.configuredServer ?? saved ?? Self.defaultServer) ?? URL(string: Self.defaultServer)!
+        let url = URL(string: Self.configuredServer ?? Self.defaultServer) ?? URL(string: Self.defaultServer)!
         let store = KeychainTokenStore()
         // Testes de interface começam sempre sem sessão (o Keychain do simulador sobrevive entre execuções).
         if ProcessInfo.processInfo.arguments.contains("-uiTestReset") { store.clear() }
         serverURL = url
         user = store.load()?.user
         api = CashMeService(serverURL: url, store: store)
-        watchSession()
-    }
-
-    /// Troca o endereço da API. Os tokens são de um servidor só, então a sessão é encerrada.
-    func setServer(_ text: String) async throws {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: trimmed), url.scheme?.hasPrefix("http") == true, url.host != nil else {
-            throw APIError(status: nil, message: "Endereço inválido. Exemplo: http://192.168.0.10:8080")
-        }
-        guard url != serverURL else { return }
-        await api.logout()
-        UserDefaults.standard.set(url.absoluteString, forKey: Self.serverKey)
-        serverURL = url
-        api = CashMeService(serverURL: url, store: KeychainTokenStore())
-        user = nil
         watchSession()
     }
 
