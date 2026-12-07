@@ -1,5 +1,6 @@
 import CashMeCore
 import SwiftUI
+import UIKit
 
 enum AppTab: String, CaseIterable {
     case saldos, lancamentos, cartoes, economias
@@ -19,23 +20,21 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var model = model
-        GeometryReader { g in
-            VStack(spacing: 0) {
-                ZStack {
-                    switch tab {
-                    case .saldos: SaldosView()
-                    case .lancamentos: LancamentosView()
-                    case .cartoes: CartoesView()
-                    case .economias: EconomiasView()
-                    }
+        VStack(spacing: 0) {
+            ZStack {
+                switch tab {
+                case .saldos: SaldosView()
+                case .lancamentos: LancamentosView()
+                case .cartoes: CartoesView()
+                case .economias: EconomiasView()
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                TabBar(tab: $tab) { model.composer = ComposeRequest() }
             }
-            // O Figma desenha a barra de status com 41pt; o conteúdo começa logo abaixo da ilha dinâmica.
-            .padding(.top, Self.topInset(g.safeAreaInsets.top))
-            .ignoresSafeArea(.container)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            TabBar(tab: $tab) { model.composer = ComposeRequest() }
         }
+        // O Figma desenha a barra de status com 41pt; o conteúdo começa logo abaixo da ilha dinâmica.
+        .padding(.top, Self.topInset(SafeArea.top))
+        .ignoresSafeArea(.container)
         .background(Theme.fundo.ignoresSafeArea())
         .fullScreenCover(item: $model.composer) { request in
             MovementEditor(request: request)
@@ -47,6 +46,14 @@ struct RootView: View {
 
     static func topInset(_ safeTop: CGFloat) -> CGFloat {
         safeTop >= 44 ? safeTop - 18 : safeTop
+    }
+}
+
+/// Margem segura do topo da janela (ilha dinâmica / entalhe).
+enum SafeArea {
+    @MainActor static var top: CGFloat {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return scene?.windows.first(where: \.isKeyWindow)?.safeAreaInsets.top ?? scene?.windows.first?.safeAreaInsets.top ?? 59
     }
 }
 
@@ -182,11 +189,9 @@ struct FigmaTop<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        GeometryReader { g in
-            content()
-                .padding(.top, RootView.topInset(g.safeAreaInsets.top))
-                .ignoresSafeArea(.container, edges: .top)
-        }
-        .background(Theme.fundo.ignoresSafeArea())
+        content()
+            .padding(.top, RootView.topInset(SafeArea.top))
+            .ignoresSafeArea(.container, edges: .top)
+            .background(Theme.fundo.ignoresSafeArea())
     }
 }

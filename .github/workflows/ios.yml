@@ -102,6 +102,19 @@ jobs:
         run: |
           python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
           python3 ios/scripts/compare-screens.py screens screens/comparacao | tee -a "$GITHUB_STEP_SUMMARY"
+      # Cópia dos screenshots em 2x no log (base64), para quem não consegue baixar artifacts.
+      - name: Screenshots no log
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/2x"
+          for f in screens/*.png; do
+            [ -e "$f" ] || continue
+            n=$(basename "$f" .png)
+            sips --resampleHeight 1704 "$f" --out "$RUNNER_TEMP/2x/$n.png" > /dev/null
+            echo "=====SCREEN $n====="
+            base64 -b 76 -i "$RUNNER_TEMP/2x/$n.png"
+            echo "=====END $n====="
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
