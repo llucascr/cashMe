@@ -1,6 +1,6 @@
 # CashMe iOS (app de teste)
 
-App SwiftUI nativo com as telas do Figma (estilo "opção A", frames iPhone): **Saldos**, **Lançamentos**, **Cartões** (pilha de cartões com detalhe de assinaturas e parcelas), **Economias** e o **novo lançamento** com a escolha de tags ("Criar nova tag" no fim da lista). Contas e recorrências ficam no menu do avatar, em Saldos. O saldo e a projeção vêm prontos da API; o app só agrupa os lançamentos por categoria, como o front web.
+App SwiftUI nativo com as telas do Figma (estilo "opção A", frames iPhone): **Saldos**, **Lançamentos**, **Cartões** (pilha de cartões com detalhe de assinaturas e parcelas), **Economias** e o **novo lançamento** com as cinco categorias da web (entrada, saída, diário, economia e cartão) e a escolha de tags ("Criar nova tag" no fim da lista). Contas e recorrências ficam no menu do avatar, em Saldos. O saldo e a projeção vêm prontos da API; o app só agrupa os lançamentos por categoria, como o front web.
 
 | Pasta | O que é |
 |---|---|
