@@ -227,7 +227,7 @@ struct SaldosView: View {
                 .buttonStyle(.plain)
                 // Fundo fora do botão e num retângulo: a linha inteira fica colorida, sem cantos arredondados.
                 .background {
-                    Rectangle().fill(row.isToday ? Theme.marcaSuave : (row.balance ?? 0) < 0 ? Theme.negativoSuave : Color.clear)
+                    Rectangle().fill((row.balance ?? 0) < 0 ? Theme.negativoSuave : Color.clear)
                 }
             }
         }
@@ -241,13 +241,26 @@ struct SaldosView: View {
 
     private func dayRow(_ row: DayRow) -> some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("\(row.date.day)")
-                    .font(.inter(16, .semibold))
-                    .foregroundStyle(row.isToday ? Theme.marca : Theme.texto)
-                Text(row.isToday ? "hoje" : Fmt.weekdayShort(row.date))
-                    .font(.inter(10))
-                    .foregroundStyle(row.isToday ? Theme.marca : Theme.textoApagado)
+            Group {
+                if row.isToday {
+                    // Hoje: só o número dentro de um círculo verde, sem pintar a linha.
+                    Text("\(row.date.day)")
+                        .font(.inter(15, .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(Theme.marca))
+                        .accessibilityLabel("hoje, dia \(row.date.day)")
+                        .accessibilityIdentifier("saldos.hoje")
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("\(row.date.day)")
+                            .font(.inter(16, .semibold))
+                            .foregroundStyle(Theme.texto)
+                        Text(Fmt.weekdayShort(row.date))
+                            .font(.inter(10))
+                            .foregroundStyle(Theme.textoApagado)
+                    }
+                }
             }
             .frame(width: 34, height: 30, alignment: .topLeading)
             HStack(spacing: 4) {
