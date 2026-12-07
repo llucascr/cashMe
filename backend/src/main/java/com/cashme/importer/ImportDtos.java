@@ -73,7 +73,7 @@ public final class ImportDtos {
      * usadas passa a valer desde essa data, para os lançamentos antigos entrarem no saldo (o saldo da planilha começa
      * do zero no primeiro mês). Vazio não mexe nas contas.
      */
-    public record ConfirmRequest(@NotEmpty @Size(max = 5000) List<@Valid ConfirmItem> items,
+    public record ConfirmRequest(@NotNull @Size(max = 5000) List<@Valid ConfirmItem> items,
             DestinationChoice destinations, LocalDate balancesFrom) {
     }
 

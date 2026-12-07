@@ -259,8 +259,8 @@ const STATUS: Record<ItemStatus, string> = {
             <span class="suave">{{ marcados().size }} de {{ totalImportavel() }} células marcadas · {{ previstos() }} lançamentos</span>
             <span class="spacer"></span>
             <button class="btn secundario" (click)="limpar()">Cancelar</button>
-            <button class="btn primario" [disabled]="!marcados().size || salvando()" (click)="confirmar()">
-              {{ salvando() ? 'Importando…' : 'Importar ' + previstos() + (previstos() === 1 ? ' lançamento' : ' lançamentos') }}
+            <button class="btn primario" [disabled]="(!marcados().size && !(ajusteSaldo() && contarHistorico())) || salvando()" (click)="confirmar()">
+              {{ salvando() ? 'Importando…' : !marcados().size ? 'Corrigir o saldo' : 'Importar ' + previstos() + (previstos() === 1 ? ' lançamento' : ' lançamentos') }}
             </button>
           </div>
         }
@@ -437,11 +437,15 @@ export class ImportarPage {
   });
 
   protected readonly contarHistorico = signal(true);
-  /** Primeiro dia do mês mais antigo marcado, quando ele é anterior ao saldo inicial de alguma conta de destino. */
+  /**
+   * Primeiro dia do mês mais antigo que vai estar no app (marcado ou já lançado antes), quando ele é anterior ao saldo
+   * inicial de alguma conta de destino. Conta os já lançados para corrigir uma importação feita antes deste ajuste.
+   */
   protected readonly ajusteSaldo = computed(() => {
     const t = this.previa()?.targets;
     const sel = this.marcados();
-    const datas = this.rows().filter((r) => sel.has(r.key)).map((r) => r.item.date).sort();
+    const datas = this.rows().filter((r) => sel.has(r.key) || r.item.status === 'DUPLICATE' || r.item.status === 'DIFFERENT')
+      .map((r) => r.item.date).filter((d) => d < this.store.todayIso()).sort();
     if (!t || !datas.length) return null;
     const desde = datas[0].slice(0, 7) + '-01';
     const ids = [t.incomeAndExpenseAccountId, t.dailyAccountId, t.savingAccountId].filter((x): x is string => !!x);
@@ -635,9 +639,11 @@ export class ImportarPage {
       savingAccountId: t?.savingAccountId, cardId: t?.cardId,
     };
     // também vale com a carteira que ainda vai ser criada: ela nasce com o saldo desde o primeiro mês
+    const aj = this.ajusteSaldo();
     const primeiro = items.map((i) => i.date).sort()[0];
-    const balancesFrom = this.contarHistorico() && primeiro < this.store.todayIso() ? primeiro.slice(0, 7) + '-01' : null;
-    if (!items.length || this.salvando()) return;
+    const balancesFrom = !this.contarHistorico() ? null
+      : aj ? aj.iso : primeiro && primeiro < this.store.todayIso() ? primeiro.slice(0, 7) + '-01' : null;
+    if ((!items.length && !balancesFrom) || this.salvando()) return;
     this.salvando.set(true);
     this.erro.set(null);
     try {

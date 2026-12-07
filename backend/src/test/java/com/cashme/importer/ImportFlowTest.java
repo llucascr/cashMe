@@ -218,6 +218,26 @@ class ImportFlowTest {
                 .andExpect(jsonPath("$.initialBalanceDate").value("2026-11-01"));
     }
 
+    @Test
+    void corrigeOSaldoDeUmaImportacaoFeitaSemContarOPassado() throws Exception {
+        registraSoComConta();
+        MockMultipartFile file = new MockMultipartFile("file", "p.xlsx", "application/octet-stream", planilhaPassada());
+        String preview = call(multipart("/api/imports/spreadsheet/preview").file(file)).andReturn().getResponse()
+                .getContentAsString();
+        List<Map<String, Object>> items = JsonPath.read(preview, "$.items");
+        call(post("/api/imports/spreadsheet/confirm"), json.writeValueAsString(Map.of("items", items)))
+                .andExpect(jsonPath("$.created").value(3));
+        // sem balancesFrom os meses passados ficam fora do saldo, que começa hoje
+        call(get("/api/accounts/" + conta)).andExpect(jsonPath("$.balanceTodayCents").value(0));
+
+        // tudo já lançado: confirmar sem células só para recuar o saldo inicial
+        call(post("/api/imports/spreadsheet/confirm"), json.writeValueAsString(Map.of("items", List.of(),
+                "balancesFrom", "2026-11-01")))
+                .andExpect(jsonPath("$.created").value(0))
+                .andExpect(jsonPath("$.adjusted[0]").value("Corrente"));
+        call(get("/api/accounts/" + conta)).andExpect(jsonPath("$.balanceTodayCents").value(85000));
+    }
+
     private static byte[] planilhaPassada() throws Exception {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
             Sheet s = wb.createSheet("2026");

@@ -129,6 +129,9 @@ public class ImportService {
      * continuam e o erro volta na resposta. Repetir a mesma importação não duplica nada.
      */
     public ConfirmResult confirm(UUID userId, ConfirmRequest req) {
+        if (req.items().isEmpty() && req.balancesFrom() == null) {
+            throw new BusinessException("Escolha ao menos uma célula para importar");
+        }
         Map<Cell, Group> merged = new LinkedHashMap<>();
         for (ConfirmItem i : req.items()) {
             Cell key = new Cell(i.date(), i.column());
