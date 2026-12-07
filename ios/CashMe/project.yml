@@ -28,6 +28,10 @@ targets:
     dependencies:
       - package: CashMeKit
         product: CashMeCore
+    # Endereço da API por build (CASHME_API_URL). O IP do Mac vai em Config/Local.xcconfig, fora do git.
+    configFiles:
+      Debug: Config/API.xcconfig
+      Release: Config/API.xcconfig
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cashme.app
@@ -40,6 +44,8 @@ targets:
       path: CashMe/Info.plist
       properties:
         CFBundleDisplayName: CashMe
+        # Vem de Config/API.xcconfig (+ Local.xcconfig). Vazio = endereço salvo no app ou localhost.
+        CashMeAPIURL: $(CASHME_API_URL)
         UILaunchScreen: {}
         # Fontes do design (Figma): Inter nos textos, Geist em tags e cartões, Geist Mono nos valores. Licença OFL.
         UIAppFonts:

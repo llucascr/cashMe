@@ -16,6 +16,7 @@ final class ScreensUITests: XCTestCase {
     }
 
     func testTelasDoFigma() throws {
+        telasDeEntrada()
         login()
 
         // Saldos
@@ -111,6 +112,41 @@ final class ScreensUITests: XCTestCase {
     }
 
     // MARK: Ajudantes
+
+    /// Login, cadastro e login com erro, com os mesmos textos do mockup aprovado. Não cria conta:
+    /// o "lucas@email.com" não existe, então o login dá erro. No fim o app é reaberto limpo.
+    private func telasDeEntrada() {
+        let email = app.textFields["login.email"]
+        guard email.waitForExistence(timeout: 15) else { return }
+        let titulo = app.staticTexts["login.titulo"]
+        email.tap()
+        email.typeText("lucas@email.com")
+        titulo.tap()  // fecha o teclado
+        settle()
+        snap("13-login")
+
+        app.buttons["login.modo.cadastro"].tap()
+        let nome = app.textFields["login.nome"]
+        XCTAssertTrue(nome.waitForExistence(timeout: 5), "Cadastro sem o campo Nome")
+        nome.tap()
+        nome.typeText("Lucas")
+        let senha = app.secureTextFields["login.senha"]
+        senha.tap()
+        senha.typeText("1234567890")
+        titulo.tap()
+        settle()
+        snap("14-cadastro")
+
+        app.buttons["login.modo.entrar"].tap()
+        app.buttons["login.entrar"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["login.erro"].waitForExistence(timeout: 15), "Login errado sem mensagem")
+        dismissSavePassword(tries: 6)  // o iOS oferece salvar a senha mesmo com o login recusado
+        settle()
+        snap("15-login-erro")
+
+        app.terminate()
+        app.launch()
+    }
 
     private func login() {
         let email = app.textFields["login.email"]

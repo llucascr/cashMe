@@ -1,0 +1,82 @@
+:host { display: block; }
+.entrada { display: flex; min-height: 100vh; }
+
+.lado {
+  width: 600px; flex: none; background: var(--marca); color: #fff;
+  padding: 48px 56px; display: flex; flex-direction: column;
+}
+.marca-linha { display: flex; align-items: center; gap: 10px; }
+.marca-linha span { font-size: 20px; font-weight: 700; letter-spacing: -0.2px; }
+.meio { margin: auto 0; padding: 48px 0; display: flex; flex-direction: column; gap: 20px; }
+.meio h2 { font-size: 40px; line-height: 46px; font-weight: 600; letter-spacing: -0.8px; max-width: 460px; }
+.meio p { font-size: 16px; line-height: 24px; color: var(--barra); max-width: 440px; }
+.previa {
+  margin-top: 20px; width: 440px; padding: 22px 24px; border-radius: 18px;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex; flex-direction: column; gap: 14px;
+}
+.previa .rot { font-size: 13px; color: var(--barra); }
+.previa .valor { font-size: 38px; font-weight: 600; letter-spacing: -0.5px; }
+.previa .valor small { font-size: 16px; font-weight: 500; color: var(--barra); }
+.previa .stats { display: flex; gap: 28px; }
+.previa .stats div { display: flex; flex-direction: column; gap: 3px; }
+.previa .stats span { font-size: 12px; color: var(--barra); }
+.previa .stats b { font-size: 14px; font-weight: 600; }
+.rodape { font-size: 12px; color: rgba(255, 255, 255, 0.55); }
+
+.area { flex: 1; display: flex; align-items: center; justify-content: center; padding: 48px; }
+.form { width: 400px; display: flex; flex-direction: column; gap: 24px; }
+.titulo h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.5px; }
+.titulo p { margin-top: 6px; font-size: 14px; color: var(--texto-suave); }
+
+.segmento {
+  display: flex; gap: 2px; padding: 4px; border-radius: 10px;
+  background: var(--superficie); border: 1px solid var(--borda);
+}
+.segmento button {
+  flex: 1; border: 0; background: none; padding: 8px 12px; border-radius: 7px;
+  font-size: 13px; font-weight: 500; color: var(--texto-suave);
+}
+.segmento button.ativo { background: var(--texto); color: var(--superficie); }
+
+.alerta {
+  display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 10px;
+  background: var(--negativo-suave); color: var(--negativo); font-size: 13px; font-weight: 500;
+}
+.alerta i {
+  font-style: normal; width: 18px; height: 18px; border-radius: 9px; flex: none;
+  background: var(--negativo); color: #fff; font-size: 11px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+
+.campos { display: flex; flex-direction: column; gap: 16px; }
+.campo-e { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; }
+.input {
+  height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 10px;
+  background: var(--superficie); border: 1px solid var(--borda); font-weight: 400;
+}
+.input:focus-within { border-color: var(--marca); box-shadow: 0 0 0 3px var(--marca-suave); }
+.input.erro { border-color: var(--negativo); box-shadow: none; }
+.input input { flex: 1; min-width: 0; color: var(--texto); border: 0; outline: 0; padding: 0; background: none; font-size: 14px; }
+.input .acao { border: 0; background: none; padding: 0; font-size: 13px; font-weight: 500; color: var(--marca); }
+.dica { font-size: 12px; font-weight: 400; color: var(--texto-suave); display: flex; align-items: center; gap: 6px; }
+.dica .ok {
+  width: 14px; height: 14px; border-radius: 7px; background: var(--neutro-suave); color: var(--texto-apagado);
+  font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+}
+.dica.feita .ok { background: var(--marca-suave); color: var(--marca); }
+
+.fuso {
+  display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 10px;
+  background: var(--superficie-sutil); border: 1px dashed var(--borda); font-size: 12px; color: var(--texto-suave);
+}
+.fuso b { color: var(--texto); font-weight: 500; }
+
+.botao {
+  height: 46px; border: 0; border-radius: 10px; background: var(--marca); color: #fff;
+  font-size: 15px; font-weight: 600;
+}
+.botao:disabled { opacity: 0.55; cursor: default; }
+.troca { font-size: 13px; color: var(--texto-suave); text-align: center; }
+.troca button { border: 0; background: none; padding: 0; font-size: 13px; font-weight: 600; color: var(--marca); }
+.input input::placeholder { color: var(--texto-apagado); }

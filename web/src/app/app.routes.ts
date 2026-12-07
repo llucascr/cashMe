@@ -7,6 +7,7 @@ const requireLogin: CanActivateFn = () =>
 
 export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./pages/login.page').then((m) => m.LoginPage) },
+  { path: 'cadastro', data: { modo: 'register' }, loadComponent: () => import('./pages/login.page').then((m) => m.LoginPage) },
   {
     path: '',
     canActivate: [requireLogin],

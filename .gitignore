@@ -16,3 +16,4 @@ ios/CashMe/CashMe.xcodeproj/
 ios/CashMe/CashMe/Info.plist
 DerivedData/
 xcuserdata/
+ios/CashMe/Config/Local.xcconfig

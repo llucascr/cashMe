@@ -21,7 +21,13 @@ ios/scripts/bootstrap.sh     # instala o XcodeGen se faltar, gera CashMe.xcodepr
 No Xcode, escolha um simulador de iPhone e dê **Run** (⌘R). Na primeira vez o Xcode pede para confiar no plugin `OpenAPIGenerator` do pacote: clique em **Trust & Enable**. Depois é só criar uma conta na tela de login.
 
 - **Simulador:** `http://localhost:8080` funciona direto (é o padrão).
-- **iPhone de verdade:** em Signing & Capabilities escolha seu time (Apple ID pessoal serve). Na tela de login, em "Servidor da API", use o IP do Mac na mesma rede, por exemplo `http://192.168.0.10:8080`. O app de teste libera http (ATS) só por ser de teste.
+- **iPhone de verdade:** em Signing & Capabilities escolha seu time (Apple ID pessoal serve). O endereço da API vem de `CashMe/Config/Local.xcconfig` (fora do git), com o IP do Mac na mesma rede:
+
+  ```
+  CASHME_API_URL = http:/$()/192.168.0.10:8080
+  ```
+
+  O `bootstrap.sh` cria esse arquivo com o IP atual do Mac na primeira vez (`ipconfig getifaddr en0`). Quando mudar de rede, troque o IP e rode de novo (⌘R). O `/$()/` é porque `//` começa um comentário em `.xcconfig`. Para trocar só numa execução, dá para pôr `CASHME_API_URL` em Edit Scheme > Run > Arguments > Environment Variables, que vence o xcconfig. Sem nenhum dos dois, o app usa `http://localhost:8080`. O app de teste libera http (ATS) só por ser de teste.
 
 ## Testes
 
