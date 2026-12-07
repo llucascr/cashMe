@@ -101,6 +101,10 @@ public struct Account: Identifiable, Hashable, Sendable {
     public var initialBalanceDate: LocalDate?
     public var archived: Bool
     public var balanceTodayCents: Int64
+    /// Meta de valor (contas de reserva); nil se não tem.
+    public var goalCents: Int64?
+    /// Texto livre, ex.: "Poupança · rende 100% do CDI".
+    public var description: String?
 
     init(_ d: Components.Schemas.AccountResponse) {
         id = d.id ?? ""
@@ -110,6 +114,8 @@ public struct Account: Identifiable, Hashable, Sendable {
         initialBalanceDate = LocalDate(iso: d.initialBalanceDate)
         archived = d.archived ?? false
         balanceTodayCents = d.balanceTodayCents ?? 0
+        goalCents = d.goalCents
+        description = d.description
     }
 }
 
@@ -122,6 +128,11 @@ public struct Card: Identifiable, Hashable, Sendable {
     public var dueDay: Int
     public var paymentAccountId: ID
     public var archived: Bool
+    /// Final do número, ex.: "3108".
+    public var lastDigits: String?
+    /// Cor do cartão no design: VIOLET, GREEN ou GRAPHITE.
+    public var color: String
+    public var virtual: Bool
 
     init(_ d: Components.Schemas.CardResponse) {
         id = d.id ?? ""
@@ -132,6 +143,9 @@ public struct Card: Identifiable, Hashable, Sendable {
         dueDay = Int(d.dueDay ?? 1)
         paymentAccountId = d.paymentAccountId ?? ""
         archived = d.archived ?? false
+        lastDigits = d.lastDigits
+        color = d.color ?? "VIOLET"
+        virtual = d.virtual ?? false
     }
 }
 
@@ -379,19 +393,25 @@ public struct AccountInput: Hashable, Sendable {
     /// nil = hoje (a API decide no fuso do usuário).
     public var initialBalanceDate: LocalDate?
     public var archived: Bool
+    public var goalCents: Int64?
+    public var description: String?
 
     public init(name: String = "", type: AccountType = .checking, initialBalanceCents: Int64 = 0,
-                initialBalanceDate: LocalDate? = nil, archived: Bool = false) {
+                initialBalanceDate: LocalDate? = nil, archived: Bool = false, goalCents: Int64? = nil,
+                description: String? = nil) {
         self.name = name
         self.type = type
         self.initialBalanceCents = initialBalanceCents
         self.initialBalanceDate = initialBalanceDate
         self.archived = archived
+        self.goalCents = goalCents
+        self.description = description
     }
 
     public init(_ a: Account) {
         self.init(name: a.name, type: a.type, initialBalanceCents: a.initialBalanceCents,
-                  initialBalanceDate: a.initialBalanceDate, archived: a.archived)
+                  initialBalanceDate: a.initialBalanceDate, archived: a.archived, goalCents: a.goalCents,
+                  description: a.description)
     }
 }
 
@@ -402,20 +422,28 @@ public struct CardInput: Hashable, Sendable {
     public var dueDay: Int
     public var paymentAccountId: ID
     public var archived: Bool
+    public var lastDigits: String?
+    public var color: String
+    public var virtual: Bool
 
     public init(name: String = "", limitCents: Int64 = 0, closingDay: Int = 1, dueDay: Int = 10,
-                paymentAccountId: ID = "", archived: Bool = false) {
+                paymentAccountId: ID = "", archived: Bool = false, lastDigits: String? = nil,
+                color: String = "VIOLET", virtual: Bool = false) {
         self.name = name
         self.limitCents = limitCents
         self.closingDay = closingDay
         self.dueDay = dueDay
         self.paymentAccountId = paymentAccountId
         self.archived = archived
+        self.lastDigits = lastDigits
+        self.color = color
+        self.virtual = virtual
     }
 
     public init(_ c: Card) {
         self.init(name: c.name, limitCents: c.limitCents, closingDay: c.closingDay, dueDay: c.dueDay,
-                  paymentAccountId: c.paymentAccountId, archived: c.archived)
+                  paymentAccountId: c.paymentAccountId, archived: c.archived, lastDigits: c.lastDigits,
+                  color: c.color, virtual: c.virtual)
     }
 }
 

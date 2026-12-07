@@ -37,3 +37,81 @@ jobs:
             -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E 'error:|warning: .*CashMe/|BUILD' || true
           grep -q 'BUILD SUCCEEDED' build.log
+
+  # Sobe a API com Postgres no próprio Mac, cria o usuário demo (web/scripts/seed-demo.mjs) e roda o XCUITest num
+  # iPhone 16 do simulador. Os screenshots de cada tela e a comparação com o Figma ficam nos artifacts.
+  ui-screens:
+    name: Telas (XCUITest + screenshots)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Escolher o Xcode mais novo
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Postgres
+        run: |
+          brew install postgresql@16
+          brew services start postgresql@16
+          PG="$(brew --prefix postgresql@16)/bin"
+          for i in $(seq 1 30); do "$PG/pg_isready" -h localhost && break; sleep 1; done
+          "$PG/psql" -h localhost -d postgres -c "create role cashme login superuser password 'cashme';"
+          "$PG/psql" -h localhost -d postgres -c "create database cashme owner cashme;"
+      - name: API
+        working-directory: backend
+        run: |
+          mvn -B -q -DskipTests package
+          nohup java -jar target/cashme-api-*.jar > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 90); do curl -sf localhost:8080/actuator/health && break; sleep 2; done
+          curl -sf localhost:8080/actuator/health
+      - name: Dados de demonstração
+        run: node web/scripts/seed-demo.mjs http://localhost:8080
+      - name: Gerar projeto
+        working-directory: ios/CashMe
+        run: brew install xcodegen && xcodegen generate
+      - name: Simulador iPhone 16
+        run: |
+          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']]; print(sorted(r, key=lambda x: [int(p) for p in x['version'].split('.')])[-1]['identifier'])")
+          UDID=$(xcrun simctl create "CashMe iPhone 16" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$RUNTIME")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiBars 3 \
+            --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+      - name: XCUITest
+        working-directory: ios/CashMe
+        env:
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/screens
+        run: |
+          set -o pipefail
+          xcodebuild test -project CashMe.xcodeproj -scheme CashMe -destination "id=$UDID" \
+            -resultBundlePath "$RUNNER_TEMP/CashMe.xcresult" \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            | tee "$RUNNER_TEMP/test.log" | grep -E 'error:|Test Case|TEST|\*\*' || true
+          grep -q 'TEST SUCCEEDED' "$RUNNER_TEMP/test.log"
+      - name: Comparar com o Figma
+        if: always()
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
+          python3 ios/scripts/compare-screens.py screens screens/comparacao | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telas-iphone
+          path: screens
+      - name: Logs
+        if: failure()
+        run: tail -n 80 "$RUNNER_TEMP/api.log"; tail -n 200 "$RUNNER_TEMP/test.log"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xcresult
+          path: ${{ runner.temp }}/CashMe.xcresult

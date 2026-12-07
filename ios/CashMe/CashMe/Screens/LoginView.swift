@@ -29,11 +29,13 @@ struct LoginView: View {
                         TextField("Nome", text: $name).textContentType(.name)
                     }
                     TextField("Email", text: $email)
+                        .accessibilityIdentifier("login.email")
                         .textContentType(.emailAddress)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     SecureField("Senha (mínimo 8)", text: $password)
+                        .accessibilityIdentifier("login.senha")
                         .textContentType(registering ? UITextContentType.newPassword : UITextContentType.password)
                 }
 
@@ -48,6 +50,7 @@ struct LoginView: View {
                         }
                     }
                     .disabled(busy || email.isEmpty || password.count < 8 || (registering && name.isEmpty))
+                    .accessibilityIdentifier("login.entrar")
                 }
 
                 Section {
