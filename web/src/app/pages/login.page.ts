@@ -9,6 +9,7 @@ import { AuthService } from '../auth.service';
   imports: [FormsModule],
   template: `
     <div class="card" style="max-width:380px;margin:60px auto">
+      <img src="logo.svg" alt="" width="48" height="48" style="display:block;margin-bottom:12px" />
       <h1>CashMe</h1>
       <p class="muted">{{ mode() === 'login' ? 'Entre para testar a API.' : 'Crie uma conta de teste.' }}</p>
       @if (error()) { <div class="error">{{ error() }}</div> }
