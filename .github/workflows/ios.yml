@@ -9,6 +9,12 @@ on:
     paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
+# Um commit novo no mesmo PR cancela a execução anterior, que ainda estaria ocupando (ou esperando) um runner macOS.
+# Na main cada commit roda até o fim.
+concurrency:
+  group: ios-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   kit-linux:
     name: CashMeKit (swift test no Linux)
@@ -21,31 +27,15 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift test
 
-  app-macos:
-    name: App (xcodebuild no simulador)
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Escolher o Xcode mais novo
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version
-      - name: Gerar projeto
-        working-directory: ios/CashMe
-        run: brew install xcodegen && xcodegen generate
-      - name: Build
-        working-directory: ios/CashMe
-        run: |
-          xcodebuild build -project CashMe.xcodeproj -scheme CashMe \
-            -destination 'generic/platform=iOS Simulator' \
-            -skipPackagePluginValidation -skipMacroValidation \
-            CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E 'error:|warning: .*CashMe/|BUILD' || true
-          grep -q 'BUILD SUCCEEDED' build.log
-
   # Sobe a API com Postgres no próprio Mac, cria o usuário demo (web/scripts/seed-demo.mjs) e roda o XCUITest num
   # iPhone 16 do simulador. Os screenshots de cada tela e a comparação com o Figma ficam nos artifacts.
+  # É o único job em macOS: o `xcodebuild test` já compila o app para o simulador, então um job só de build
+  # repetia o mesmo trabalho e disputava mais um runner macOS (que é o que fica horas na fila).
   ui-screens:
     name: Telas (XCUITest + screenshots)
     runs-on: macos-15
-    timeout-minutes: 60
+    # Uma execução normal leva uns 10 min; 30 basta e não prende o runner se o simulador travar.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Escolher o Xcode mais novo

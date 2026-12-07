@@ -58,7 +58,7 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
                 <span class="spacer-v"></span>
                 <span class="chip"></span>
                 <span class="spacer-v"></span>
-                <span class="l3"><span class="final">•••• {{ c.card.lastDigits ?? '····' }}</span><span class="spacer"></span><span class="marca-c">cashme</span></span>
+                <span class="l3"><span class="final">•••• {{ c.card.lastDigits ?? '····' }}</span><span class="spacer"></span><span class="marca-c">CashMe</span></span>
               </button>
               <div class="fatura">
                 <div>

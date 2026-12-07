@@ -2,11 +2,16 @@ import { Component, OnInit, computed, inject, input, output, signal } from '@ang
 import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../api.service';
 import { parseCents } from '../fmt';
-import { Movement, MovementKind, MovementStatus } from '../models';
-import { Store, tagStyle } from '../store';
+import { Account, Movement, MovementKind, MovementStatus } from '../models';
+import { Category, Store, tagStyle } from '../store';
 import { MovementPreset } from '../ui';
 
-/** Novo lançamento / editar lançamento (web), no estilo do diálogo "Nova tag" do design. */
+/**
+ * Novo lançamento / editar lançamento (web), no estilo do diálogo "Nova tag" do design.
+ * Como no botão + do iOS, o lançamento começa pela categoria, que define o tipo e de onde sai o dinheiro:
+ * entrada = receita numa conta; saída = gasto fora da carteira; diário = gasto na carteira;
+ * economia = transferência para (ou de) uma reserva; cartão = compra no cartão. Não há mais parcelar.
+ */
 @Component({
   selector: 'app-movement-dialog',
   imports: [FormsModule],
@@ -22,32 +27,33 @@ import { MovementPreset } from '../ui';
 
         <input class="valor-grande" [(ngModel)]="amount" name="amount" placeholder="R$ 0,00" inputmode="decimal" autofocus />
 
-        @if (!editing()) {
-          <div class="segmento" style="justify-content: stretch">
-            @for (k of kinds; track k.v) {
-              <button type="button" style="flex:1" [class.ativo]="kind() === k.v" (click)="setKind(k.v)">{{ k.l }}</button>
+        @if (canChangeCategory()) {
+          <div class="segmento categorias" role="radiogroup" aria-label="Categoria">
+            @for (c of categories; track c.v) {
+              <button type="button" role="radio" [attr.aria-checked]="category() === c.v" [class.ativo]="category() === c.v"
+                [attr.data-categoria]="c.v" (click)="setCategory(c.v)">{{ c.l }}</button>
             }
           </div>
         }
 
         <label class="campo"><span>Descrição</span><input [(ngModel)]="description" name="description" placeholder="Padaria" /></label>
         <div class="linha-campos">
-          <label class="campo"><span>{{ kind() === 'TRANSFER' ? 'De' : 'Conta ou cartão' }}</span>
-            <select [(ngModel)]="source" name="source">
-              <optgroup label="Contas">
-                @for (a of accounts(); track a.id) { <option [value]="'a:' + a.id">{{ a.name }}</option> }
-              </optgroup>
-              @if (kind() === 'EXPENSE' && cards().length) {
-                <optgroup label="Cartões">
-                  @for (c of cards(); track c.id) { <option [value]="'c:' + c.id">{{ c.name }}</option> }
-                </optgroup>
+          <label class="campo"><span>{{ sourceLabel() }}</span>
+            <select [ngModel]="source()" (ngModelChange)="setSource($event)" name="source">
+              @if (category() === 'cartao') {
+                @for (c of cards(); track c.id) { <option [value]="'c:' + c.id">{{ c.name }}</option> }
+                @empty { <option value="">Nenhum cartão</option> }
+              } @else {
+                @for (a of sourceAccounts(); track a.id) { <option [value]="'a:' + a.id">{{ a.name }}</option> }
+                @empty { <option value="">{{ category() === 'diario' ? 'Nenhuma carteira' : 'Nenhuma conta' }}</option> }
               }
             </select>
           </label>
           @if (kind() === 'TRANSFER') {
             <label class="campo"><span>Para</span>
               <select [(ngModel)]="destination" name="destination">
-                @for (a of accounts(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+                @for (a of destinationAccounts(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+                @empty { <option value="">Nenhuma reserva</option> }
               </select>
             </label>
           }
@@ -74,12 +80,6 @@ import { MovementPreset } from '../ui';
               <select [(ngModel)]="repeat" name="repeat">
                 <option [ngValue]="false">Não</option>
                 <option [ngValue]="true">Todo mês</option>
-              </select>
-            </label>
-            <label class="campo"><span>Parcelar</span>
-              <select [(ngModel)]="installments" name="installments" [disabled]="repeat || kind() !== 'EXPENSE'">
-                <option [ngValue]="1">Não</option>
-                @for (n of parcelas; track n) { <option [ngValue]="n">{{ n }}x</option> }
               </select>
             </label>
             <label class="campo"><span>Situação</span>
@@ -113,6 +113,12 @@ import { MovementPreset } from '../ui';
       </form>
     </div>
   `,
+  styles: `
+    .categorias { justify-content: stretch; padding: 4px; background: var(--superficie-sutil); border: 0; }
+    .categorias button { flex: 1; padding: 10px 6px; border-radius: 8px; font-size: 14px; }
+    /* A categoria escolhida fica em verde-escuro (cor da marca), como no iOS. */
+    .categorias button.ativo { background: var(--marca); color: #fff; font-weight: 600; }
+  `,
 })
 export class MovementDialog implements OnInit {
   protected readonly store = inject(Store);
@@ -122,24 +128,64 @@ export class MovementDialog implements OnInit {
   readonly editing = input<Movement | undefined>(undefined);
   readonly close = output<void>();
 
-  protected readonly kinds: { v: MovementKind; l: string }[] = [
-    { v: 'EXPENSE', l: 'Saída' }, { v: 'INCOME', l: 'Entrada' }, { v: 'TRANSFER', l: 'Transferência' },
+  /** As mesmas cinco categorias, na mesma ordem, do botão + do iOS. */
+  protected readonly categories: { v: Category; l: string }[] = [
+    { v: 'entrada', l: 'Entrada' }, { v: 'saida', l: 'Saída' }, { v: 'diario', l: 'Diário' },
+    { v: 'economia', l: 'Economia' }, { v: 'cartao', l: 'Cartão' },
   ];
-  protected readonly parcelas = Array.from({ length: 23 }, (_, i) => i + 2);
-  protected readonly kind = signal<MovementKind>('EXPENSE');
+  protected readonly category = signal<Category>('saida');
+  protected readonly source = signal('');
+  protected readonly kind = computed<MovementKind>(() => kindOf(this.category()));
   protected readonly tagIds = signal<string[]>([]);
   protected readonly error = signal('');
   protected readonly busy = signal(false);
   protected readonly accounts = computed(() => this.store.accounts().filter((a) => !a.archived));
   protected readonly cards = computed(() => this.store.cards().filter((c) => !c.archived));
 
+  /** Contas que valem como origem para a categoria escolhida (mesma regra do iOS e da tela de Saldos). */
+  protected readonly sourceAccounts = computed(() => {
+    const active = this.accounts();
+    const reserves = this.store.reserveIds();
+    switch (this.category()) {
+      case 'entrada': return active.filter((a) => !reserves.has(a.id));
+      case 'saida': return active.filter((a) => a.type !== 'WALLET' && !reserves.has(a.id));
+      case 'diario': return active.filter((a) => a.type === 'WALLET');
+      case 'cartao': return [];
+      default: return active;
+    }
+  });
+
+  /** Destinos de uma economia: guardar (conta → reserva) ou resgatar (reserva → conta). */
+  protected readonly destinationAccounts = computed(() => {
+    const sourceId = this.sourceAccountId();
+    const active = this.accounts().filter((a) => a.id !== sourceId);
+    if (this.category() !== 'economia') return active;
+    const reserves = this.store.reserveIds();
+    const fromReserve = !!sourceId && reserves.has(sourceId);
+    return active.filter((a) => reserves.has(a.id) !== fromReserve);
+  });
+
+  protected readonly sourceLabel = computed(() => {
+    switch (this.category()) {
+      case 'cartao': return 'Cartão';
+      case 'economia': case 'neutro': return 'De';
+      default: return 'Conta';
+    }
+  });
+
+  /** Fatura paga e parcelas mudam-se na tela do cartão; o resto pode trocar de categoria, como no iOS. */
+  protected readonly canChangeCategory = computed(() => {
+    const m = this.editing();
+    return !m || (!m.paidInvoiceId && !m.installmentGroupId);
+  });
+
+  private readonly sourceAccountId = computed(() => (this.source().startsWith('a:') ? this.source().slice(2) : ''));
+
   amount = '';
   description = '';
-  source = '';
   destination = '';
   date = '';
   repeat = false;
-  installments = 1;
   status: MovementStatus | '' = '';
 
   protected style = tagStyle;
@@ -147,12 +193,19 @@ export class MovementDialog implements OnInit {
   ngOnInit() {
     this.date = this.store.todayIso();
     const m = this.editing();
-    const accounts = this.accounts();
     if (m) {
-      this.kind.set(m.kind);
+      // A categoria vem da mesma regra da lista. Gasto ou entrada direto numa reserva aparece como economia na
+      // lista, mas aqui é editado pelo tipo dele.
+      const c = this.store.toEntry(m).category;
+      this.category.set(
+        c === 'economia' && m.kind === 'INCOME' ? 'entrada'
+          : c === 'economia' && m.kind === 'EXPENSE' ? 'saida'
+          : c === 'cartao' && !m.cardId ? 'saida'
+          : c,
+      );
       this.amount = (m.amountCents / 100).toFixed(2).replace('.', ',');
       this.description = m.description ?? '';
-      this.source = m.cardId ? 'c:' + m.cardId : 'a:' + m.accountId;
+      this.source.set(m.cardId ? 'c:' + m.cardId : 'a:' + m.accountId);
       this.destination = m.destinationAccountId ?? '';
       this.date = m.occurredOn;
       this.status = m.status;
@@ -160,19 +213,55 @@ export class MovementDialog implements OnInit {
       return;
     }
     const p = this.preset() ?? {};
-    this.kind.set(p.kind ?? 'EXPENSE');
     this.repeat = !!p.repeat;
-    const main = accounts.find((a) => a.type === 'CHECKING') ?? accounts.find((a) => a.type !== 'RESERVE') ?? accounts[0];
-    this.source = p.cardId ? 'c:' + p.cardId : 'a:' + (p.accountId ?? main?.id ?? '');
-    const dest = p.destinationAccountId ?? accounts.find((a) => a.type === 'RESERVE')?.id ?? accounts.find((a) => a.id !== main?.id)?.id;
-    this.destination = dest ?? '';
+    this.category.set(this.presetCategory(p.kind, p.accountId, p.cardId));
+    if (p.cardId) this.source.set('c:' + p.cardId);
+    else if (p.accountId) this.source.set('a:' + p.accountId);
+    if (p.destinationAccountId) this.destination = p.destinationAccountId;
+    this.normalize();
   }
 
-  setKind(k: MovementKind) {
-    this.kind.set(k);
-    if (k !== 'EXPENSE' && this.source.startsWith('c:')) {
-      const main = this.accounts().find((a) => a.type !== 'RESERVE');
-      this.source = 'a:' + (main?.id ?? '');
+  private presetCategory(kind?: MovementKind, accountId?: string, cardId?: string): Category {
+    if (cardId) return 'cartao';
+    if (kind === 'TRANSFER') return 'economia';
+    if (kind === 'INCOME') return 'entrada';
+    const account = accountId ? this.store.accountById().get(accountId) : undefined;
+    return account?.type === 'WALLET' ? 'diario' : 'saida';
+  }
+
+  setCategory(c: Category) {
+    if (c === this.category()) return;
+    this.category.set(c);
+    this.normalize();
+  }
+
+  setSource(value: string) {
+    this.source.set(value);
+    this.normalize();
+  }
+
+  /** Mantém origem e destino válidos para a categoria, escolhendo um padrão quando falta. */
+  private normalize() {
+    if (this.category() === 'cartao') {
+      if (!this.cards().some((c) => 'c:' + c.id === this.source())) {
+        const first = this.cards()[0];
+        this.source.set(first ? 'c:' + first.id : '');
+      }
+    } else {
+      const options = this.sourceAccounts();
+      if (!options.some((a) => 'a:' + a.id === this.source())) {
+        const preferred: Account | undefined = ['entrada', 'saida', 'economia'].includes(this.category())
+          ? options.find((a) => a.type === 'CHECKING')
+          : undefined;
+        const pick = preferred ?? options[0];
+        this.source.set(pick ? 'a:' + pick.id : '');
+      }
+    }
+    if (this.kind() === 'TRANSFER') {
+      const dests = this.destinationAccounts();
+      if (!dests.some((a) => a.id === this.destination)) this.destination = dests[0]?.id ?? '';
+    } else {
+      this.destination = '';
     }
   }
 
@@ -187,32 +276,40 @@ export class MovementDialog implements OnInit {
       this.error.set('Informe um valor maior que zero');
       return;
     }
-    const [type, id] = this.source.split(':');
+    const [type, id] = this.source().split(':');
     const kind = this.kind();
     const base = {
       kind,
       amountCents: cents,
       description: this.description.trim() || null,
-      accountId: type === 'a' ? id : null,
-      cardId: type === 'c' && kind === 'EXPENSE' ? id : null,
-      destinationAccountId: kind === 'TRANSFER' ? this.destination : null,
+      accountId: type === 'a' && id ? id : null,
+      cardId: type === 'c' && id ? id : null,
+      destinationAccountId: kind === 'TRANSFER' ? this.destination || null : null,
       tagIds: this.tagIds(),
     };
     if (!base.accountId && !base.cardId) {
-      this.error.set('Escolha uma conta ou cartão');
+      this.error.set(this.category() === 'cartao' ? 'Escolha um cartão' : this.category() === 'diario' ? 'Escolha uma carteira' : 'Escolha uma conta');
+      return;
+    }
+    if (kind === 'TRANSFER' && (!base.destinationAccountId || base.destinationAccountId === base.accountId)) {
+      this.error.set('Escolha para onde vai o dinheiro');
       return;
     }
     this.busy.set(true);
     try {
       const m = this.editing();
-      if (m) {
+      if (m && m.kind !== kind) {
+        // A API não troca o tipo de um lançamento: grava um novo com a categoria nova e apaga o antigo (como no iOS).
+        await this.api.createMovement({ ...base, occurredOn: this.date, status: (this.status || m.status) as MovementStatus, installments: null });
+        await this.api.deleteMovement(m.id);
+      } else if (m) {
         await this.api.updateMovement(m.id, { ...base, occurredOn: this.date, status: (this.status || m.status) as MovementStatus });
       } else if (this.repeat) {
         if (!base.description) throw new Error('Dê um nome para o lançamento que se repete');
         await this.api.saveRecurrence({ ...base, description: base.description, frequency: 'MONTHLY', intervalCount: 1, startDate: this.date });
       } else {
         await this.api.createMovement({
-          ...base, occurredOn: this.date, status: this.status || null, installments: this.installments > 1 ? this.installments : null,
+          ...base, occurredOn: this.date, status: this.status || null, installments: null,
         });
       }
       await this.store.reload();
@@ -243,5 +340,14 @@ export class MovementDialog implements OnInit {
     } finally {
       this.busy.set(false);
     }
+  }
+}
+
+/** Tipo do lançamento na API para cada categoria. */
+function kindOf(c: Category): MovementKind {
+  switch (c) {
+    case 'entrada': return 'INCOME';
+    case 'economia': case 'neutro': return 'TRANSFER';
+    default: return 'EXPENSE';
   }
 }
