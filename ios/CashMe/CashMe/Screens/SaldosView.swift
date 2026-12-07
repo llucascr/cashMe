@@ -12,27 +12,14 @@ struct SaldosView: View {
     private var data: AppData { model.data }
     private var month: String { selected ?? data.currentMonth }
 
-    /// A tela não rola: o topo fica fixo e só a tabela de dias rola (como na web, onde a lista para em 20 dias).
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let error = model.loadError, data.today == nil {
-                Text(error)
-                    .font(.inter(13, .medium))
-                    .foregroundStyle(Theme.negativo)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.negativoSuave, in: RoundedRectangle(cornerRadius: 12))
-            }
+        ScreenScroll {
             header
             brandCard
             if let alert { alertBox(alert) }
             monthStrip
             table
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     // MARK: Cabeçalho
@@ -231,47 +218,24 @@ struct SaldosView: View {
             .padding(.horizontal, 14)
             .padding(.top, 10)
             .padding(.bottom, 8)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(rows) { row in
-                            Button {
-                                openDay = row
-                            } label: {
-                                dayRow(row)
-                            }
-                            .buttonStyle(.plain)
-                            // Fundo fora do botão e num retângulo: a linha inteira fica colorida, sem cantos arredondados.
-                            .background {
-                                Rectangle().fill(row.isToday ? Theme.marcaSuave : (row.balance ?? 0) < 0 ? Theme.negativoSuave : Color.clear)
-                            }
-                            .id(row.date)
-                        }
-                    }
+            ForEach(rows) { row in
+                Button {
+                    openDay = row
+                } label: {
+                    dayRow(row)
                 }
-                .scrollIndicators(.visible)
-                .refreshable { try? await model.reload() }
-                .onAppear { scrollToToday(proxy) }
-                .onChange(of: month) { _, _ in scrollToToday(proxy) }
+                .buttonStyle(.plain)
+                // Fundo fora do botão e num retângulo: a linha inteira fica colorida, sem cantos arredondados.
+                .background {
+                    Rectangle().fill(row.isToday ? Theme.marcaSuave : (row.balance ?? 0) < 0 ? Theme.negativoSuave : Color.clear)
+                }
             }
-            // No máximo 20 linhas de altura; num iPhone o espaço que sobra costuma ser menor que isso.
-            .frame(maxHeight: 20 * 44)
         }
         .cardBox(radius: 16)
         .accessibilityIdentifier("saldos.tabela")
         .sheet(item: $openDay) { row in
             DiaView(date: row.date)
                 .presentationDragIndicator(.visible)
-        }
-    }
-
-    /// Abre no dia 1; mais para o fim do mês, rola até hoje para ele aparecer.
-    private func scrollToToday(_ proxy: ScrollViewProxy) {
-        let today = data.todayDate
-        if month == data.currentMonth, today.day > 8 {
-            proxy.scrollTo(today, anchor: .center)
-        } else {
-            proxy.scrollTo(YM.first(month), anchor: .top)
         }
     }
 
