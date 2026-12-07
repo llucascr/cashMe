@@ -53,6 +53,19 @@ final class ScreensUITests: XCTestCase {
         let descricao = app.textFields["editor.descricao"]
         descricao.tap()
         descricao.typeText("Padaria\n")
+
+        // As cinco categorias da web, sem a opção de parcelar
+        for c in ["entrada", "saida", "diario", "economia", "cartao"] {
+            XCTAssertTrue(app.buttons["editor.categoria." + c].exists, "Falta a categoria \(c)")
+        }
+        XCTAssertFalse(app.buttons["editor.parcelar"].exists, "Parcelar deveria ter saído")
+        app.buttons["editor.categoria.economia"].tap()
+        XCTAssertTrue(app.buttons["editor.destino"].waitForExistence(timeout: 5), "Economia precisa do destino")
+        snap("08-categoria-economia")
+        app.buttons["editor.categoria.cartao"].tap()
+        XCTAssertFalse(app.buttons["editor.destino"].exists)
+        snap("09-categoria-cartao")
+        app.buttons["editor.categoria.diario"].tap()
         app.buttons["editor.conta"].tap()
         let carteira = app.buttons["Carteira"]
         if carteira.waitForExistence(timeout: 5) { carteira.tap() }

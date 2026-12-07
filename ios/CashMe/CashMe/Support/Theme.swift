@@ -24,6 +24,17 @@ enum Theme {
 enum Category: String, CaseIterable, Hashable {
     case entrada, saida, diario, economia, cartao, neutro
 
+    var label: String {
+        switch self {
+        case .entrada: "Entrada"
+        case .saida: "Saída"
+        case .diario: "Diário"
+        case .economia: "Economia"
+        case .cartao: "Cartão"
+        case .neutro: "Transferência"
+        }
+    }
+
     var color: Color {
         switch self {
         case .entrada: Color(hex: "#1F9D6B")
