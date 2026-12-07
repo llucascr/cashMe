@@ -215,7 +215,8 @@ struct SaldosView: View {
             }
             .font(.inter(11, .semibold))
             .foregroundStyle(Theme.textoSuave)
-            .padding(.horizontal, 14)
+            .padding(.leading, 8)
+            .padding(.trailing, 14)
             .padding(.top, 10)
             .padding(.bottom, 8)
             ForEach(rows) { row in
@@ -227,7 +228,7 @@ struct SaldosView: View {
                 .buttonStyle(.plain)
                 // Fundo fora do botão e num retângulo: a linha inteira fica colorida, sem cantos arredondados.
                 .background {
-                    Rectangle().fill(row.isToday ? Theme.marcaSuave : (row.balance ?? 0) < 0 ? Theme.negativoSuave : Color.clear)
+                    Rectangle().fill((row.balance ?? 0) < 0 ? Theme.negativoSuave : Color.clear)
                 }
             }
         }
@@ -241,15 +242,23 @@ struct SaldosView: View {
 
     private func dayRow(_ row: DayRow) -> some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 0) {
+            // Número e dia da semana centralizados na mesma coluna, em todas as linhas.
+            // Hoje: o número fica dentro de um círculo verde (sem pintar a linha).
+            VStack(alignment: .center, spacing: 1) {
                 Text("\(row.date.day)")
-                    .font(.inter(16, .semibold))
-                    .foregroundStyle(row.isToday ? Theme.marca : Theme.texto)
-                Text(row.isToday ? "hoje" : Fmt.weekdayShort(row.date))
+                    .font(.inter(row.isToday ? 14 : 16, .semibold))
+                    .foregroundStyle(row.isToday ? Color.white : Theme.texto)
+                    .frame(width: 26, height: 26)
+                    .background {
+                        if row.isToday { Circle().fill(Theme.marca) }
+                    }
+                Text(Fmt.weekdayShort(row.date))
                     .font(.inter(10))
-                    .foregroundStyle(row.isToday ? Theme.marca : Theme.textoApagado)
+                    .foregroundStyle(Theme.textoApagado)
             }
-            .frame(width: 34, height: 30, alignment: .topLeading)
+            .frame(width: 28, height: 40)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(row.isToday ? "hoje, dia \(row.date.day)" : "dia \(row.date.day)")
             HStack(spacing: 4) {
                 Spacer(minLength: 0)
                 if !row.values.isEmpty {
@@ -271,7 +280,8 @@ struct SaldosView: View {
                 .lineLimit(1)
                 .frame(minWidth: 96, alignment: .trailing)
         }
-        .padding(.horizontal, 14)
+        .padding(.leading, 6)
+        .padding(.trailing, 14)
         .frame(height: 44)
         .topDivider()
         .contentShape(Rectangle())
