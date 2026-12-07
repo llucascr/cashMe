@@ -397,6 +397,7 @@ struct MovementEditor: View {
             tagIds = m.tagIds
         } else {
             date = request.date ?? data.todayDate
+            if let c = request.category, Self.categories.contains(c) { category = c }
             normalizeSource()
         }
     }

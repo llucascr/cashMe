@@ -17,6 +17,10 @@
   --marca-suave: #e3f1eb;
   --negativo: #c93c2c;
   --negativo-suave: #fcedea;
+  /* cor da coluna de saldo previsto (issue #20) */
+  --saldo-ok: #d3ecdf;
+  --saldo-alerta: #f8e4b4;
+  --saldo-neg: #f3c9c3;
   --neutro-suave: #eeefee;
   --pill: #eef0ec;
   --barra: #b7d6c8;
