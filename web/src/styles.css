@@ -1,11 +1,8 @@
 /* Tokens e componentes do design "CashMe · opção A" (Figma, página Componentes). */
-@import '@fontsource/geist-sans/400.css';
-@import '@fontsource/geist-sans/500.css';
-@import '@fontsource/geist-sans/600.css';
-@import '@fontsource/geist-sans/700.css';
-@import '@fontsource/geist-mono/400.css';
-@import '@fontsource/geist-mono/500.css';
-@import '@fontsource/geist-mono/600.css';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
 
 :root {
   --fundo: #f6f5f1;
@@ -39,10 +36,12 @@
   --cartao-verde: #0f5a43;
   --cartao-grafite: #262b31;
 
-  --sans: 'Geist Sans', 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  /* Inter em tudo (issue #18). Valores usam a mesma Inter com algarismos tabulares, para alinhar colunas. */
+  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --num: var(--sans);
 
   font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
   color: var(--texto);
   line-height: normal;
   -webkit-font-smoothing: antialiased;
@@ -55,7 +54,7 @@ button { cursor: pointer; }
 a { color: inherit; text-decoration: none; }
 p, h1, h2, h3 { margin: 0; }
 
-.mono { font-family: var(--mono); }
+.mono { font-family: var(--num); font-variant-numeric: tabular-nums; }
 .suave { color: var(--texto-suave); }
 .apagado { color: var(--texto-apagado); }
 .vazio { color: var(--vazio); }
@@ -148,7 +147,7 @@ p, h1, h2, h3 { margin: 0; }
   background: var(--superficie); border: 1px solid var(--borda); white-space: nowrap;
 }
 .kpi .rotulo { font-weight: 500; font-size: 13px; color: var(--texto-suave); }
-.kpi .valor { font-family: var(--mono); font-weight: 600; font-size: 26px; }
+.kpi .valor { font-family: var(--num); font-weight: 600; font-size: 26px; }
 .kpi .detalhe { font-size: 12px; color: var(--texto-suave); white-space: normal; }
 .kpi.destaque { background: var(--marca-suave); border-color: var(--marca-suave); color: var(--marca); }
 .kpi.alerta { background: var(--negativo-suave); border-color: var(--negativo-suave); color: var(--negativo); }
@@ -178,7 +177,7 @@ p, h1, h2, h3 { margin: 0; }
 /* ---------- Ícone de categoria ---------- */
 .icone {
   width: 32px; height: 32px; flex: none; border-radius: 9px; display: flex; align-items: center; justify-content: center;
-  font-family: var(--mono); font-weight: 600; font-size: 15px;
+  font-family: var(--num); font-weight: 600; font-size: 15px;
 }
 .icone.entrada { background: var(--entradas-suave); color: var(--entradas); }
 .icone.saida { background: var(--saidas-suave); color: var(--saidas); }
@@ -195,13 +194,13 @@ p, h1, h2, h3 { margin: 0; }
 .lanc:hover { background: var(--superficie-sutil); }
 .lanc.hoje, .lanc.hoje:hover { background: var(--marca-suave); }
 .lanc .data { width: 34px; flex: none; display: flex; flex-direction: column; }
-.lanc .data .d { font-family: var(--mono); font-weight: 600; font-size: 14px; }
+.lanc .data .d { font-family: var(--num); font-weight: 600; font-size: 14px; }
 .lanc .data .s { font-size: 11px; color: var(--texto-apagado); }
 .lanc .texto { flex: 1 0 0; min-width: 1px; display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
 .lanc .texto .t { font-weight: 500; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
 .lanc .texto .s { font-size: 12px; color: var(--texto-suave); overflow: hidden; text-overflow: ellipsis; }
 .lanc .tags { display: flex; gap: 6px; flex: none; }
-.lanc .valor { width: 120px; flex: none; text-align: right; font-family: var(--mono); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.lanc .valor { width: 120px; flex: none; text-align: right; font-family: var(--num); font-weight: 600; font-size: 14px; white-space: nowrap; }
 
 /* ---------- Barras de progresso ---------- */
 .trilho { height: 6px; border-radius: 3px; background: var(--superficie-sutil); overflow: hidden; }
@@ -240,7 +239,7 @@ p, h1, h2, h3 { margin: 0; }
 .chips .tag { border: 1px solid transparent; cursor: pointer; opacity: .45; }
 .chips .tag.ativo { opacity: 1; border-color: currentColor; }
 .valor-grande {
-  width: 100%; border: 0; outline: 0; text-align: center; font-family: var(--mono); font-weight: 600; font-size: 40px; padding: 4px 0;
+  width: 100%; border: 0; outline: 0; text-align: center; font-family: var(--num); font-weight: 600; font-size: 40px; padding: 4px 0;
 }
 
 .vazio-lista { padding: 28px 20px; color: var(--texto-apagado); font-size: 13px; text-align: center; }
@@ -255,7 +254,7 @@ main > :not(router-outlet) > .card:first-child, .apoio { margin-top: 0; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--borda); vertical-align: middle; font-size: 14px; }
 th { font-size: 12px; color: var(--texto-suave); font-weight: 500; background: var(--superficie-sutil); }
-td.num, th.num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+td.num, th.num { text-align: right; font-family: var(--num); white-space: nowrap; }
 form.inline, .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
 .card label, .apoio label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500; color: var(--texto-suave); }
 .card input, .card select { padding: 8px 10px; border: 1px solid var(--borda); border-radius: 10px; background: #fff; font-size: 14px; }

@@ -141,17 +141,17 @@ struct CardFace: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Text("c")
-                    .font(.geist(14, .bold))
+                    .font(.inter(14, .bold))
                     .foregroundStyle(.white)
                     .frame(width: 24, height: 24)
                     .background(Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 Text(name)
-                    .font(.geist(16, .semibold))
+                    .font(.inter(16, .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 Spacer()
                 Text(virtual ? "virtual" : "crédito")
-                    .font(.geist(13, .medium))
+                    .font(.inter(13, .medium))
                     .foregroundStyle(.white)
                     .opacity(0.75)
             }
@@ -166,7 +166,7 @@ struct CardFace: View {
                     .foregroundStyle(.white)
                 Spacer()
                 Text("cashme")
-                    .font(.geist(14, .semibold))
+                    .font(.inter(14, .semibold))
                     .foregroundStyle(.white)
                     .opacity(0.7)
             }

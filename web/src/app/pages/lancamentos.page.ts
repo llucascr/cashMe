@@ -142,7 +142,7 @@ interface MonthBlock {
     .mes-topo .nome { font-weight: 600; font-size: 16px; }
     .tot { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
     .tot small { font-size: 12px; color: var(--texto-suave); }
-    .tot b { font-family: var(--mono); font-weight: 600; font-size: 13px; }
+    .tot b { font-family: var(--num); font-weight: 600; font-size: 13px; }
     .sep-topo { height: 1px; background: var(--borda); }
     .mes > .lanc:last-child { border-bottom: 0; }
     .divisor { display: flex; align-items: center; gap: 10px; padding: 8px 20px; background: var(--superficie-sutil); }

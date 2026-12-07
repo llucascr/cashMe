@@ -117,19 +117,14 @@ enum CardPalette {
 }
 
 extension Font {
-    /// Inter (textos), com o tamanho fixo do design.
+    /// Inter (textos), com o tamanho fixo do design. Fonte única do app (issue #18).
     static func inter(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         .custom("Inter-" + weightName(weight), fixedSize: size)
     }
 
-    /// Geist (tags e cartões).
-    static func geist(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .custom("Geist-" + weightName(weight), fixedSize: size)
-    }
-
-    /// Geist Mono (valores).
+    /// Valores: a mesma Inter com algarismos tabulares, para alinhar colunas de dinheiro.
     static func mono(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
-        .custom("GeistMono-" + weightName(weight == .bold ? .semibold : weight), fixedSize: size)
+        inter(size, weight).monospacedDigit()
     }
 
     private static func weightName(_ w: Font.Weight) -> String {
@@ -178,8 +173,8 @@ struct TagPill: View {
     var body: some View {
         let s = TagPalette.style(color)
         HStack(spacing: 3) {
-            Text("#").font(.geist(11, .medium))
-            Text(name).font(.geist(12, .medium))
+            Text("#").font(.inter(11, .medium))
+            Text(name).font(.inter(12, .medium))
         }
         .lineLimit(1)
         .foregroundStyle(s.fg)

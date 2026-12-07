@@ -47,19 +47,12 @@ targets:
         # Vem de Config/API.xcconfig (+ Local.xcconfig). Vazio = endereço salvo no app ou localhost.
         CashMeAPIURL: $(CASHME_API_URL)
         UILaunchScreen: {}
-        # Fontes do design (Figma): Inter nos textos, Geist em tags e cartões, Geist Mono nos valores. Licença OFL.
+        # Fonte do app: Inter (licença OFL). Valores usam algarismos tabulares (Font.mono em Theme.swift).
         UIAppFonts:
           - Inter-Regular.ttf
           - Inter-Medium.ttf
           - Inter-SemiBold.ttf
           - Inter-Bold.ttf
-          - Geist-Regular.ttf
-          - Geist-Medium.ttf
-          - Geist-SemiBold.ttf
-          - Geist-Bold.ttf
-          - GeistMono-Regular.ttf
-          - GeistMono-Medium.ttf
-          - GeistMono-SemiBold.ttf
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

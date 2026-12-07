@@ -138,7 +138,7 @@ const NUM0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
     .rot-ini { margin-left: 10px; } .rot-fim { font-size: 12px; font-weight: 600; margin-right: 10px; }
     .cols { position: absolute; inset: 0; display: flex; }
     .col { flex: 1 0 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; }
-    .col .v { font-family: var(--mono); font-weight: 500; font-size: 11px; color: var(--texto-suave); }
+    .col .v { font-family: var(--num); font-weight: 500; font-size: 11px; color: var(--texto-suave); }
     .col .b { width: 36px; border-radius: 5px; background: var(--economias); }
     .col .b.prev { opacity: .45; }
     .col .m { height: 30px; padding-top: 6px; font-size: 12px; color: var(--texto-suave); white-space: nowrap; }
@@ -153,14 +153,14 @@ const NUM0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
     .d1 .txt { flex: 1 0 0; min-width: 1px; display: flex; flex-direction: column; gap: 2px; }
     .d1 .txt b { font-weight: 500; font-size: 14px; } .d1 .txt small { font-size: 12px; color: var(--texto-suave); }
     .d1 .v { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; }
-    .d1 .v b { font-family: var(--mono); font-weight: 600; font-size: 15px; } .d1 .v small { font-size: 11px; color: var(--texto-apagado); }
+    .d1 .v b { font-family: var(--num); font-weight: 600; font-size: 15px; } .d1 .v small { font-size: 11px; color: var(--texto-apagado); }
     .d3 { display: flex; font-size: 12px; } .d3 .azul { font-weight: 500; }
     .total { display: flex; padding: 12px 20px 14px; background: var(--superficie-sutil); }
     .total span:first-child { font-weight: 600; font-size: 13px; color: var(--texto-suave); }
-    .total b { font-family: var(--mono); font-weight: 600; font-size: 14px; color: var(--marca); }
+    .total b { font-family: var(--num); font-weight: 600; font-size: 14px; color: var(--marca); }
     .mes-cab { display: flex; padding: 8px 20px; background: var(--superficie-sutil); border-top: 1px solid var(--borda); font-size: 12px; }
     .mes-cab span:first-child { font-weight: 600; color: var(--texto-suave); text-transform: uppercase; }
-    .mes-cab b { font-family: var(--mono); font-weight: 600; }
+    .mes-cab b { font-family: var(--num); font-weight: 600; }
     .lanc .valor.suave { color: var(--texto-suave); }
     .mais { padding: 12px 20px 14px; border-top: 1px solid var(--borda); }
   `,

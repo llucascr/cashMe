@@ -66,7 +66,7 @@ interface TagRow { tag: Tag; count: number; month: number; total: number; last: 
     .c-tag { flex: 1 0 0; min-width: 1px; justify-content: flex-start !important; }
     .c-n { width: 150px; } .c-mes { width: 170px; } .c-acc { width: 190px; } .c-uso { width: 130px; font-size: 13px; }
     .c-mais { width: 40px; border: 0; background: none; padding: 0; text-align: right; font-weight: 500; font-size: 16px; color: var(--texto-apagado); }
-    .mono { font-family: var(--mono); font-size: 14px; }
+    .mono { font-family: var(--num); font-size: 14px; }
     .c-mes.mono { font-weight: 500; } .c-acc.mono { font-weight: 600; } .c-n.mono { font-weight: 400; }
     .rodape { display: flex; align-items: center; gap: 10px; padding: 14px 20px; background: var(--superficie-sutil); }
   `,

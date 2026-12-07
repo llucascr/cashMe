@@ -205,7 +205,7 @@ interface Row {
     .barras { display: flex; gap: 8px; align-items: flex-end; }
     .barra { flex: 1 0 0; min-width: 1px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 0; border: 0; border-radius: 8px; background: none; }
     .barra:hover { background: var(--superficie-sutil); }
-    .barra .v { font-family: var(--mono); font-weight: 500; font-size: 11px; color: var(--texto-suave); }
+    .barra .v { font-family: var(--num); font-weight: 500; font-size: 11px; color: var(--texto-suave); }
     .barra .area { height: 44px; width: 28px; display: flex; align-items: flex-end; }
     .barra .b { width: 28px; border-radius: 4px; background: var(--barra); }
     .barra .m { font-size: 12px; }
@@ -229,9 +229,9 @@ interface Row {
     .col { flex: 1 0 0; min-width: 1px; text-align: right; white-space: nowrap; display: flex; align-items: center; justify-content: flex-end; }
     .linha { height: 42px; border-bottom: 1px solid var(--borda); }
     .lateral .linha { height: 40px; }
-    .linha .dia b { font-family: var(--mono); font-weight: 600; font-size: 14px; }
+    .linha .dia b { font-family: var(--num); font-weight: 600; font-size: 14px; }
     .linha .dia small { font-size: 11px; color: var(--texto-apagado); }
-    .linha .col { font-family: var(--mono); font-weight: 500; font-size: 14px; }
+    .linha .col { font-family: var(--num); font-weight: 500; font-size: 14px; }
     .linha .col.vazio { color: var(--vazio); }
     .linha .col.saldo { font-weight: 600; }
     .lateral .linha .col { font-size: 12px; } .lateral .linha .col.vazio { font-size: 14px; font-weight: 400; }
@@ -243,12 +243,12 @@ interface Row {
     .linha .col.neg { color: var(--negativo); }
     .rodape { background: var(--superficie-sutil); padding-top: 12px; padding-bottom: 12px; }
     .rodape .dia { font-weight: 600; font-size: 12px; color: var(--texto-suave); }
-    .rodape .col { font-family: var(--mono); font-weight: 600; font-size: 13px; }
+    .rodape .col { font-family: var(--num); font-weight: 600; font-size: 13px; }
     .lateral .painel > .linha:last-child { border-bottom: 0; }
     .editavel { cursor: text; padding: 4px 6px; margin-right: -6px; border-radius: 6px; }
     .editavel:hover, .editavel:focus-visible { background: rgba(15, 107, 79, .08); color: var(--marca); outline: 0; }
     .celula-box { position: relative; }
-    .celula { width: 112px; height: 28px; text-align: right; font-family: var(--mono); font-size: 14px; font-weight: 500;
+    .celula { width: 112px; height: 28px; text-align: right; font-family: var(--num); font-size: 14px; font-weight: 500;
       border: 1px solid var(--marca); border-radius: 6px; padding: 0 6px; margin-right: -6px; outline: 0; background: var(--superficie); color: var(--texto); }
     .pop { position: absolute; right: -6px; top: -8px; z-index: 30; display: flex; flex-direction: column; gap: 6px; padding: 8px;
       background: var(--superficie); border: 1px solid var(--borda); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.12); }
