@@ -80,6 +80,22 @@ final class ScreensUITests: XCTestCase {
         senha.tap()
         senha.typeText("cashme123")
         app.buttons["login.entrar"].tap()
+        dismissSavePassword()
+    }
+
+    /// O iOS oferece salvar a senha depois do login; o alerta cobre a tela.
+    private func dismissSavePassword() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<10 {
+            for target in [app!, springboard] {
+                let notNow = target.buttons["Not Now"].exists ? target.buttons["Not Now"] : target.buttons["Agora Não"]
+                if notNow.exists {
+                    notNow.tap()
+                    return
+                }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
     }
 
     /// Espera a primeira carga da API (o cartão "Diário disponível" mostra valores).
