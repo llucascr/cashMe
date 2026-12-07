@@ -1,0 +1,5 @@
+target/
+db/
+docker-compose.yml
+*.iml
+.idea/
