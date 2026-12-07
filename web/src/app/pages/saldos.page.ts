@@ -1,4 +1,4 @@
-import { Component, ElementRef, afterRenderEffect, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ApiService, errorMessage } from '../api.service';
 import {
   addMonths, compact, daysInMonth, firstDay, isWeekend, lastDay, longDate, money, monthShort, monthShortYear, monthTitle,
@@ -112,7 +112,6 @@ interface Row {
             @for (c of cols; track c.key) { <span class="col"><i [style.background]="c.color"></i>{{ c.label }}</span> }
             <span class="col">saldo previsto</span>
           </div>
-          <div class="dias" #dias>
           @for (r of rows(); track r.key) {
             <div class="linha" [class.hoje]="r.today" [class.fds]="r.weekend && !r.today" [class.negativa]="(r.balance ?? 0) < 0 && !r.today">
               <span class="dia"><b>{{ r.label }}</b><small>{{ r.sub }}</small></span>
@@ -160,7 +159,6 @@ interface Row {
           } @empty {
             <div class="vazio-lista">Nenhum dia com movimento neste mês</div>
           }
-          </div>
           @if (totals(); as t) {
             <div class="rodape">
               <span class="dia">{{ mode() === 'mensal' ? 'no período' : 'no mês' }}</span>
@@ -230,8 +228,6 @@ interface Row {
     .lateral .dia { width: 64px; }
     .col { flex: 1 0 0; min-width: 1px; text-align: right; white-space: nowrap; display: flex; align-items: center; justify-content: flex-end; }
     .linha { height: 42px; border-bottom: 1px solid var(--borda); }
-    /* 20 dias visíveis; passou disso, rola só a lista de dias */
-    .dias { max-height: calc(20 * 42px); overflow-y: auto; overscroll-behavior: contain; }
     .lateral .linha { height: 40px; }
     .linha .dia b { font-family: var(--mono); font-weight: 600; font-size: 14px; }
     .linha .dia small { font-size: 11px; color: var(--texto-apagado); }
@@ -282,22 +278,8 @@ export class SaldosPage {
   protected readonly selected = signal('');
   private readonly proj = signal<Projection | null>(null);
 
-  private readonly dias = viewChild<ElementRef<HTMLElement>>('dias');
-  private rolado = '';
-
   constructor() {
     this.store.reload();
-    // ao abrir um mês, a lista começa no dia 1; no mês atual, rola só se hoje não estiver à vista
-    afterRenderEffect(() => {
-      const el = this.dias()?.nativeElement;
-      const chave = `${this.selected()}|${this.mode()}|${this.rows().length > 0}`;
-      if (!el || chave === this.rolado) return;
-      this.rolado = chave;
-      const hoje = el.querySelector<HTMLElement>('.linha.hoje');
-      const pos = hoje ? hoje.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop : 0;
-      // só rola se hoje ficaria fora dos 20 primeiros dias visíveis
-      el.scrollTop = hoje && pos + 3 * hoje.offsetHeight > el.clientHeight ? pos - 3 * hoje.offsetHeight : 0;
-    });
     effect(() => {
       const current = this.store.currentMonth();
       if (!this.store.loaded() || this.start()) return;
