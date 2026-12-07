@@ -35,7 +35,7 @@ final class ScreensUITests: XCTestCase {
             settle()
             snap("11-saldos-negativo")
             // Tela do dia: lançamentos do dia e o botão de adicionar
-            let linha = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'saldos.dia.'")).element(boundBy: 2)
+            let linha = app.buttons.matching(NSPredicate(format: "identifier MATCHES 'saldos\\.dia\\.[0-9-]+'")).element(boundBy: 2)
             if linha.exists {
                 linha.tap()
                 if app.buttons["dia.adicionar"].waitForExistence(timeout: 5) {
@@ -44,6 +44,30 @@ final class ScreensUITests: XCTestCase {
                     app.buttons["header.leading"].tap()
                     settle()
                 }
+            }
+        }
+
+        // Toque numa categoria do dia: com lançamento, abre só os dessa categoria; sem, abre o novo lançamento nela
+        let comSaida = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'saldos.dia.' AND identifier ENDSWITH '.saida' AND NOT (label CONTAINS 'R$ 0,00')")).firstMatch
+        if comSaida.waitForExistence(timeout: 3), comSaida.isHittable {
+            comSaida.tap()
+            if app.buttons["dia.adicionar"].waitForExistence(timeout: 5) {
+                settle()
+                snap("18-dia-saidas")
+                app.buttons["header.leading"].tap()
+                settle()
+            }
+        }
+        let vazia = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'saldos.dia.' AND identifier ENDSWITH '.entrada' AND label CONTAINS 'R$ 0,00'")).firstMatch
+        if vazia.waitForExistence(timeout: 3), vazia.isHittable {
+            vazia.tap()
+            if app.textFields["editor.valor"].waitForExistence(timeout: 5) {
+                settle()
+                snap("19-novo-pela-entrada")
+                app.buttons["header.leading"].tap()  // Cancelar, sem gravar
+                settle()
             }
         }
 

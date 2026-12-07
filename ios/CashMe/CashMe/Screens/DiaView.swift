@@ -1,12 +1,14 @@
 import CashMeCore
 import SwiftUI
 
-/// Tela de um dia, aberta ao tocar numa linha de Saldos: tudo o que foi lançado no dia, cada item abre a edição
+/// Tela de um dia, aberta ao tocar num dia de Saldos: tudo o que foi lançado no dia, cada item abre a edição
 /// (valor, categoria, conta, data, tags) e, no fim, o botão para lançar algo novo nesse dia.
+/// Aberta pela linha de uma categoria, mostra só os lançamentos dela e o botão já lança nessa categoria.
 struct DiaView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let date: LocalDate
+    var category: Category? = nil
     @State private var compose: ComposeRequest?
 
     private var data: AppData { model.data }
@@ -14,7 +16,7 @@ struct DiaView: View {
     private var entries: [Entry] {
         let order: [Category] = [.entrada, .saida, .diario, .economia, .cartao, .neutro]
         return data.entries
-            .filter { $0.date == date }
+            .filter { $0.date == date && (category == nil || $0.category == category) }
             .sorted { (order.firstIndex(of: $0.category) ?? 9, $0.title) < (order.firstIndex(of: $1.category) ?? 9, $1.title) }
     }
 
@@ -29,7 +31,8 @@ struct DiaView: View {
         let balance = data.balances[date]
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                ModalHeader(leading: "Fechar", title: "Dia \(date.day)", trailing: nil, onLeading: { dismiss() })
+                ModalHeader(leading: "Fechar", title: category.map { "\(Self.plural($0)) · dia \(date.day)" } ?? "Dia \(date.day)",
+                            trailing: nil, onLeading: { dismiss() })
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
                         .font(.inter(22, .semibold))
@@ -42,7 +45,8 @@ struct DiaView: View {
                 }
                 .padding(.horizontal, 4)
 
-                SectionCaption(title: list.isEmpty ? "NADA LANÇADO NESTE DIA" : "LANÇADO NESTE DIA",
+                SectionCaption(title: list.isEmpty ? "NADA LANÇADO NESTE DIA"
+                                   : category.map { Self.plural($0).uppercased() + " DESTE DIA" } ?? "LANÇADO NESTE DIA",
                                trailing: list.isEmpty ? nil : "\(list.count)")
                 if !list.isEmpty {
                     VStack(spacing: 0) {
@@ -70,8 +74,9 @@ struct DiaView: View {
                         .padding(.horizontal, 4)
                 }
 
-                Button { compose = ComposeRequest(date: date) } label: {
-                    Label("Adicionar lançamento neste dia", systemImage: "plus")
+                Button { compose = ComposeRequest(date: date, category: category) } label: {
+                    Label(category.map { "Adicionar \(Self.singular($0)) neste dia" } ?? "Adicionar lançamento neste dia",
+                          systemImage: "plus")
                         .font(.inter(16, .semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
@@ -89,6 +94,28 @@ struct DiaView: View {
         .background(Theme.fundo.ignoresSafeArea())
         .fullScreenCover(item: $compose) { request in
             MovementEditor(request: request)
+        }
+    }
+
+    static func plural(_ c: Category) -> String {
+        switch c {
+        case .entrada: "Entradas"
+        case .saida: "Saídas"
+        case .diario: "Diários"
+        case .economia: "Economias"
+        case .cartao: "Cartão"
+        case .neutro: "Transferências"
+        }
+    }
+
+    static func singular(_ c: Category) -> String {
+        switch c {
+        case .entrada: "entrada"
+        case .saida: "saída"
+        case .diario: "diário"
+        case .economia: "economia"
+        case .cartao: "compra no cartão"
+        case .neutro: "transferência"
         }
     }
 }

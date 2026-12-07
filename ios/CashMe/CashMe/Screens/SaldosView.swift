@@ -6,8 +6,8 @@ import SwiftUI
 /// de `BalanceTone` (vermelho, amarelo, verde). O calendário ao lado do avatar volta para hoje.
 struct SaldosView: View {
     @Environment(AppModel.self) private var model
-    /// Dia tocado na tabela: abre a tela com tudo o que foi lançado nele.
-    @State private var openDay: DayRow?
+    /// Dia (e categoria) tocado na tabela: abre a tela com o que foi lançado nele.
+    @State private var openDay: DayOpen?
     @State private var selected: String?
     /// Filtro de categoria do cabeçalho da tabela: nil mostra as cinco.
     @State private var filter: Category?
@@ -43,17 +43,15 @@ struct SaldosView: View {
                         .padding(.bottom, 14)
                         Section {
                             ForEach(rows) { row in
-                                Button {
-                                    openDay = row
-                                } label: {
-                                    dayBlock(row)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("saldos.dia." + row.date.iso)
-                                // Âncora acima do bloco, na altura do cabeçalho preso: o dia não fica escondido atrás dele.
-                                .background(alignment: .top) {
-                                    Color.clear.frame(height: 1).offset(y: -Self.tableHeaderHeight).id("ancora." + row.date.iso)
-                                }
+                                dayBlock(row)
+                                    // Âncora na altura do cabeçalho preso, acima do bloco: ao rolar até ela, o dia fica
+                                    // logo abaixo do cabeçalho. O alignmentGuide muda a posição de layout (o offset só
+                                    // mudaria o desenho, e o scrollTo usa o layout).
+                                    .background(alignment: .top) {
+                                        Color.clear.frame(height: 1)
+                                            .alignmentGuide(.top) { _ in Self.tableHeaderHeight }
+                                            .id("ancora." + row.date.iso)
+                                    }
                             }
                         } header: {
                             tableHeader
@@ -65,8 +63,8 @@ struct SaldosView: View {
                 .refreshable { try? await model.reload() }
             }
         }
-        .sheet(item: $openDay) { row in
-            DiaView(date: row.date)
+        .sheet(item: $openDay) { open in
+            DiaView(date: open.date, category: open.category)
                 .presentationDragIndicator(.visible)
         }
     }
@@ -178,11 +176,19 @@ struct SaldosView: View {
 
     // MARK: Tabela de dias
 
+    private struct DayOpen: Identifiable {
+        let date: LocalDate
+        let category: Category?
+        var id: String { date.iso + (category?.rawValue ?? "") }
+    }
+
     private struct DayRow: Identifiable {
         let date: LocalDate
         let isToday: Bool
         /// Soma de cada categoria no dia.
         let values: [Category: Int64]
+        /// Quantos lançamentos de cada categoria há no dia.
+        let counts: [Category: Int]
         let balance: Int64?
         let tone: BalanceTone?
         var id: LocalDate { date }
@@ -201,8 +207,12 @@ struct SaldosView: View {
         return (1...max(1, YM.days(month))).map { d in
             let date = YM.day(month, d)
             var values: [Category: Int64] = [:]
-            for e in byDay[date] ?? [] where Self.order.contains(e.category) { values[e.category, default: 0] += e.signedCents }
-            return DayRow(date: date, isToday: date == today, values: values, balance: all[date], tone: tones[date])
+            var counts: [Category: Int] = [:]
+            for e in byDay[date] ?? [] where Self.order.contains(e.category) {
+                values[e.category, default: 0] += e.signedCents
+                counts[e.category, default: 0] += 1
+            }
+            return DayRow(date: date, isToday: date == today, values: values, counts: counts, balance: all[date], tone: tones[date])
         }
     }
 
@@ -277,51 +287,83 @@ struct SaldosView: View {
     private func dayBlock(_ row: DayRow) -> some View {
         let cats = filter.map { [$0] } ?? Self.order
         return HStack(alignment: .top, spacing: 0) {
-            // Dia e dia da semana. Hoje: o número dentro de um círculo verde.
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(row.date.day)")
-                    .font(.inter(row.isToday ? 14 : 16, .semibold))
-                    .foregroundStyle(row.isToday ? Color.white : Theme.texto)
-                    .frame(width: row.isToday ? 26 : nil, height: 26)
-                    .background {
-                        if row.isToday { Circle().fill(Theme.marca) }
-                    }
-                    .padding(.leading, row.isToday ? -4 : 0)
-                Text(Fmt.weekdayShort(row.date))
-                    .font(.inter(10, .medium))
-                    .foregroundStyle(Theme.textoApagado)
+            // Dia e dia da semana: abre o dia inteiro. Hoje: o número dentro de um círculo verde.
+            Button {
+                openDay = DayOpen(date: row.date, category: nil)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(row.date.day)")
+                        .font(.inter(row.isToday ? 14 : 16, .semibold))
+                        .foregroundStyle(row.isToday ? Color.white : Theme.texto)
+                        .frame(width: row.isToday ? 26 : nil, height: 26)
+                        .background {
+                            if row.isToday { Circle().fill(Theme.marca) }
+                        }
+                        .padding(.leading, row.isToday ? -4 : 0)
+                    Text(Fmt.weekdayShort(row.date))
+                        .font(.inter(10, .medium))
+                        .foregroundStyle(Theme.textoApagado)
+                }
+                .padding(.leading, 14)
+                .padding(.top, 6)
+                .frame(width: 50, alignment: .leading)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .contentShape(Rectangle())
             }
-            .padding(.leading, 14)
-            .padding(.top, 6)
-            .frame(width: 50, alignment: .leading)
-            .accessibilityElement(children: .combine)
+            .buttonStyle(.plain)
             .accessibilityLabel(row.isToday ? "hoje, dia \(row.date.day)" : "dia \(row.date.day)")
+            .accessibilityIdentifier("saldos.dia." + row.date.iso)
             Rectangle().fill(Theme.borda).frame(width: 1)
             VStack(spacing: 0) {
                 ForEach(Array(cats.enumerated()), id: \.element) { i, c in
-                    categoryLine(c, row.values[c] ?? 0)
+                    categoryButton(row, c)
                         .overlay(alignment: .bottom) {
                             if i < cats.count - 1 { Rectangle().fill(Theme.linhaSutil).frame(height: 1) }
                         }
                 }
             }
             .frame(maxWidth: .infinity)
-            Text(row.balance.map { Fmt.money($0) } ?? "")
-                .font(.mono(14, .semibold))
-                .foregroundStyle(Theme.texto)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.top, 10)
-                .padding(.trailing, 14)
-                .frame(width: 128, alignment: .topTrailing)
-                .frame(maxHeight: .infinity, alignment: .top)
-                .background(row.tone.map(Theme.saldo) ?? Color.clear)
-                .accessibilityValue(row.tone?.rawValue ?? "")
+            Button {
+                openDay = DayOpen(date: row.date, category: nil)
+            } label: {
+                Text(row.balance.map { Fmt.money($0) } ?? "")
+                    .font(.mono(14, .semibold))
+                    .foregroundStyle(Theme.texto)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.top, 10)
+                    .padding(.trailing, 14)
+                    .frame(width: 128, alignment: .topTrailing)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .background(row.tone.map(Theme.saldo) ?? Color.clear)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("saldo previsto " + (row.balance.map { Fmt.money($0) } ?? ""))
+            .accessibilityValue(row.tone?.rawValue ?? "")
+            .accessibilityIdentifier("saldos.saldo." + row.date.iso)
         }
         .fixedSize(horizontal: false, vertical: true)
         .background(Theme.superficie)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.bordaForte).frame(height: 1) }
-        .contentShape(Rectangle())
+    }
+
+    /// Linha de uma categoria no dia. Sem lançamento: abre o novo lançamento já nessa categoria e nesse dia.
+    /// Com lançamento: abre o dia só com os lançamentos dessa categoria e o botão para adicionar outro.
+    private func categoryButton(_ row: DayRow, _ c: Category) -> some View {
+        let cents = row.values[c] ?? 0
+        return Button {
+            if (row.counts[c] ?? 0) > 0 {
+                openDay = DayOpen(date: row.date, category: c)
+            } else {
+                model.composer = ComposeRequest(date: row.date, category: c)
+            }
+        } label: {
+            categoryLine(c, cents).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(c.label), \(Fmt.money(cents))")
+        .accessibilityIdentifier("saldos.dia.\(row.date.iso).\(c.rawValue)")
     }
 
     private func categoryLine(_ c: Category, _ cents: Int64) -> some View {
