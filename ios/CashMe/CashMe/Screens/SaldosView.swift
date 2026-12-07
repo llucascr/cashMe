@@ -243,14 +243,21 @@ struct SaldosView: View {
         HStack(spacing: 10) {
             Group {
                 if row.isToday {
-                    // Hoje: só o número dentro de um círculo verde, sem pintar a linha.
-                    Text("\(row.date.day)")
-                        .font(.inter(15, .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 30, height: 30)
-                        .background(Circle().fill(Theme.marca))
-                        .accessibilityLabel("hoje, dia \(row.date.day)")
-                        .accessibilityIdentifier("saldos.hoje")
+                    // Hoje: o número dentro de um círculo verde (sem pintar a linha) e o dia da semana embaixo.
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("\(row.date.day)")
+                            .font(.inter(13, .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(Theme.marca))
+                            .offset(x: -3)
+                        Text(Fmt.weekdayShort(row.date))
+                            .font(.inter(10))
+                            .foregroundStyle(Theme.textoApagado)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("hoje, dia \(row.date.day)")
+                    .accessibilityIdentifier("saldos.hoje")
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("\(row.date.day)")
@@ -262,7 +269,7 @@ struct SaldosView: View {
                     }
                 }
             }
-            .frame(width: 34, height: 30, alignment: .topLeading)
+            .frame(width: 34, height: 36, alignment: .topLeading)
             HStack(spacing: 4) {
                 Spacer(minLength: 0)
                 if !row.values.isEmpty {
