@@ -92,7 +92,7 @@ public final class CashMeService: Sendable {
         let body = Components.Schemas.AccountRequest(
             name: input.name, _type: convert(input.type, default: .checking),
             initialBalanceCents: input.initialBalanceCents, initialBalanceDate: input.initialBalanceDate?.iso,
-            archived: input.archived)
+            archived: input.archived, goalCents: input.goalCents, description: input.description)
         return try await call {
             if let id {
                 return Account(try await client.accountUpdate(path: .init(id: id), body: .json(body)).ok.body.json)
@@ -115,7 +115,8 @@ public final class CashMeService: Sendable {
     public func saveCard(_ input: CardInput, id: ID? = nil) async throws -> Card {
         let body = Components.Schemas.CardRequest(
             name: input.name, limitCents: input.limitCents, closingDay: Int32(input.closingDay),
-            dueDay: Int32(input.dueDay), paymentAccountId: input.paymentAccountId, archived: input.archived)
+            dueDay: Int32(input.dueDay), paymentAccountId: input.paymentAccountId, archived: input.archived,
+            lastDigits: input.lastDigits, color: input.color, virtual: input.virtual)
         return try await call {
             if let id {
                 return Card(try await client.cardUpdate(path: .init(id: id), body: .json(body)).ok.body.json)
