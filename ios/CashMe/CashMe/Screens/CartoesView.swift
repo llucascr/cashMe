@@ -36,7 +36,7 @@ struct CartoesView: View {
                     nextInvoices
                 }
             }
-            .ignoresSafeArea(.container, edges: .top)
+            .padding(.top, RootView.topInset(SafeArea.top)).ignoresSafeArea(.container, edges: .top)
             .background(Theme.fundo)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: ID.self) { id in

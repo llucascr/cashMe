@@ -16,7 +16,7 @@ struct CartaoDetalheView: View {
     var body: some View {
         Group {
             if let card = data.card(cardId) {
-                content(card).ignoresSafeArea(.container, edges: .top)
+                content(card).padding(.top, RootView.topInset(SafeArea.top)).ignoresSafeArea(.container, edges: .top)
             } else {
                 Color.clear
             }
