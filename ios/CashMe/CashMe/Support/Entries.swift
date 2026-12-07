@@ -60,8 +60,8 @@ struct AppData {
     }
 
     func invoiceEntry(_ inv: Invoice) -> Entry {
-        let card = card(inv.cardId)
-        let account = account(card?.paymentAccountId)
+        let card = self.card(inv.cardId)
+        let account = self.account(card?.paymentAccountId)
         return Entry(
             id: "i:" + inv.id, date: inv.dueDate ?? todayDate, movement: nil, invoice: inv, category: .cartao,
             signedCents: -inv.totalCents, planned: true, title: Self.invoiceTitle(card),
@@ -71,7 +71,7 @@ struct AppData {
 
     func entry(_ m: Movement) -> Entry {
         let reserves = reserveIds
-        let account = account(m.accountId)
+        let account = self.account(m.accountId)
         var category: Category
         var signed = m.amountCents
         var subtitle = account?.name ?? ""
@@ -81,13 +81,13 @@ struct AppData {
         }
 
         if let cardId = m.cardId {
-            let card = card(cardId)
+            let card = self.card(cardId)
             category = .cartao
             signed = -m.amountCents
             let inv = invoice(m.invoiceId)
             subtitle = (card?.name ?? "Cartão") + (inv.map { " · fatura de " + Fmt.monthShort($0.referenceMonth) } ?? "")
         } else if let paid = m.paidInvoiceId {
-            let card = card(invoice(paid)?.cardId)
+            let card = self.card(invoice(paid)?.cardId)
             category = .cartao
             signed = -m.amountCents
             if card != nil { title = Self.invoiceTitle(card) }
@@ -114,7 +114,7 @@ struct AppData {
             category = account?.type == .wallet ? .diario : .saida
         }
         if m.recurrenceId != nil {
-            subtitle = m.cardId != nil ? "\(card(m.cardId)?.name ?? "Cartão") · todo mês" : subtitle + " · todo mês"
+            subtitle = m.cardId != nil ? "\(self.card(m.cardId)?.name ?? "Cartão") · todo mês" : subtitle + " · todo mês"
         }
         if let a = account, reserves.contains(a.id), m.kind != .transfer { category = .economia }
         return Entry(id: "m:" + m.id, date: m.occurredOn, movement: m, invoice: nil, category: category,

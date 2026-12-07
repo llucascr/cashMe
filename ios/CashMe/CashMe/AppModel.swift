@@ -97,8 +97,13 @@ final class AppModel {
             async let today = api.today()
             async let p = api.projection()
             var next = AppData()
-            (next.accounts, next.cards, next.tags, next.recurrences, next.movements) = try await (a, c, t, r, m)
-            (next.today, next.projection) = try await (today, p)
+            next.accounts = try await a
+            next.cards = try await c
+            next.tags = try await t
+            next.recurrences = try await r
+            next.movements = try await m
+            next.today = try await today
+            next.projection = try await p
             let service = api
             let cardIds = next.cards.map(\.id)
             next.invoices = try await withThrowingTaskGroup(of: [Invoice].self) { group in

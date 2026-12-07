@@ -77,7 +77,7 @@ struct TagPicker: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Theme.textoApagado)
-            TextField("", text: $search, prompt: Text("Buscar tag").foregroundStyle(Theme.textoApagado))
+            TextField("", text: $search, prompt: Text("Buscar tag").foregroundColor(Theme.textoApagado))
                 .font(.inter(16))
                 .foregroundStyle(Theme.texto)
                 .autocorrectionDisabled()
@@ -172,7 +172,7 @@ struct NewTagSheet: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Text("Nome").font(.inter(16)).foregroundStyle(Theme.texto)
-                    TextField("", text: $name, prompt: Text("ex.: mercado").foregroundStyle(Theme.textoApagado))
+                    TextField("", text: $name, prompt: Text("ex.: mercado").foregroundColor(Theme.textoApagado))
                         .font(.inter(16))
                         .multilineTextAlignment(.trailing)
                         .textInputAutocapitalization(.never)

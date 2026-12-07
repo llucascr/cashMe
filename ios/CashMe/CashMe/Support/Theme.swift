@@ -61,13 +61,19 @@ enum Category: String, CaseIterable, Hashable {
 
 /// Paleta das tags (nome, cor, fundo claro).
 enum TagPalette {
-    static let colors: [(name: String, hex: String, soft: String)] = [
-        ("Verde", "#1F9D6B", "#E2F2EC"),
-        ("Azul", "#2F6FDE", "#E4ECFB"),
-        ("Roxo", "#7A4FD6", "#EEE8FA"),
-        ("Laranja", "#E0A100", "#FBF3DE"),
-        ("Vermelho", "#D9533B", "#FAE9E6"),
-        ("Cinza", "#7A847F", "#EEEFEE"),
+    struct Swatch: Hashable {
+        let name: String
+        let hex: String
+        let soft: String
+    }
+
+    static let colors: [Swatch] = [
+        Swatch(name: "Verde", hex: "#1F9D6B", soft: "#E2F2EC"),
+        Swatch(name: "Azul", hex: "#2F6FDE", soft: "#E4ECFB"),
+        Swatch(name: "Roxo", hex: "#7A4FD6", soft: "#EEE8FA"),
+        Swatch(name: "Laranja", hex: "#E0A100", soft: "#FBF3DE"),
+        Swatch(name: "Vermelho", hex: "#D9533B", soft: "#FAE9E6"),
+        Swatch(name: "Cinza", hex: "#7A847F", soft: "#EEEFEE"),
     ]
 
     /// Cor do texto e do fundo de uma tag. Cores fora da paleta ganham um fundo claro calculado.
@@ -89,7 +95,14 @@ enum CardPalette {
         }
     }
 
-    static let all: [(id: String, label: String)] = [("VIOLET", "Violeta"), ("GREEN", "Verde"), ("GRAPHITE", "Grafite")]
+    struct Option: Hashable, Identifiable {
+        let id: String
+        let label: String
+    }
+
+    static let all: [Option] = [
+        Option(id: "VIOLET", label: "Violeta"), Option(id: "GREEN", label: "Verde"), Option(id: "GRAPHITE", label: "Grafite"),
+    ]
 }
 
 extension Font {

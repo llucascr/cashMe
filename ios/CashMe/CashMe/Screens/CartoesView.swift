@@ -238,7 +238,7 @@ enum CardMath {
     /// Para cada cartão, a próxima fatura ainda não paga (ou a do próximo vencimento, zerada).
     static func nextInvoices(_ data: AppData) -> [NextInvoice] {
         let today = data.todayDate
-        return data.cards.filter { !$0.archived }.map { card in
+        return data.cards.filter { !$0.archived }.map { card -> NextInvoice in
             let open = data.invoices
                 .filter { $0.cardId == card.id && $0.status != .paid && ($0.dueDate ?? today) >= today }
                 .sorted { ($0.dueDate ?? today) < ($1.dueDate ?? today) }
@@ -267,7 +267,7 @@ enum CardMath {
         let monthStart = YM.first(data.currentMonth)
         let groups = Dictionary(grouping: data.movements.filter { $0.cardId == card.id && $0.installmentGroupId != nil },
                                 by: { $0.installmentGroupId! })
-        return groups.compactMap { id, items in
+        return groups.compactMap { id, items -> Installment? in
             let sorted = items.sorted { ($0.installmentNumber ?? 0) < ($1.installmentNumber ?? 0) }
             guard let idx = sorted.firstIndex(where: { m in
                 if let inv = data.invoice(m.invoiceId) { return inv.status != .paid }
@@ -313,7 +313,7 @@ struct CardFormView: View {
                 Section {
                     TextField("Apelido", text: $name)
                     Picker("Cor", selection: $color) {
-                        ForEach(CardPalette.all, id: \.id) { Text($0.label).tag($0.id) }
+                        ForEach(CardPalette.all) { Text($0.label).tag($0.id) }
                     }
                     TextField("Final do número (4 dígitos)", text: $lastDigits)
                         .keyboardType(.numberPad)

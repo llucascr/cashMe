@@ -63,7 +63,7 @@ struct LancamentosView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Theme.textoApagado)
-            TextField("", text: $search, prompt: Text("Buscar").foregroundStyle(Theme.textoApagado))
+            TextField("", text: $search, prompt: Text("Buscar").foregroundColor(Theme.textoApagado))
                 .font(.inter(15))
                 .foregroundStyle(Theme.texto)
                 .autocorrectionDisabled()

@@ -156,7 +156,7 @@ struct MovementEditor: View {
         VStack(spacing: 0) {
             row(first: true) {
                 Text("Descrição").font(.inter(16)).foregroundStyle(Theme.texto)
-                TextField("", text: $text, prompt: Text("Opcional").foregroundStyle(Theme.textoApagado))
+                TextField("", text: $text, prompt: Text("Opcional").foregroundColor(Theme.textoApagado))
                     .font(.inter(16))
                     .foregroundStyle(Theme.textoSuave)
                     .multilineTextAlignment(.trailing)
@@ -329,7 +329,7 @@ struct MovementEditor: View {
         if let m = editing {
             kind = m.kind
             cents = m.amountCents
-            text = AppData.baseTitle(m) == m.kind.label && (m.description ?? "").isEmpty ? "" : AppData.baseTitle(m)
+            text = (m.description ?? "").isEmpty ? "" : AppData.baseTitle(m)
             source = Source(accountId: m.accountId, cardId: m.cardId)
             destination = m.destinationAccountId
             date = m.occurredOn
