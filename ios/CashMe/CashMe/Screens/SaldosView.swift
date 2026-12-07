@@ -243,7 +243,7 @@ struct SaldosView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
-        .background(row.isToday ? Theme.marcaSuave : Color.clear)
+        .background(row.isToday ? Theme.marcaSuave : (row.balance ?? 0) < 0 ? Theme.negativoSuave : Color.clear)
         .topDivider()
         .contentShape(Rectangle())
     }
