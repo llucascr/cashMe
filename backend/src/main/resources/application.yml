@@ -11,6 +11,11 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+  servlet:
+    multipart:
+      # planilhas de importação
+      max-file-size: 5MB
+      max-request-size: 6MB
   jackson:
     default-property-inclusion: always
     deserialization:
