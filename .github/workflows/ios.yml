@@ -1,7 +1,9 @@
 name: iOS
 
 on:
+  # push só na main: numa branch com PR o pull_request já roda, e rodar os dois dobra a fila de runners macOS.
   push:
+    branches: [main]
     paths: ["ios/**", ".github/workflows/ios.yml"]
   pull_request:
     paths: ["ios/**", ".github/workflows/ios.yml"]
