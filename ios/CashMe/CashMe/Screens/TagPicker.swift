@@ -75,7 +75,7 @@ struct TagPicker: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 11, weight: .regular))
                 .foregroundStyle(Theme.textoApagado)
             TextField("", text: $search, prompt: Text("Buscar tag").foregroundColor(Theme.textoApagado))
                 .font(.inter(16))

@@ -61,7 +61,7 @@ struct LancamentosView: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 11, weight: .regular))
                 .foregroundStyle(Theme.textoApagado)
             TextField("", text: $search, prompt: Text("Buscar").foregroundColor(Theme.textoApagado))
                 .font(.inter(15))
@@ -92,7 +92,7 @@ struct LancamentosView: View {
                         Button("#" + t.name) { tagId = t.id }
                     }
                 } label: {
-                    pill(tagId.flatMap { data.tag($0) }.map { "#" + $0.name + " ⌄" } ?? "Tags ⌄", on: tagId != nil)
+                    pill(tagId.flatMap { data.tag($0) }.map { "#" + $0.name } ?? "Tags", on: tagId != nil, chevron: true)
                 }
             }
             .padding(.horizontal, 16)
@@ -101,8 +101,11 @@ struct LancamentosView: View {
         .padding(.horizontal, -16)
     }
 
-    private func pill(_ text: String, on: Bool) -> some View {
-        Text(text)
+    private func pill(_ text: String, on: Bool, chevron: Bool = false) -> some View {
+        HStack(spacing: 4) {
+            Text(text)
+            if chevron { DownChevron(size: 7) }
+        }
             .font(.inter(13, .semibold))
             .foregroundStyle(on ? Theme.superficie : Theme.texto)
             .padding(.horizontal, 12)

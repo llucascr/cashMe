@@ -282,6 +282,17 @@ struct ModalHeader: View {
     }
 }
 
+/// A setinha "⌄" dos rótulos de menu do Figma ("Dezembro ⌄", "Tags ⌄").
+struct DownChevron: View {
+    var size: CGFloat = 8
+
+    var body: some View {
+        Image(systemName: "chevron.down")
+            .font(.system(size: size, weight: .medium))
+            .padding(.top, 2)
+    }
+}
+
 /// Barra de progresso fina (limite do cartão, meta de reserva).
 struct ProgressLine: View {
     let fraction: Double

@@ -36,6 +36,7 @@ struct CartoesView: View {
                     nextInvoices
                 }
             }
+            .ignoresSafeArea(.container, edges: .top)
             .background(Theme.fundo)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: ID.self) { id in
@@ -84,7 +85,8 @@ struct CartoesView: View {
                 .accessibilityIdentifier(i == 0 ? "card.front" : "card.\(i)")
             }
         }
-        .padding(.top, 0)
+        // No Figma a pilha recorta as sombras: só aparecem sobre os cartões de trás.
+        .clipShape(Rectangle())
     }
 
     private var nextInvoices: some View {
@@ -280,7 +282,7 @@ enum CardMath {
                 count: current.installmentsCount ?? sorted.count, amountCents: current.amountCents,
                 remainingCents: rest, lastMonth: sorted.last?.occurredOn.yearMonth ?? current.occurredOn.yearMonth)
         }
-        .sorted { $0.title < $1.title }
+        .sorted { ($0.lastMonth, $0.title) < ($1.lastMonth, $1.title) }
     }
 }
 

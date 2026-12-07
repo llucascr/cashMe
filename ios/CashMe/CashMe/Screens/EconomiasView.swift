@@ -8,7 +8,9 @@ struct EconomiasView: View {
     @State private var editing: Account?
 
     private var data: AppData { model.data }
-    private var reserves: [Account] { data.accounts.filter { $0.type == .reserve && !$0.archived } }
+    private var reserves: [Account] {
+        data.accounts.filter { $0.type == .reserve && !$0.archived }.sorted { $0.balanceTodayCents > $1.balanceTodayCents }
+    }
 
     var body: some View {
         ScreenScroll {
@@ -104,7 +106,11 @@ struct EconomiasView: View {
                     Button("6 meses") { span = 6 }
                     Button("12 meses") { span = 12 }
                 } label: {
-                    Text("\(span) meses ⌄").font(.inter(12, .medium)).foregroundStyle(Theme.textoSuave)
+                    HStack(spacing: 4) {
+                        Text("\(span) meses").font(.inter(12, .medium))
+                        DownChevron(size: 7)
+                    }
+                    .foregroundStyle(Theme.textoSuave)
                 }
             }
             HStack(alignment: .bottom, spacing: 6) {
@@ -155,7 +161,7 @@ struct EconomiasView: View {
                 CategoryIcon(category: .economia)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(a.name).font(.inter(15, .medium)).foregroundStyle(Theme.texto)
-                    Text(goal.map { "\(Int((fraction * 100).rounded(.down)))% de \(Fmt.money($0))" } ?? "sem meta")
+                    Text(goal.map { "\(Int((fraction * 100).rounded()))% de \(Fmt.money($0))" } ?? "sem meta")
                         .font(.inter(12))
                         .foregroundStyle(Theme.textoSuave)
                 }

@@ -10,6 +10,8 @@ struct MovementEditor: View {
 
     @State private var kind: MovementKind = .expense
     @State private var cents: Int64 = 0
+    /// Dígitos digitados no campo do valor ("4590" = R$ 45,90), como nos apps de banco.
+    @State private var digits = ""
     @State private var text = ""
     @State private var source: Source?
     @State private var destination: ID?
@@ -83,16 +85,28 @@ struct MovementEditor: View {
 
     private var amountBlock: some View {
         VStack(spacing: 4) {
-            TextField("", text: Binding(
-                get: { Fmt.money(cents) },
-                set: { cents = Int64($0.filter(\.isNumber).suffix(12)) ?? 0 }))
-                .font(.mono(44, .semibold))
-                .foregroundStyle(cents == 0 ? Theme.textoApagado : Theme.texto)
-                .multilineTextAlignment(.center)
-                .keyboardType(.numberPad)
-                .focused($focus, equals: .amount)
-                .tint(Theme.marca)
-                .accessibilityIdentifier("editor.valor")
+            ZStack {
+                Text(Fmt.money(cents))
+                    .font(.mono(44, .semibold))
+                    .foregroundStyle(cents == 0 ? Theme.textoApagado : Theme.texto)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .overlay(alignment: .bottom) {
+                        if focus == .amount { Rectangle().fill(Theme.marca).frame(height: 2).offset(y: 4) }
+                    }
+                // Campo invisível que recebe os dígitos; o valor formatado aparece no Text acima.
+                TextField("", text: $digits)
+                    .keyboardType(.numberPad)
+                    .foregroundStyle(.clear)
+                    .tint(.clear)
+                    .focused($focus, equals: .amount)
+                    .accessibilityIdentifier("editor.valor")
+                    .onChange(of: digits) { _, new in
+                        let clean = String(new.filter(\.isNumber).prefix(11))
+                        if clean != new { digits = clean }
+                        cents = Int64(clean) ?? 0
+                    }
+            }
             Text(balanceHint)
                 .font(.inter(13))
                 .foregroundStyle(Theme.textoSuave)
@@ -329,6 +343,7 @@ struct MovementEditor: View {
         if let m = editing {
             kind = m.kind
             cents = m.amountCents
+            digits = String(m.amountCents)
             text = (m.description ?? "").isEmpty ? "" : AppData.baseTitle(m)
             source = Source(accountId: m.accountId, cardId: m.cardId)
             destination = m.destinationAccountId

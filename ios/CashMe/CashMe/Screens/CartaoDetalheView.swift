@@ -16,7 +16,7 @@ struct CartaoDetalheView: View {
     var body: some View {
         Group {
             if let card = data.card(cardId) {
-                content(card)
+                content(card).ignoresSafeArea(.container, edges: .top)
             } else {
                 Color.clear
             }
@@ -150,7 +150,7 @@ struct RecurringItem: View {
     var body: some View {
         HStack(spacing: 12) {
             CategoryIcon(category: kind == .subscription ? .cartao : .diario,
-                         symbol: kind == .subscription ? "↻" : "÷", font: .geist(15, .semibold))
+                         symbol: kind == .subscription ? "↻" : "÷", font: .system(size: 18, weight: .regular))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.geist(14, .medium)).foregroundStyle(Theme.texto)
                 Text(detail).font(.geist(12)).foregroundStyle(Theme.textoSuave)

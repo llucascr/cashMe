@@ -30,8 +30,10 @@ struct SaldosView: View {
                         Button(Fmt.monthTitle(m.month)) { selected = m.month }
                     }
                 } label: {
-                    Text(Fmt.monthName(month) + " ⌄")
-                    .font(.inter(15))
+                    HStack(spacing: 5) {
+                        Text(Fmt.monthName(month)).font(.inter(15))
+                        DownChevron(size: 8)
+                    }
                     .foregroundStyle(Theme.textoSuave)
                 }
                 .accessibilityIdentifier("saldos.mes")
@@ -220,9 +222,7 @@ struct SaldosView: View {
             .frame(width: 34, height: 30, alignment: .topLeading)
             HStack(spacing: 4) {
                 Spacer(minLength: 0)
-                if row.values.isEmpty {
-                    Text("—").font(.inter(13)).foregroundStyle(Theme.vazio)
-                } else {
+                if !row.values.isEmpty {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 4) {
                             ForEach(row.values) { MovementChip(category: $0.category, cents: $0.cents) }
