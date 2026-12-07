@@ -28,7 +28,6 @@ import com.cashme.card.CreditCard;
 import com.cashme.card.CreditCardRepository;
 import com.cashme.common.BusinessException;
 import com.cashme.common.NotFoundException;
-import com.cashme.importer.ImportDtos.CardMode;
 import com.cashme.importer.ImportDtos.ConfirmItem;
 import com.cashme.importer.ImportDtos.Part;
 import com.cashme.importer.ImportDtos.ConfirmRequest;
@@ -90,8 +89,7 @@ public class ImportService {
     private record Destinations(Account main, Account wallet, Account reserve, CreditCard card) {
     }
 
-    public Preview preview(UUID userId, MultipartFile file, Integer year, CardMode cardMode) {
-        CardMode mode = cardMode == null ? CardMode.PURCHASE : cardMode;
+    public Preview preview(UUID userId, MultipartFile file, Integer year) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("Envie o arquivo da planilha");
         }
@@ -112,18 +110,17 @@ public class ImportService {
 
         Map<Cell, List<SpreadsheetParser.ParsedValue>> byCell = new LinkedHashMap<>();
         for (SpreadsheetParser.ParsedValue v : parsed.values()) {
-            ImportColumn column = column(v.column(), mode);
-            byCell.computeIfAbsent(new Cell(v.date(), column), k -> new ArrayList<>()).add(v);
+            byCell.computeIfAbsent(new Cell(v.date(), v.column()), k -> new ArrayList<>()).add(v);
         }
         List<Group> groups = byCell.entrySet().stream().map(e -> new Group(e.getKey().date(), e.getKey().column(),
-                e.getValue().stream().map(v -> new Part(v.amountCents(), description(v, mode))).toList(),
+                e.getValue().stream().map(v -> new Part(v.amountCents(), v.note())).toList(),
                 e.getValue().stream().map(v -> v.sheet() + "!" + v.cell()).distinct().toList(), false)).toList();
 
         Destinations dest = destinations(userId);
         List<PreviewItem> items = evaluate(userId, groups, dest);
         LocalDate from = items.stream().map(PreviewItem::date).min(Comparator.naturalOrder()).orElse(null);
         LocalDate to = items.stream().map(PreviewItem::date).max(Comparator.naturalOrder()).orElse(null);
-        return new Preview(mode, from, to, items, parsed.warnings(), targets(dest), counts(items));
+        return new Preview(from, to, items, parsed.warnings(), targets(dest), counts(items));
     }
 
     /**
@@ -337,18 +334,6 @@ public class ImportService {
             case CARD -> new MovementRequest(MovementKind.EXPENSE, null, cents, date,
                     or(description, "Compra no cartão"), null, d.card().getId(), null, noTags, null);
         };
-    }
-
-    /** No modo ACCOUNT a coluna cartão vira saída da conta corrente. */
-    private static ImportColumn column(ImportColumn c, CardMode mode) {
-        return c == ImportColumn.CARD && mode == CardMode.ACCOUNT ? ImportColumn.EXPENSE : c;
-    }
-
-    private static String description(SpreadsheetParser.ParsedValue v, CardMode mode) {
-        if (v.note() != null) {
-            return v.note();
-        }
-        return v.column() == ImportColumn.CARD && mode == CardMode.ACCOUNT ? "Cartão" : null;
     }
 
     private static Counts counts(List<PreviewItem> items) {

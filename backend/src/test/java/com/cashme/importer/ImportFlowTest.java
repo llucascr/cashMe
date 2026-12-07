@@ -163,15 +163,6 @@ class ImportFlowTest {
     }
 
     @Test
-    void cartaoComoSaidaDaConta() throws Exception {
-        MockMultipartFile file = new MockMultipartFile("file", "p.xlsx", "application/octet-stream", planilha());
-        call(multipart("/api/imports/spreadsheet/preview").file(file).param("cardMode", "ACCOUNT"))
-                .andExpect(jsonPath("$.items[?(@.column=='CARD')]").isEmpty())
-                .andExpect(jsonPath("$.items[?(@.column=='EXPENSE' && @.date=='2027-01-05')].parts[0].description")
-                        .value("Cartão"));
-    }
-
-    @Test
     void arquivoQueNaoEPlanilhaDaErroClaro() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "p.xlsx", "application/octet-stream",
                 "não sou planilha".getBytes());

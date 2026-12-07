@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.cashme.importer.ImportDtos.CardMode;
 import com.cashme.importer.ImportDtos.ConfirmRequest;
 import com.cashme.importer.ImportDtos.ConfirmResult;
 import com.cashme.importer.ImportDtos.Preview;
@@ -32,11 +31,9 @@ public class ImportController {
 
     @PostMapping(path = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Lê a planilha (.xlsx) e mostra o que seria lançado, sem gravar nada",
-            description = "year é o ano dos meses que vêm sem ano (o nome da aba, como 2026, também vale); cardMode diz se a "
-                    + "coluna cartão vira compra no cartão (PURCHASE, padrão) ou saída da conta corrente (ACCOUNT).")
-    public Preview preview(@RequestPart("file") MultipartFile file, @RequestParam(required = false) Integer year,
-            @RequestParam(required = false) CardMode cardMode) {
-        return service.preview(CurrentUser.id(), file, year, cardMode);
+            description = "year é o ano dos meses que vêm sem ano (o nome da aba, como 2026, também vale).")
+    public Preview preview(@RequestPart("file") MultipartFile file, @RequestParam(required = false) Integer year) {
+        return service.preview(CurrentUser.id(), file, year);
     }
 
     @PostMapping("/confirm")

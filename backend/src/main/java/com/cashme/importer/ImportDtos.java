@@ -24,11 +24,6 @@ public final class ImportDtos {
         BLOCKED
     }
 
-    /** Como a coluna cartão entra: compra no primeiro cartão ou saída da conta corrente no próprio dia. */
-    public enum CardMode {
-        PURCHASE, ACCOUNT
-    }
-
     /** Um lançamento dentro da célula ("=68.49 + 36.84" são dois). Em SAVING, negativo é resgate. */
     public record Part(long amountCents, @Size(max = 200) String description) {
     }
@@ -49,7 +44,7 @@ public final class ImportDtos {
     public record Counts(int newItems, int duplicates, int different, int blocked) {
     }
 
-    public record Preview(CardMode cardMode, LocalDate from, LocalDate to, List<PreviewItem> items, List<String> warnings,
+    public record Preview(LocalDate from, LocalDate to, List<PreviewItem> items, List<String> warnings,
             Targets targets, Counts counts) {
     }
 

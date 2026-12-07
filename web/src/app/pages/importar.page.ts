@@ -10,14 +10,13 @@ import { Store } from '../store';
 // Tipos da API de importação (/api/imports/spreadsheet)
 type ImportColumn = 'INCOME' | 'EXPENSE' | 'DAILY' | 'SAVING' | 'CARD';
 type ItemStatus = 'NEW' | 'DUPLICATE' | 'DIFFERENT' | 'BLOCKED';
-type CardMode = 'PURCHASE' | 'ACCOUNT';
 interface Part { amountCents: number; description: string | null; }
 interface PreviewItem {
   date: string; column: ImportColumn; sheetCents: number; existingCents: number; amountCents: number;
   status: ItemStatus; message: string | null; parts: Part[]; cells: string[];
 }
 interface Preview {
-  cardMode: CardMode; from: string | null; to: string | null; items: PreviewItem[]; warnings: string[];
+  from: string | null; to: string | null; items: PreviewItem[]; warnings: string[];
   targets: { incomeAndExpenseAccount: string | null; dailyAccount: string | null; dailyAccountWillBeCreated: boolean; savingAccount: string | null; card: string | null };
   counts: { newItems: number; duplicates: number; different: number; blocked: number };
 }
@@ -62,19 +61,11 @@ const STATUS: Record<ItemStatus, string> = {
             <span class="rotulo">Ano dos meses sem ano</span>
             <input class="ano mono" type="number" [ngModel]="ano()" (ngModelChange)="ano.set($event); reler()" min="2000" max="2100" />
           </label>
-          <div class="opcao">
-            <span class="rotulo">Coluna cartão entra como</span>
-            <div class="segmento sutil">
-              <button [class.ativo]="cardMode() === 'PURCHASE'" (click)="modo('PURCHASE')">Compra no cartão</button>
-              <button [class.ativo]="cardMode() === 'ACCOUNT'" (click)="modo('ACCOUNT')">Saída da conta</button>
-            </div>
-          </div>
         </div>
         <p class="dica suave">
           Uma aba por ano com os meses lado a lado, uma aba por mês ou blocos um embaixo do outro: o título do mês fica acima do cabeçalho.
           Somas como <span class="mono">=68,49+36,84</span> viram um lançamento por valor, e o comentário da célula vira a descrição.
-          @if (cardMode() === 'PURCHASE') { A compra entra no primeiro cartão e pesa no saldo no vencimento da fatura. }
-          @else { O valor sai da conta corrente no próprio dia, como na fórmula de saldo da planilha. }
+          A coluna cartão vira compra no primeiro cartão e pesa no saldo no vencimento da fatura.
         </p>
       </div>
 
@@ -102,7 +93,7 @@ const STATUS: Record<ItemStatus, string> = {
           Entradas e saídas em <strong>{{ p.targets.incomeAndExpenseAccount ?? '—' }}</strong> ·
           diários em <strong>{{ p.targets.dailyAccount }}</strong>{{ p.targets.dailyAccountWillBeCreated ? ' (será criada)' : '' }} ·
           economias em <strong>{{ p.targets.savingAccount ?? '—' }}</strong>
-          @if (p.cardMode === 'PURCHASE') { · cartão em <strong>{{ p.targets.card ?? '—' }}</strong> }
+          · cartão em <strong>{{ p.targets.card ?? '—' }}</strong>
         </div>
 
         @if (p.warnings.length) {
@@ -206,7 +197,6 @@ export class ImportarPage {
 
   protected readonly arquivo = signal<File | null>(null);
   protected readonly ano = signal(Number(this.store.todayIso().slice(0, 4)) || new Date().getFullYear());
-  protected readonly cardMode = signal<CardMode>('PURCHASE');
   protected readonly previa = signal<Preview | null>(null);
   protected readonly marcados = signal<Set<string>>(new Set());
   protected readonly lendo = signal(false);
@@ -304,11 +294,6 @@ export class ImportarPage {
     const f = ev.dataTransfer?.files?.[0];
     if (f) this.ler(f);
   }
-  protected modo(m: CardMode) {
-    if (this.cardMode() === m) return;
-    this.cardMode.set(m);
-    this.reler();
-  }
   protected reler() {
     const f = this.arquivo();
     if (f) this.ler(f);
@@ -327,7 +312,7 @@ export class ImportarPage {
     try {
       const form = new FormData();
       form.append('file', f, f.name);
-      let params = new HttpParams().set('cardMode', this.cardMode());
+      let params = new HttpParams();
       if (this.ano()) params = params.set('year', String(this.ano()));
       const p = await firstValueFrom(this.http.post<Preview>('/api/imports/spreadsheet/preview', form, { params }));
       this.previa.set(p);
