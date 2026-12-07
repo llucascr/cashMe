@@ -122,11 +122,9 @@ final class ScreensUITests: XCTestCase {
         app.buttons["tab.novo"].tap()
         let valor = app.textFields["editor.valor"]
         XCTAssertTrue(valor.waitForExistence(timeout: 10))
-        valor.tap()
-        valor.typeText("4590")
+        digitar(valor, "4590")
         let descricao = app.textFields["editor.descricao"]
-        descricao.tap()
-        descricao.typeText("Padaria\n")
+        digitar(descricao, "Padaria\n")
 
         // As cinco categorias da web, sem a opção de parcelar
         for c in ["entrada", "saida", "diario", "economia", "cartao"] {
@@ -184,11 +182,9 @@ final class ScreensUITests: XCTestCase {
         app.buttons["tab.novo"].tap()
         let valor = app.textFields["editor.valor"]
         XCTAssertTrue(valor.waitForExistence(timeout: 10))
-        valor.tap()
-        valor.typeText("100")
+        digitar(valor, "100")
         let descricao = app.textFields["editor.descricao"]
-        descricao.tap()
-        descricao.typeText(nome + "\n")
+        digitar(descricao, nome + "\n")
         app.buttons["editor.categoria.diario"].tap()
         app.buttons["editor.conta"].tap()
         let carteira = app.buttons["Carteira"]
@@ -200,8 +196,7 @@ final class ScreensUITests: XCTestCase {
         app.buttons["tab.lancamentos"].tap()
         let busca = app.textFields["lancamentos.busca"]
         if busca.waitForExistence(timeout: 10) {
-            busca.tap()
-            busca.typeText(nome)
+            digitar(busca, nome)
         }
         let linha = app.staticTexts[nome].firstMatch
         XCTAssertTrue(linha.waitForExistence(timeout: 10), "O lançamento criado não apareceu")
@@ -226,8 +221,7 @@ final class ScreensUITests: XCTestCase {
         let email = app.textFields["login.email"]
         guard email.waitForExistence(timeout: 15) else { return }
         let titulo = app.staticTexts["login.titulo"]
-        email.tap()
-        email.typeText("lucas@email.com")
+        digitar(email, "lucas@email.com")
         titulo.tap()  // fecha o teclado
         settle()
         snap("13-login")
@@ -235,11 +229,9 @@ final class ScreensUITests: XCTestCase {
         app.buttons["login.modo.cadastro"].tap()
         let nome = app.textFields["login.nome"]
         XCTAssertTrue(nome.waitForExistence(timeout: 5), "Cadastro sem o campo Nome")
-        nome.tap()
-        nome.typeText("Lucas")
+        digitar(nome, "Lucas")
         let senha = app.secureTextFields["login.senha"]
-        senha.tap()
-        senha.typeText("1234567890")
+        digitar(senha, "1234567890")
         titulo.tap()
         settle()
         snap("14-cadastro")
@@ -258,11 +250,9 @@ final class ScreensUITests: XCTestCase {
     private func login() {
         let email = app.textFields["login.email"]
         guard email.waitForExistence(timeout: 15) else { return }  // já logado
-        email.tap()
-        email.typeText("demo@cashme.dev")
+        digitar(email, "demo@cashme.dev")
         let senha = app.secureTextFields["login.senha"]
-        senha.tap()
-        senha.typeText("cashme123")
+        digitar(senha, "cashme123")
         app.buttons["login.entrar"].tap()
         dismissSavePassword()
     }
@@ -292,6 +282,20 @@ final class ScreensUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [ativo], timeout: 30), .completed, "A API não respondeu")
         dismissSavePassword(tries: 8)
         settle()
+    }
+
+    /// Toca no campo e só digita quando ele está com o foco do teclado. Logo depois de abrir o app (ou de um
+    /// alerta do sistema) o primeiro toque às vezes não foca o campo, e o typeText falha com
+    /// "Neither element nor any descendant has keyboard focus".
+    private func digitar(_ field: XCUIElement, _ text: String) {
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        for _ in 0..<4 {
+            field.tap()
+            let wait = XCTNSPredicateExpectation(predicate: focused, object: field)
+            if XCTWaiter.wait(for: [wait], timeout: 3) == .completed { break }
+            dismissSavePassword(tries: 2)
+        }
+        field.typeText(text)
     }
 
     private func settle() {
