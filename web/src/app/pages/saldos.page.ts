@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ApiService, errorMessage } from '../api.service';
 import {
@@ -7,6 +8,7 @@ import {
 import { MovementRequest, Projection } from '../models';
 import { Category, Entry, Store } from '../store';
 import { Dialogs } from '../ui';
+import { Tom, tomDoSaldo, tonsPorDia } from '../tom';
 
 type Mode = 'dia' | 'movimento' | 'mensal';
 const COLS: { key: Category; label: string; color: string }[] = [
@@ -19,11 +21,12 @@ const COLS: { key: Category; label: string; color: string }[] = [
 
 interface Row {
   key: string; label: string; sub: string; today: boolean; weekend: boolean;
-  values: Record<string, number>; balance: number | null; any: boolean;
+  values: Record<string, number>; balance: number | null; any: boolean; tom: Tom | null;
 }
 
 @Component({
   selector: 'app-saldos',
+  imports: [NgTemplateOutlet],
   template: `
     <div class="pagina saldos">
       <div class="cabecalho">
@@ -94,10 +97,16 @@ interface Row {
         </div>
       </div>
 
+      <ng-template #legenda>
+        <span class="legenda" aria-label="Cores do saldo previsto">
+          <span><i class="tom-ok"></i>bom</span><span><i class="tom-alerta"></i>caindo muito</span><span><i class="tom-neg"></i>negativo</span>
+        </span>
+      </ng-template>
+
       <div class="tabelas">
         <div class="painel principal">
           @if (mode() === 'mensal') {
-            <div class="painel-titulo"><h2>Resumo mensal</h2><span class="pilula">{{ rangeLabel() }}</span></div>
+            <div class="painel-titulo"><h2>Resumo mensal</h2><span class="pilula">{{ rangeLabel() }}</span><ng-container [ngTemplateOutlet]="legenda" /></div>
           } @else {
             <div class="painel-titulo">
               <h2>{{ monthTitle(selected()) }}</h2><span class="pilula">{{ pill() }}</span>
@@ -105,15 +114,16 @@ interface Row {
                 <button (click)="step(-1)" [disabled]="selected() <= store.currentMonth()" aria-label="Mês anterior">‹</button>
                 <button (click)="step(1)" aria-label="Próximo mês">›</button>
               </span>
+              <ng-container [ngTemplateOutlet]="legenda" />
             </div>
           }
           <div class="cab">
             <span class="dia">{{ mode() === 'mensal' ? 'mês' : 'dia' }}</span>
             @for (c of cols; track c.key) { <span class="col"><i [style.background]="c.color"></i>{{ c.label }}</span> }
-            <span class="col">saldo previsto</span>
+            <span class="col saldo-h">saldo previsto</span>
           </div>
           @for (r of rows(); track r.key) {
-            <div class="linha" [class.hoje]="r.today" [class.fds]="r.weekend && !r.today" [class.negativa]="(r.balance ?? 0) < 0 && !r.today">
+            <div class="linha" [class.hoje]="r.today" [class.fds]="r.weekend && !r.today">
               <span class="dia"><b>{{ r.label }}</b><small>{{ r.sub }}</small></span>
               @for (c of cols; track c.key) {
                 @if (editing()?.day === r.key && editing()?.cat === c.key) {
@@ -154,7 +164,7 @@ interface Row {
                   </span>
                 }
               }
-              <span class="col saldo" [class.neg]="(r.balance ?? 0) < 0">{{ r.balance === null ? '—' : money(r.balance) }}</span>
+              <span class="col saldo" [class]="r.tom ? 'tom-' + r.tom : ''" [attr.data-tom]="r.tom">{{ r.balance === null ? '—' : money(r.balance) }}</span>
             </div>
           } @empty {
             <div class="vazio-lista">Nenhum dia com movimento neste mês</div>
@@ -165,7 +175,7 @@ interface Row {
               @for (c of cols; track c.key) {
                 <span class="col" [class.verde]="c.key === 'entrada' && t.values[c.key] > 0">{{ money(t.values[c.key]) }}</span>
               }
-              <span class="col" [class.marca]="(t.balance ?? 0) >= 0" [class.neg]="(t.balance ?? 0) < 0">{{ t.balance === null ? '—' : money(t.balance) }}</span>
+              <span class="col saldo" [class]="t.tom ? 'tom-' + t.tom : ''" [attr.data-tom]="t.tom">{{ t.balance === null ? '—' : money(t.balance) }}</span>
             </div>
           }
         </div>
@@ -181,11 +191,11 @@ interface Row {
                 <span class="col">saldo</span>
               </div>
               @for (r of p.rows; track r.key) {
-                <div class="linha" [class.fds]="r.weekend" [class.negativa]="(r.balance ?? 0) < 0">
+                <div class="linha" [class.fds]="r.weekend">
                   <span class="dia"><b>{{ r.label }}</b><small>{{ r.sub }}</small></span>
                   <span class="col" [class.vazio]="!r.values['in']" [class.verde]="r.values['in'] > 0">{{ r.values['in'] ? money(r.values['in']) : '—' }}</span>
                   <span class="col" [class.vazio]="!r.values['out']">{{ r.values['out'] ? money(r.values['out']) : '—' }}</span>
-                  <span class="col saldo" [class.neg]="(r.balance ?? 0) < 0">{{ r.balance === null ? '—' : money(r.balance) }}</span>
+                  <span class="col saldo" [class]="r.tom ? 'tom-' + r.tom : ''" [attr.data-tom]="r.tom">{{ r.balance === null ? '—' : money(r.balance) }}</span>
                 </div>
               } @empty {
                 <div class="vazio-lista">Nenhum movimento previsto</div>
@@ -239,9 +249,15 @@ interface Row {
     .lateral .linha.fds { background: #fbfbf9; }
     .linha.hoje { background: var(--marca-suave); }
     .linha.hoje .dia b, .linha.hoje .dia small { color: var(--marca); font-weight: 600; }
-    .linha.negativa { background: var(--negativo-suave); }
-    .linha .col.neg { color: var(--negativo); }
-    .rodape { background: var(--superficie-sutil); padding-top: 12px; padding-bottom: 12px; }
+    /* Cor do saldo previsto (issue #20): só uma faixa na coluna de saldo, junto do valor; a linha não muda de fundo. */
+    .cab .saldo-h { font-weight: 600; color: var(--texto); }
+    .col.saldo { align-self: stretch; margin-right: -20px; padding-right: 20px; --faixa: 150px; }
+    .lateral .col.saldo { --faixa: 100%; }
+    .col.saldo.tom-ok, .col.saldo.tom-alerta, .col.saldo.tom-neg { background: linear-gradient(to left, var(--tom) var(--faixa), transparent var(--faixa)); }
+    .tom-ok { --tom: var(--saldo-ok); } .tom-alerta { --tom: var(--saldo-alerta); } .tom-neg { --tom: var(--saldo-neg); }
+    .legenda { margin-left: auto; display: flex; gap: 14px; font-size: 12px; color: var(--texto-suave); white-space: nowrap; }
+    .legenda i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--tom); }
+    .rodape { background: var(--superficie-sutil); height: 44px; }
     .rodape .dia { font-weight: 600; font-size: 12px; color: var(--texto-suave); }
     .rodape .col { font-family: var(--num); font-weight: 600; font-size: 13px; }
     .lateral .painel > .linha:last-child { border-bottom: 0; }
@@ -309,6 +325,8 @@ export class SaldosPage {
   });
 
   private readonly balances = computed(() => new Map((this.proj()?.days ?? []).map((d) => [d.date, d.balanceCents])));
+  /** Cor de cada dia da projeção (vermelho, amarelo, verde). */
+  private readonly tons = computed(() => tonsPorDia(this.balances()));
 
   protected readonly alerta = computed(() => {
     const base = this.store.projection();
@@ -384,6 +402,7 @@ export class SaldosPage {
         return {
           key: pm.month, label: monthShort(pm.month), sub: pm.month.slice(0, 4), today: pm.month === this.store.currentMonth(),
           weekend: false, values, balance: pm.endBalanceCents, any: true,
+          tom: this.tons().get(lastDay(pm.month)) ?? tomDoSaldo(pm.endBalanceCents, null),
         };
       });
     }
@@ -399,7 +418,7 @@ export class SaldosPage {
       if (this.mode() === 'movimento' && !any && iso !== today) continue;
       out.push({
         key: iso, label: String(d), sub: iso === today ? 'hoje' : weekdayShort(iso), today: iso === today,
-        weekend: isWeekend(iso), values, balance: balances.get(iso) ?? null, any,
+        weekend: isWeekend(iso), values, balance: balances.get(iso) ?? null, any, tom: this.tons().get(iso) ?? null,
       });
     }
     return out;
@@ -413,7 +432,8 @@ export class SaldosPage {
     let balance: number | null;
     if (this.mode() === 'mensal') balance = rows[rows.length - 1].balance;
     else balance = this.balances().get(lastDay(this.selected())) ?? rows[rows.length - 1].balance;
-    return { values, balance };
+    const last = this.mode() === 'mensal' ? rows[rows.length - 1].tom : this.tons().get(lastDay(this.selected())) ?? rows[rows.length - 1].tom;
+    return { values, balance, tom: last ?? (balance === null ? null : tomDoSaldo(balance, null)) };
   });
 
   /** Os dois meses seguintes ao selecionado, só com dias que têm movimento. */
@@ -432,7 +452,7 @@ export class SaldosPage {
         if (!inc && !outc) continue;
         rows.push({
           key: iso, label: String(Number(iso.slice(8, 10))), sub: weekdayShort(iso), today: false, weekend: isWeekend(iso),
-          values: { in: inc, out: outc }, balance: balances.get(iso) ?? null, any: true,
+          values: { in: inc, out: outc }, balance: balances.get(iso) ?? null, any: true, tom: this.tons().get(iso) ?? null,
         });
       }
       out.push({ month, rows, pill: month === addMonths(this.store.currentMonth(), 1) ? 'projeção · só dias com movimento' : 'projeção' });
