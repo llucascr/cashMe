@@ -5,7 +5,7 @@ App SwiftUI nativo com as telas do Figma (estilo "opção A", frames iPhone): **
 | Pasta | O que é |
 |---|---|
 | `CashMeKit/` | Pacote Swift sem UI. `CashMeAPI` é o **cliente gerado do OpenAPI** (swift-openapi-generator, a partir de `Sources/CashMeAPI/openapi.json`, a cada build). `CashMeCore` tem os modelos do app, a sessão (Bearer, refresh rotativo com um único refresh por vez, tokens no Keychain) e a formatação de reais e datas. Compila e testa no Linux. |
-| `CashMe/` | O app SwiftUI (iOS 17+). O projeto Xcode é gerado pelo XcodeGen a partir de `project.yml`. Cores, fontes (Inter, Geist e Geist Mono, licença OFL, em `CashMe/Fonts`) e componentes do Figma ficam em `CashMe/Support/Theme.swift`. |
+| `CashMe/` | O app SwiftUI (iOS 17+). O projeto Xcode é gerado pelo XcodeGen a partir de `project.yml`. Cores, fonte (Inter, licença OFL, em `CashMe/Fonts`) e componentes do Figma ficam em `CashMe/Support/Theme.swift`. |
 | `CashMe/CashMeUITests/` | XCUITest que percorre as telas com a API real e salva um screenshot de cada uma. |
 | `design/figma-iphone/` | Os frames iPhone do Figma exportados, para comparar com os screenshots. |
 | `scripts/` | `bootstrap.sh` gera e abre o projeto; `update-openapi.sh` baixa o contrato novo da API. |

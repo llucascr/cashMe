@@ -152,13 +152,13 @@ struct RecurringItem: View {
             CategoryIcon(category: kind == .subscription ? .cartao : .diario,
                          symbol: kind == .subscription ? "↻" : "÷", font: .system(size: 18, weight: .regular))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.geist(14, .medium)).foregroundStyle(Theme.texto)
-                Text(detail).font(.geist(12)).foregroundStyle(Theme.textoSuave)
+                Text(title).font(.inter(14, .medium)).foregroundStyle(Theme.texto)
+                Text(detail).font(.inter(12)).foregroundStyle(Theme.textoSuave)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(value).font(.mono(14, .semibold)).foregroundStyle(Theme.texto)
-                Text(footer).font(.geist(11)).foregroundStyle(Theme.textoApagado)
+                Text(footer).font(.inter(11)).foregroundStyle(Theme.textoApagado)
             }
             .fixedSize()
         }

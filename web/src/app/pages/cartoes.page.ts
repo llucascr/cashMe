@@ -124,11 +124,11 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
     .l1 .tipo { font-weight: 500; font-size: 13px; opacity: .75; }
     .spacer-v { flex: 1 0 0; }
     .chip { position: relative; width: 38px; height: 28px; border-radius: 6px; background: rgba(237,212,140,.9); }
-    .final { font-family: var(--mono); font-weight: 500; font-size: 16px; }
+    .final { font-family: var(--num); font-weight: 500; font-size: 16px; }
     .marca-c { font-weight: 600; font-size: 14px; opacity: .7; }
     .fatura { display: flex; align-items: center; }
     .fatura .rot { font-weight: 500; font-size: 12px; color: var(--texto-suave); }
-    .fatura .val { font-family: var(--mono); font-weight: 600; font-size: 20px; margin-top: 2px; }
+    .fatura .val { font-family: var(--num); font-weight: 600; font-size: 20px; margin-top: 2px; }
     .dias { text-align: right; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
     .dias p:last-child { font-weight: 500; }
     .uso { display: flex; flex-direction: column; gap: 6px; }
@@ -141,7 +141,7 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
     .item .txt b { font-weight: 500; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
     .item small { font-size: 12px; color: var(--texto-suave); }
     .item .v { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; white-space: nowrap; }
-    .item .v b { font-family: var(--mono); font-weight: 600; font-size: 14px; }
+    .item .v b { font-family: var(--num); font-weight: 600; font-size: 14px; }
     .item .v small { font-size: 11px; color: var(--texto-apagado); }
     .nada { padding: 14px 16px; border-top: 1px solid var(--borda); font-size: 13px; color: var(--texto-apagado); }
     .rodape { display: flex; align-items: center; padding: 12px 16px 14px; border-top: 1px solid var(--borda); }

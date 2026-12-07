@@ -57,13 +57,13 @@ struct LoginView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(registering ? "Criar conta" : "Entrar")
-                    .font(.geist(34, .bold))
+                    .font(.inter(34, .bold))
                     .kerning(-0.6)
                     .foregroundStyle(Theme.texto)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("login.titulo")
                 Text(registering ? "Leva menos de um minuto." : "Bem-vindo de volta. Use seu email e senha.")
-                    .font(.geist(15))
+                    .font(.inter(15))
                     .foregroundStyle(Theme.textoSuave)
             }
         }
@@ -89,7 +89,7 @@ struct LoginView: View {
             error = nil
         } label: {
             Text(title)
-                .font(.geist(14, .medium))
+                .font(.inter(14, .medium))
                 .foregroundStyle(active ? Theme.superficie : Theme.textoSuave)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
@@ -143,7 +143,7 @@ struct LoginView: View {
                     .onSubmit { if canSubmit { Task { await submit() } } }
                     .accessibilityIdentifier("login.senha")
                     Button(showPassword ? "Ocultar" : "Mostrar") { showPassword.toggle() }
-                        .font(.geist(14, .medium))
+                        .font(.inter(14, .medium))
                         .foregroundStyle(Theme.marca)
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("login.mostrar")
@@ -165,7 +165,7 @@ struct LoginView: View {
                 if busy {
                     ProgressView().tint(.white)
                 } else {
-                    Text(registering ? "Criar conta" : "Entrar").font(.geist(17, .semibold))
+                    Text(registering ? "Criar conta" : "Entrar").font(.inter(17, .semibold))
                 }
             }
             .foregroundStyle(.white)
@@ -188,13 +188,13 @@ struct LoginView: View {
                 error = nil
             } label: {
                 Text(registering ? "Entrar" : "Criar conta")
-                    .font(.geist(15, .semibold))
+                    .font(.inter(15, .semibold))
                     .foregroundStyle(Theme.marca)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("login.trocar")
         }
-        .font(.geist(15))
+        .font(.inter(15))
         .frame(maxWidth: .infinity)
     }
 
@@ -202,7 +202,7 @@ struct LoginView: View {
     @ViewBuilder private var footer: some View {
         if registering {
             Text("Fuso horário \(TimeZone.current.identifier), detectado no aparelho.")
-                .font(.geist(12))
+                .font(.inter(12))
                 .foregroundStyle(Theme.textoApagado)
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, 8)
@@ -234,10 +234,10 @@ private struct FieldRow<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label)
-                .font(.geist(12, .medium))
+                .font(.inter(12, .medium))
                 .foregroundStyle(Theme.textoSuave)
             content
-                .font(.geist(17))
+                .font(.inter(17))
                 .foregroundStyle(Theme.texto)
         }
         .padding(.horizontal, 16)
@@ -255,12 +255,12 @@ private struct ErrorBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Text("!")
-                .font(.geist(12, .bold))
+                .font(.inter(12, .bold))
                 .foregroundStyle(.white)
                 .frame(width: 18, height: 18)
                 .background(Theme.negativo, in: Circle())
             Text(message)
-                .font(.geist(14, .medium))
+                .font(.inter(14, .medium))
                 .foregroundStyle(Theme.negativo)
             Spacer(minLength: 0)
         }
@@ -279,12 +279,12 @@ private struct PasswordHint: View {
     var body: some View {
         HStack(spacing: 6) {
             Text("✓")
-                .font(.geist(9, .bold))
+                .font(.inter(9, .bold))
                 .foregroundStyle(done ? Theme.marca : Theme.textoApagado)
                 .frame(width: 14, height: 14)
                 .background(done ? Theme.marcaSuave : Theme.neutroSuave, in: Circle())
             Text("Pelo menos 8 caracteres")
-                .font(.geist(13))
+                .font(.inter(13))
                 .foregroundStyle(Theme.textoSuave)
         }
     }
