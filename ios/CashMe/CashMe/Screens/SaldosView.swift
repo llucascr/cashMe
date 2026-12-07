@@ -241,35 +241,23 @@ struct SaldosView: View {
 
     private func dayRow(_ row: DayRow) -> some View {
         HStack(spacing: 10) {
-            Group {
-                if row.isToday {
-                    // Hoje: o número dentro de um círculo verde (sem pintar a linha) e o dia da semana embaixo.
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("\(row.date.day)")
-                            .font(.inter(13, .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 24, height: 24)
-                            .background(Circle().fill(Theme.marca))
-                            .offset(x: -3)
-                        Text(Fmt.weekdayShort(row.date))
-                            .font(.inter(10))
-                            .foregroundStyle(Theme.textoApagado)
+            // Número e dia da semana centralizados na mesma coluna, em todas as linhas.
+            // Hoje: o número fica dentro de um círculo verde (sem pintar a linha).
+            VStack(alignment: .center, spacing: 1) {
+                Text("\(row.date.day)")
+                    .font(.inter(row.isToday ? 14 : 16, .semibold))
+                    .foregroundStyle(row.isToday ? Color.white : Theme.texto)
+                    .frame(width: 26, height: 26)
+                    .background {
+                        if row.isToday { Circle().fill(Theme.marca) }
                     }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("hoje, dia \(row.date.day)")
-                    .accessibilityIdentifier("saldos.hoje")
-                } else {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("\(row.date.day)")
-                            .font(.inter(16, .semibold))
-                            .foregroundStyle(Theme.texto)
-                        Text(Fmt.weekdayShort(row.date))
-                            .font(.inter(10))
-                            .foregroundStyle(Theme.textoApagado)
-                    }
-                }
+                Text(Fmt.weekdayShort(row.date))
+                    .font(.inter(10))
+                    .foregroundStyle(Theme.textoApagado)
             }
-            .frame(width: 34, height: 36, alignment: .topLeading)
+            .frame(width: 34, height: 40)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(row.isToday ? "hoje, dia \(row.date.day)" : "dia \(row.date.day)")
             HStack(spacing: 4) {
                 Spacer(minLength: 0)
                 if !row.values.isEmpty {
