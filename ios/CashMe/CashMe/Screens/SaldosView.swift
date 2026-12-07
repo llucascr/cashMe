@@ -205,6 +205,10 @@ struct SaldosView: View {
                     dayRow(row)
                 }
                 .buttonStyle(.plain)
+                // Fundo fora do botão e num retângulo: a linha inteira fica colorida, sem cantos arredondados.
+                .background {
+                    Rectangle().fill(row.isToday ? Theme.marcaSuave : (row.balance ?? 0) < 0 ? Theme.negativoSuave : Color.clear)
+                }
             }
         }
         .cardBox(radius: 16)
@@ -249,7 +253,6 @@ struct SaldosView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
-        .background(row.isToday ? Theme.marcaSuave : (row.balance ?? 0) < 0 ? Theme.negativoSuave : Color.clear)
         .topDivider()
         .contentShape(Rectangle())
     }
