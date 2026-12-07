@@ -23,6 +23,16 @@ final class ScreensUITests: XCTestCase {
         waitForData()
         snap("01-saldos")
 
+        // Mês seguinte: no seed o saldo fica negativo em janeiro e a linha inteira fica vermelha
+        let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'saldos.mes.2'"))
+        if chips.count > 1 {
+            chips.element(boundBy: 1).tap()
+            settle()
+            snap("10-saldos-mes-seguinte")
+            chips.element(boundBy: 0).tap()
+            settle()
+        }
+
         // Lançamentos
         dismissSavePassword(tries: 2)
         app.buttons["tab.lancamentos"].tap()
