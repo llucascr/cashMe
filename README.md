@@ -66,6 +66,7 @@ Três serviços num projeto do Railway: **Postgres**, **api** (`backend/Dockerfi
    PORT=8080
    API_URL=http://${{api.RAILWAY_PRIVATE_DOMAIN}}:8080
    ```
+   O `api` em `${{api.RAILWAY_PRIVATE_DOMAIN}}` é o nome do serviço da API: se ele tiver outro nome, troque aqui (o Railway mostra a referência resolvida em *Variables*). Se `API_URL` ficar vazia ou sem host, a web não sobe e o log diz por quê; antes desta checagem o proxy repassava `/api` para si mesmo e o cadastro dava "Erro 431".
 4. **iOS**: coloque o domínio público da API em `ios/CashMe/Config/Local.xcconfig` (`CASHME_API_URL = https:/$()/<api>.up.railway.app`). Como o arquivo fica fora do git, cada Mac que gera o app precisa do seu.
 5. (opcional) **dados de demonstração**: `node web/scripts/seed-demo.mjs https://<api>.up.railway.app`.
 
