@@ -2,6 +2,7 @@ package com.cashme.importer;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
@@ -36,9 +37,23 @@ public final class ImportDtos {
             long amountCents, ItemStatus status, String message, List<Part> parts, List<String> cells) {
     }
 
-    /** Onde cada coluna vai cair. Nulo quando não existe (a carteira é criada na hora se faltar). */
-    public record Targets(String incomeAndExpenseAccount, String dailyAccount, boolean dailyAccountWillBeCreated,
-            String savingAccount, String card) {
+    /**
+     * Onde cada coluna vai cair. Nulo quando não existe (a carteira é criada na hora se faltar). Os ids vêm da escolha
+     * do usuário ou, sem escolha, da primeira conta corrente, carteira, reserva e cartão.
+     */
+    public record Targets(UUID incomeAndExpenseAccountId, String incomeAndExpenseAccount, UUID dailyAccountId,
+            String dailyAccount, boolean dailyAccountWillBeCreated, UUID savingAccountId, String savingAccount,
+            UUID cardId, String card) {
+    }
+
+    /**
+     * Destinos escolhidos na prévia; todos opcionais. Entradas e saídas: conta que não é reserva nem carteira;
+     * diários: carteira; economias: reserva.
+     */
+    public record DestinationChoice(UUID incomeAndExpenseAccountId, UUID dailyAccountId, UUID savingAccountId,
+            UUID cardId) {
+
+        public static final DestinationChoice NONE = new DestinationChoice(null, null, null, null);
     }
 
     public record Counts(int newItems, int duplicates, int different, int blocked) {
@@ -53,7 +68,8 @@ public final class ImportDtos {
             @NotEmpty @Size(max = 50) List<@Valid Part> parts, boolean acceptDifference) {
     }
 
-    public record ConfirmRequest(@NotEmpty @Size(max = 5000) List<@Valid ConfirmItem> items) {
+    public record ConfirmRequest(@NotEmpty @Size(max = 5000) List<@Valid ConfirmItem> items,
+            DestinationChoice destinations) {
     }
 
     public record ConfirmResult(int created, int duplicates, int skipped, List<String> errors) {

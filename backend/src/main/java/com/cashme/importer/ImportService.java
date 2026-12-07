@@ -33,6 +33,7 @@ import com.cashme.importer.ImportDtos.Part;
 import com.cashme.importer.ImportDtos.ConfirmRequest;
 import com.cashme.importer.ImportDtos.ConfirmResult;
 import com.cashme.importer.ImportDtos.Counts;
+import com.cashme.importer.ImportDtos.DestinationChoice;
 import com.cashme.importer.ImportDtos.ItemStatus;
 import com.cashme.importer.ImportDtos.Preview;
 import com.cashme.importer.ImportDtos.PreviewItem;
@@ -89,7 +90,7 @@ public class ImportService {
     private record Destinations(Account main, Account wallet, Account reserve, CreditCard card) {
     }
 
-    public Preview preview(UUID userId, MultipartFile file, Integer year) {
+    public Preview preview(UUID userId, MultipartFile file, Integer year, DestinationChoice choice) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("Envie o arquivo da planilha");
         }
@@ -116,7 +117,7 @@ public class ImportService {
                 e.getValue().stream().map(v -> new Part(v.amountCents(), v.note())).toList(),
                 e.getValue().stream().map(v -> v.sheet() + "!" + v.cell()).distinct().toList(), false)).toList();
 
-        Destinations dest = destinations(userId);
+        Destinations dest = destinations(userId, choice);
         List<PreviewItem> items = evaluate(userId, groups, dest);
         LocalDate from = items.stream().map(PreviewItem::date).min(Comparator.naturalOrder()).orElse(null);
         LocalDate to = items.stream().map(PreviewItem::date).max(Comparator.naturalOrder()).orElse(null);
@@ -143,7 +144,7 @@ public class ImportService {
                     old == null ? i.acceptDifference() : old.acceptDifference() && i.acceptDifference()));
         }
         List<Group> groups = List.copyOf(merged.values());
-        Destinations dest = destinations(userId);
+        Destinations dest = destinations(userId, req.destinations());
         List<PreviewItem> items = evaluate(userId, groups, dest);
 
         boolean needsWallet = dest.wallet() == null && items.stream().anyMatch(i -> i.column() == ImportColumn.DAILY
@@ -272,9 +273,38 @@ public class ImportService {
 
     // ---------- destinos ----------
 
-    private Destinations destinations(UUID userId) {
+    private Destinations destinations(UUID userId, DestinationChoice choice) {
         List<Account> active = accounts.findByUserIdOrderByArchivedAscNameAsc(userId).stream()
                 .filter(a -> !a.isArchived()).toList();
+        DestinationChoice c = choice == null ? DestinationChoice.NONE : choice;
+        Destinations auto = automatic(userId, active);
+        return new Destinations(
+                chosen(active, c.incomeAndExpenseAccountId(), auto.main(),
+                        a -> a.getType() != AccountType.RESERVE && a.getType() != AccountType.WALLET,
+                        "Entradas e saídas vão para uma conta que não seja reserva nem carteira"),
+                chosen(active, c.dailyAccountId(), auto.wallet(), a -> a.getType() == AccountType.WALLET,
+                        "Diários vão para uma conta do tipo carteira"),
+                chosen(active, c.savingAccountId(), auto.reserve(), a -> a.getType() == AccountType.RESERVE,
+                        "Economias vão para um destino da tela Economias"),
+                c.cardId() == null ? auto.card()
+                        : cards.findByIdAndUserId(c.cardId(), userId).filter(card -> !card.isArchived())
+                                .orElseThrow(() -> new BusinessException("Cartão não encontrado ou arquivado")));
+    }
+
+    private static Account chosen(List<Account> active, UUID id, Account fallback,
+            java.util.function.Predicate<Account> allowed, String rule) {
+        if (id == null) {
+            return fallback;
+        }
+        Account a = active.stream().filter(x -> x.getId().equals(id)).findFirst()
+                .orElseThrow(() -> new BusinessException("Conta não encontrada ou arquivada"));
+        if (!allowed.test(a)) {
+            throw new BusinessException(rule);
+        }
+        return a;
+    }
+
+    private Destinations automatic(UUID userId, List<Account> active) {
         Function<AccountType, Account> first = t -> active.stream().filter(a -> a.getType() == t).findFirst()
                 .orElse(null);
         Account main = first.apply(AccountType.CHECKING);
@@ -289,11 +319,11 @@ public class ImportService {
 
     private static String missingDestination(Group g, Destinations d) {
         return switch (g.column()) {
-            case INCOME, EXPENSE -> d.main() == null ? "Cadastre uma conta corrente antes" : null;
+            case INCOME, EXPENSE -> d.main() == null ? "Falta a conta corrente para entradas e saídas" : null;
             case DAILY -> null;
-            case SAVING -> d.reserve() == null ? "Crie um destino na tela Economias antes"
-                    : d.main() == null ? "Cadastre uma conta corrente antes" : null;
-            case CARD -> d.card() == null ? "Cadastre um cartão antes" : null;
+            case SAVING -> d.reserve() == null ? "Falta o destino das economias"
+                    : d.main() == null ? "Falta a conta corrente de onde sai a economia" : null;
+            case CARD -> d.card() == null ? "Falta o cartão das compras" : null;
         };
     }
 
@@ -308,9 +338,11 @@ public class ImportService {
     }
 
     private static Targets targets(Destinations d) {
-        return new Targets(d.main() == null ? null : d.main().getName(),
-                d.wallet() == null ? "Carteira" : d.wallet().getName(), d.wallet() == null,
-                d.reserve() == null ? null : d.reserve().getName(), d.card() == null ? null : d.card().getName());
+        return new Targets(d.main() == null ? null : d.main().getId(), d.main() == null ? null : d.main().getName(),
+                d.wallet() == null ? null : d.wallet().getId(), d.wallet() == null ? "Carteira" : d.wallet().getName(),
+                d.wallet() == null, d.reserve() == null ? null : d.reserve().getId(),
+                d.reserve() == null ? null : d.reserve().getName(), d.card() == null ? null : d.card().getId(),
+                d.card() == null ? null : d.card().getName());
     }
 
     private static MovementRequest request(ImportColumn column, LocalDate date, Part part, Destinations d) {

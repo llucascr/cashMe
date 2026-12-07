@@ -163,6 +163,46 @@ class ImportFlowTest {
     }
 
     @Test
+    void destinosEscolhidosNaPrevia() throws Exception {
+        String outra = id(call(post("/api/accounts"), """
+                {"name":"Viagem","type":"RESERVE","initialBalanceCents":0}"""));
+        MockMultipartFile file = new MockMultipartFile("file", "p.xlsx", "application/octet-stream", planilha());
+
+        String preview = call(multipart("/api/imports/spreadsheet/preview").file(file).param("savingAccountId", outra))
+                .andExpect(jsonPath("$.targets.savingAccount").value("Viagem"))
+                .andReturn().getResponse().getContentAsString();
+        List<Map<String, Object>> items = JsonPath.read(preview, "$.items[?(@.column=='SAVING')]");
+        call(post("/api/imports/spreadsheet/confirm"), json.writeValueAsString(Map.of("items", items,
+                "destinations", Map.of("savingAccountId", outra))))
+                .andExpect(jsonPath("$.created").value(2));
+        call(get("/api/movements?accountId=" + outra)).andExpect(jsonPath("$.length()").value(2));
+
+        // reserva não serve para entradas e saídas
+        call(multipart("/api/imports/spreadsheet/preview").file(file).param("incomeAndExpenseAccountId", outra))
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
+    void semCartaoAColunaCartaoFicaBloqueada() throws Exception {
+        registraSoComConta();
+        MockMultipartFile file = new MockMultipartFile("file", "p.xlsx", "application/octet-stream", planilha());
+        call(multipart("/api/imports/spreadsheet/preview").file(file))
+                .andExpect(jsonPath("$.targets.cardId").doesNotExist())
+                .andExpect(jsonPath("$.items[?(@.column=='CARD')].status").value("BLOCKED"))
+                .andExpect(jsonPath("$.items[?(@.column=='CARD')].message").value("Falta o cartão das compras"));
+    }
+
+    private void registraSoComConta() throws Exception {
+        String body = """
+                {"name":"Teste","email":"%s@teste.com","password":"senha-forte-1"}
+                """.formatted(UUID.randomUUID());
+        token = JsonPath.read(mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(body)).andReturn().getResponse().getContentAsString(), "$.accessToken");
+        conta = id(call(post("/api/accounts"), """
+                {"name":"Corrente","type":"CHECKING","initialBalanceCents":0}"""));
+    }
+
+    @Test
     void arquivoQueNaoEPlanilhaDaErroClaro() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "p.xlsx", "application/octet-stream",
                 "não sou planilha".getBytes());

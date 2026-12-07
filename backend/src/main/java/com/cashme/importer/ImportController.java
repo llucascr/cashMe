@@ -1,5 +1,7 @@
 package com.cashme.importer;
 
+import java.util.UUID;
+
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -10,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.cashme.importer.ImportDtos.ConfirmRequest;
+import com.cashme.importer.ImportDtos.DestinationChoice;
 import com.cashme.importer.ImportDtos.ConfirmResult;
 import com.cashme.importer.ImportDtos.Preview;
 import com.cashme.security.CurrentUser;
@@ -31,9 +34,14 @@ public class ImportController {
 
     @PostMapping(path = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Lê a planilha (.xlsx) e mostra o que seria lançado, sem gravar nada",
-            description = "year é o ano dos meses que vêm sem ano (o nome da aba, como 2026, também vale).")
-    public Preview preview(@RequestPart("file") MultipartFile file, @RequestParam(required = false) Integer year) {
-        return service.preview(CurrentUser.id(), file, year);
+            description = "year é o ano dos meses que vêm sem ano (o nome da aba, como 2026, também vale). Os ids "
+                    + "escolhem para onde vai cada coluna; sem eles, vale a primeira conta corrente, carteira, reserva e cartão.")
+    public Preview preview(@RequestPart("file") MultipartFile file, @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) UUID incomeAndExpenseAccountId,
+            @RequestParam(required = false) UUID dailyAccountId, @RequestParam(required = false) UUID savingAccountId,
+            @RequestParam(required = false) UUID cardId) {
+        return service.preview(CurrentUser.id(), file, year,
+                new DestinationChoice(incomeAndExpenseAccountId, dailyAccountId, savingAccountId, cardId));
     }
 
     @PostMapping("/confirm")

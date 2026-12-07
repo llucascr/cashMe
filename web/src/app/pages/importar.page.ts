@@ -1,10 +1,12 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { errorMessage } from '../api.service';
-import { dayMonth, money, MONTHS } from '../fmt';
+import { ApiService, errorMessage } from '../api.service';
+import { CardDialog, ReserveDialog } from '../dialogs/simple-dialogs';
+import { dayMonth, money, MONTHS, parseCents } from '../fmt';
+import { AccountType } from '../models';
 import { Store } from '../store';
 
 // Tipos da API de importação (/api/imports/spreadsheet)
@@ -17,12 +19,81 @@ interface PreviewItem {
 }
 interface Preview {
   from: string | null; to: string | null; items: PreviewItem[]; warnings: string[];
-  targets: { incomeAndExpenseAccount: string | null; dailyAccount: string | null; dailyAccountWillBeCreated: boolean; savingAccount: string | null; card: string | null };
+  targets: {
+    incomeAndExpenseAccountId: string | null; incomeAndExpenseAccount: string | null;
+    dailyAccountId: string | null; dailyAccount: string | null; dailyAccountWillBeCreated: boolean;
+    savingAccountId: string | null; savingAccount: string | null; cardId: string | null; card: string | null;
+  };
   counts: { newItems: number; duplicates: number; different: number; blocked: number };
 }
 interface ConfirmResult { created: number; duplicates: number; skipped: number; errors: string[]; }
 
 interface Row { key: string; item: PreviewItem; }
+/** O que dá para criar na hora, a partir da prévia. */
+type Falta = 'conta' | 'carteira' | 'reserva' | 'cartao';
+interface Pendencia { tipo: Falta; titulo: string; texto: string; celulas: number; botao: string; }
+
+/** Conta nova (corrente ou carteira) criada de dentro da importação. */
+@Component({
+  selector: 'app-import-account-dialog',
+  imports: [FormsModule],
+  template: `
+    <div class="fundo-dialogo" (click)="close.emit()">
+      <form class="dialogo" (click)="$event.stopPropagation()" (ngSubmit)="save()">
+        <div class="topo">
+          <h2>{{ type() === 'WALLET' ? 'Nova carteira' : 'Nova conta' }}</h2><span class="spacer"></span>
+          <button type="button" class="fechar" (click)="close.emit()" aria-label="Fechar">✕</button>
+        </div>
+        @if (error()) { <div class="erro">{{ error() }}</div> }
+        <label class="campo"><span>Nome</span><input [(ngModel)]="name" name="name" [placeholder]="type() === 'WALLET' ? 'Carteira' : 'Nubank'" autofocus /></label>
+        <div class="linha-campos">
+          @if (type() !== 'WALLET') {
+            <label class="campo"><span>Tipo</span>
+              <select [(ngModel)]="kind" name="kind"><option value="CHECKING">Corrente</option><option value="SAVINGS">Poupança</option></select>
+            </label>
+          }
+          <label class="campo"><span>Saldo hoje (R$)</span><input [(ngModel)]="initial" name="initial" inputmode="decimal" placeholder="0,00" /></label>
+        </div>
+        <div class="acoes">
+          <button type="button" class="btn secundario" (click)="close.emit()">Cancelar</button>
+          <button type="submit" class="btn primario" [disabled]="busy() || !name.trim()">Criar</button>
+        </div>
+      </form>
+    </div>
+  `,
+})
+export class ImportAccountDialog implements OnInit {
+  private readonly api = inject(ApiService);
+  private readonly store = inject(Store);
+  readonly type = input<AccountType>('CHECKING');
+  readonly close = output<void>();
+  protected readonly error = signal('');
+  protected readonly busy = signal(false);
+  name = '';
+  kind: AccountType = 'CHECKING';
+  initial = '';
+
+  ngOnInit() {
+    if (this.type() === 'WALLET') this.name = 'Carteira';
+  }
+
+  async save() {
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await this.api.saveAccount({
+        name: this.name.trim(), type: this.type() === 'WALLET' ? 'WALLET' : this.kind,
+        initialBalanceCents: parseCents(this.initial) || 0, archived: false,
+      });
+      await this.store.reload();
+      this.close.emit();
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}
 interface MonthGroup { month: string; label: string; rows: Row[]; importable: number; past: boolean; }
 
 const COLUMNS: Record<ImportColumn, { label: string; cor: string }> = {
@@ -38,7 +109,7 @@ const STATUS: Record<ItemStatus, string> = {
 
 @Component({
   selector: 'app-importar',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, CardDialog, ReserveDialog, ImportAccountDialog],
   template: `
     <div class="pagina">
       <div class="cabecalho">
@@ -65,7 +136,7 @@ const STATUS: Record<ItemStatus, string> = {
         <p class="dica suave">
           Uma aba por ano com os meses lado a lado, uma aba por mês ou blocos um embaixo do outro: o título do mês fica acima do cabeçalho.
           Somas como <span class="mono">=68,49+36,84</span> viram um lançamento por valor, e o comentário da célula vira a descrição.
-          A coluna cartão vira compra no primeiro cartão e pesa no saldo no vencimento da fatura.
+          A coluna cartão vira compra no cartão escolhido abaixo e pesa no saldo no vencimento da fatura.
         </p>
       </div>
 
@@ -89,11 +160,42 @@ const STATUS: Record<ItemStatus, string> = {
           <div class="kpi" [class.alerta]="p.counts.blocked > 0"><span class="rotulo">Não importáveis</span><span class="valor">{{ p.counts.blocked }}</span><span class="detalhe">veja o motivo em cada linha</span></div>
         </div>
 
-        <div class="destinos suave">
-          Entradas e saídas em <strong>{{ p.targets.incomeAndExpenseAccount ?? '—' }}</strong> ·
-          diários em <strong>{{ p.targets.dailyAccount }}</strong>{{ p.targets.dailyAccountWillBeCreated ? ' (será criada)' : '' }} ·
-          economias em <strong>{{ p.targets.savingAccount ?? '—' }}</strong>
-          · cartão em <strong>{{ p.targets.card ?? '—' }}</strong>
+        <div class="painel destinos">
+          <div class="painel-titulo"><strong>Para onde vai cada coluna</strong></div>
+          <div class="grade">
+            <label class="destino">
+              <span class="rotulo"><span class="ponto" style="background:var(--entradas)"></span>Entradas e saídas</span>
+              <select [ngModel]="p.targets.incomeAndExpenseAccountId ?? ''" (ngModelChange)="escolher_('main', $event)" [class.falta]="!p.targets.incomeAndExpenseAccountId">
+                @if (!p.targets.incomeAndExpenseAccountId) { <option value="">Nenhuma conta</option> }
+                @for (a of contas(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+              </select>
+              <button type="button" class="link" (click)="abrir('conta')">+ Nova conta</button>
+            </label>
+            <label class="destino">
+              <span class="rotulo"><span class="ponto" style="background:var(--diarios)"></span>Diários</span>
+              <select [ngModel]="p.targets.dailyAccountId ?? ''" (ngModelChange)="escolher_('daily', $event)">
+                @if (!p.targets.dailyAccountId) { <option value="">Carteira (criada ao importar)</option> }
+                @for (a of carteiras(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+              </select>
+              <button type="button" class="link" (click)="abrir('carteira')">+ Nova carteira</button>
+            </label>
+            <label class="destino">
+              <span class="rotulo"><span class="ponto" style="background:var(--economias)"></span>Economias</span>
+              <select [ngModel]="p.targets.savingAccountId ?? ''" (ngModelChange)="escolher_('saving', $event)" [class.falta]="!p.targets.savingAccountId">
+                @if (!p.targets.savingAccountId) { <option value="">Nenhum destino</option> }
+                @for (a of reservas(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+              </select>
+              <button type="button" class="link" (click)="abrir('reserva')">+ Novo destino</button>
+            </label>
+            <label class="destino">
+              <span class="rotulo"><span class="ponto" style="background:var(--cartao)"></span>Cartão</span>
+              <select [ngModel]="p.targets.cardId ?? ''" (ngModelChange)="escolher_('card', $event)" [class.falta]="!p.targets.cardId">
+                @if (!p.targets.cardId) { <option value="">Nenhum cartão</option> }
+                @for (c of cartoes(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+              </select>
+              <button type="button" class="link" (click)="abrir('cartao')">+ Novo cartão</button>
+            </label>
+          </div>
         </div>
 
         @if (p.warnings.length) {
@@ -127,7 +229,11 @@ const STATUS: Record<ItemStatus, string> = {
                   @for (pt of r.item.parts; track $index) {
                     <span [class.suave]="!pt.description">{{ pt.description ?? padrao(r.item, pt) }}@if (r.item.parts.length > 1) { <span class="mono suave"> {{ money(pt.amountCents) }}</span> }</span>
                   }
-                  @if (r.item.message) { <span class="msg" [class.neg]="r.item.status === 'BLOCKED'">{{ r.item.message }}</span> }
+                  @if (r.item.message) {
+                    <span class="msg" [class.neg]="r.item.status === 'BLOCKED'">{{ r.item.message }}
+                      @if (faltaDe(r.item); as f) { · <button type="button" class="link" (click)="abrir(f)">{{ botaoDe(f) }}</button> }
+                    </span>
+                  }
                 </span>
                 <span class="c-status"><span class="status" [attr.data-s]="r.item.status">{{ statusLabel(r.item) }}</span></span>
                 <span class="c-valor mono">{{ money(r.item.sheetCents, r.item.column === 'SAVING' ? 'always' : 'auto') }}</span>
@@ -150,6 +256,37 @@ const STATUS: Record<ItemStatus, string> = {
         }
       }
     </div>
+
+    @if (mostrarPendencias() && pendencias().length && !dialogo()) {
+      <div class="fundo-dialogo" (click)="fecharPendencias()">
+        <div class="dialogo largo" (click)="$event.stopPropagation()">
+          <div class="topo">
+            <h2>Falta definir para onde vão alguns valores</h2><span class="spacer"></span>
+            <button type="button" class="fechar" (click)="fecharPendencias()" aria-label="Fechar">✕</button>
+          </div>
+          <p class="suave" style="font-size:13px">Crie o que falta e a prévia é refeita na hora. O que continuar faltando fica de fora da importação.</p>
+          @for (pd of pendencias(); track pd.tipo) {
+            <div class="pendencia">
+              <div>
+                <strong>{{ pd.titulo }}</strong>
+                <div class="suave">{{ pd.texto }} · {{ pd.celulas }} {{ pd.celulas === 1 ? 'célula' : 'células' }}</div>
+              </div>
+              <span class="spacer"></span>
+              <button type="button" class="btn primario" (click)="abrir(pd.tipo)">{{ pd.botao }}</button>
+            </div>
+          }
+          <div class="acoes">
+            <button type="button" class="btn secundario" (click)="fecharPendencias()">Importar sem eles</button>
+          </div>
+        </div>
+      </div>
+    }
+    @switch (dialogo()) {
+      @case ('conta') { <app-import-account-dialog type="CHECKING" (close)="fechouDialogo()" /> }
+      @case ('carteira') { <app-import-account-dialog type="WALLET" (close)="fechouDialogo()" /> }
+      @case ('reserva') { <app-reserve-dialog (close)="fechouDialogo()" /> }
+      @case ('cartao') { <app-card-dialog (close)="fechouDialogo()" /> }
+    }
   `,
   styles: `
     .envio { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
@@ -165,8 +302,16 @@ const STATUS: Record<ItemStatus, string> = {
     .aviso { padding: 12px 16px; border-radius: 12px; background: var(--superficie); border: 1px solid var(--borda); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
     .aviso.erro { background: var(--negativo-suave); border-color: var(--negativo-suave); color: var(--negativo); }
     .aviso.ok { background: var(--marca-suave); border-color: var(--marca-suave); color: var(--marca); }
-    .destinos { font-size: 13px; }
-    .destinos strong { color: var(--texto); font-weight: 500; }
+    .destinos .grade { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; padding: 0 20px 18px; }
+    .destino { display: flex; flex-direction: column; gap: 6px; }
+    .destino .rotulo { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--texto-suave); }
+    .destino .ponto { width: 8px; height: 8px; border-radius: 50%; }
+    .destino select { padding: 7px 10px; border: 1px solid var(--borda); border-radius: 8px; font-size: 14px; background: var(--superficie); color: var(--texto); }
+    .destino select.falta { border-color: var(--negativo); color: var(--negativo); }
+    .destino .link { align-self: flex-start; }
+    .pendencia { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--borda); border-radius: 10px; font-size: 14px; }
+    .pendencia .suave { font-size: 12px; margin-top: 2px; }
+    .msg .link { font-size: 12px; }
     .mes { border-bottom: 1px solid var(--borda); background: var(--superficie-sutil); }
     .marcar { display: flex; align-items: center; gap: 8px; text-transform: capitalize; }
     .pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--pill); color: var(--texto-suave); }
@@ -191,7 +336,7 @@ const STATUS: Record<ItemStatus, string> = {
 })
 export class ImportarPage {
   private readonly http = inject(HttpClient);
-  private readonly store = inject(Store);
+  protected readonly store = inject(Store);
   protected readonly money = money;
   protected readonly dayMonth = dayMonth;
 
@@ -204,6 +349,36 @@ export class ImportarPage {
   protected readonly erro = signal<string | null>(null);
   protected readonly resultado = signal<ConfirmResult | null>(null);
   protected readonly arrastando = signal(false);
+  /** Destinos escolhidos; vazio é a escolha automática do servidor. */
+  private readonly escolha = signal<{ main?: string; daily?: string; saving?: string; card?: string }>({});
+  protected readonly dialogo = signal<Falta | null>(null);
+  protected readonly mostrarPendencias = signal(false);
+  private pendenciasDispensadas = false;
+  private antesDoDialogo = new Set<string>();
+
+  protected readonly contas = computed(() => this.store.accounts().filter((a) => !a.archived && a.type !== 'RESERVE' && a.type !== 'WALLET'));
+  protected readonly carteiras = computed(() => this.store.accounts().filter((a) => !a.archived && a.type === 'WALLET'));
+  protected readonly reservas = computed(() => this.store.accounts().filter((a) => !a.archived && a.type === 'RESERVE'));
+  protected readonly cartoes = computed(() => this.store.cards().filter((c) => !c.archived));
+
+  /** O que está bloqueando células por falta de conta, destino ou cartão. */
+  protected readonly pendencias = computed<Pendencia[]>(() => {
+    const p = this.previa();
+    if (!p) return [];
+    const bloqueados = p.items.filter((i) => i.status === 'BLOCKED');
+    const n = (cols: ImportColumn[]) => bloqueados.filter((i) => cols.includes(i.column)).length;
+    const out: Pendencia[] = [];
+    if (!p.targets.incomeAndExpenseAccountId && n(['INCOME', 'EXPENSE', 'SAVING'])) {
+      out.push({ tipo: 'conta', titulo: 'Conta corrente', texto: 'Recebe as entradas e paga as saídas e economias', celulas: n(['INCOME', 'EXPENSE']) + (p.targets.savingAccountId ? n(['SAVING']) : 0), botao: 'Criar conta' });
+    }
+    if (!p.targets.savingAccountId && n(['SAVING'])) {
+      out.push({ tipo: 'reserva', titulo: 'Destino das economias', texto: 'Reserva para onde vai o que você guarda', celulas: n(['SAVING']), botao: 'Criar destino' });
+    }
+    if (!p.targets.cardId && n(['CARD'])) {
+      out.push({ tipo: 'cartao', titulo: 'Cartão de crédito', texto: 'Recebe as compras da coluna cartão', celulas: n(['CARD']), botao: 'Criar cartão' });
+    }
+    return out;
+  });
 
   constructor() {
     this.store.reload();
@@ -237,6 +412,48 @@ export class ImportarPage {
   });
 
   protected col(i: PreviewItem) { return COLUMNS[i.column]; }
+
+  protected faltaDe(i: PreviewItem): Falta | null {
+    const t = this.previa()?.targets;
+    if (i.status !== 'BLOCKED' || !t) return null;
+    if (i.column === 'CARD' && !t.cardId) return 'cartao';
+    if (i.column === 'SAVING' && !t.savingAccountId) return 'reserva';
+    if (!t.incomeAndExpenseAccountId && i.column !== 'CARD' && i.column !== 'DAILY') return 'conta';
+    return null;
+  }
+  protected botaoDe(f: Falta) {
+    return { conta: 'criar conta', carteira: 'criar carteira', reserva: 'criar destino', cartao: 'criar cartão' }[f];
+  }
+
+  protected escolher_(campo: 'main' | 'daily' | 'saving' | 'card', id: string) {
+    this.escolha.set({ ...this.escolha(), [campo]: id || undefined });
+    this.reler();
+  }
+
+  protected abrir(f: Falta) {
+    // guarda o que já existe para achar o que for criado e já escolher como destino
+    this.antesDoDialogo = new Set([...this.store.accounts().map((a) => a.id), ...this.store.cards().map((c) => c.id)]);
+    this.dialogo.set(f);
+  }
+
+  protected async fechouDialogo() {
+    const f = this.dialogo();
+    this.dialogo.set(null);
+    await this.store.reload();
+    const novo = (ids: string[]) => ids.find((id) => !this.antesDoDialogo.has(id));
+    const contas = this.store.accounts();
+    const criado = f === 'cartao' ? novo(this.store.cards().map((c) => c.id))
+      : novo(contas.filter((a) => f === 'reserva' ? a.type === 'RESERVE' : f === 'carteira' ? a.type === 'WALLET' : a.type !== 'RESERVE' && a.type !== 'WALLET').map((a) => a.id));
+    if (!criado || !f) return;
+    const campo = { conta: 'main', carteira: 'daily', reserva: 'saving', cartao: 'card' }[f];
+    this.escolha.set({ ...this.escolha(), [campo]: criado });
+    this.reler();
+  }
+
+  protected fecharPendencias() {
+    this.mostrarPendencias.set(false);
+    this.pendenciasDispensadas = true;
+  }
   /** Descrição que o lançamento recebe quando a célula não tem comentário (a mesma da tela Saldos). */
   protected padrao(i: PreviewItem, pt: Part) {
     const t = this.previa()?.targets;
@@ -286,19 +503,26 @@ export class ImportarPage {
     const input = ev.target as HTMLInputElement;
     const f = input.files?.[0];
     input.value = '';
-    if (f) this.ler(f);
+    if (f) this.novo(f);
   }
   protected soltar(ev: DragEvent) {
     ev.preventDefault();
     this.arrastando.set(false);
     const f = ev.dataTransfer?.files?.[0];
-    if (f) this.ler(f);
+    if (f) this.novo(f);
+  }
+  private novo(f: File) {
+    this.previa.set(null);
+    this.marcados.set(new Set());
+    this.pendenciasDispensadas = false;
+    this.ler(f);
   }
   protected reler() {
     const f = this.arquivo();
     if (f) this.ler(f);
   }
   protected limpar() {
+    this.pendenciasDispensadas = false;
     this.arquivo.set(null);
     this.previa.set(null);
     this.marcados.set(new Set());
@@ -314,13 +538,25 @@ export class ImportarPage {
       form.append('file', f, f.name);
       let params = new HttpParams();
       if (this.ano()) params = params.set('year', String(this.ano()));
+      const e = this.escolha();
+      if (e.main) params = params.set('incomeAndExpenseAccountId', e.main);
+      if (e.daily) params = params.set('dailyAccountId', e.daily);
+      if (e.saving) params = params.set('savingAccountId', e.saving);
+      if (e.card) params = params.set('cardId', e.card);
+      this.bloqueadosAntes = new Set((this.previa()?.items ?? []).filter((i) => i.status === 'BLOCKED').map((i) => `${i.date}|${i.column}`));
       const p = await firstValueFrom(this.http.post<Preview>('/api/imports/spreadsheet/preview', form, { params }));
       this.previa.set(p);
       // já vêm marcados os novos a partir do mês atual; meses passados ficam só como histórico (lançamentos antes
       // da data do saldo inicial da conta não mudam o saldo) e podem criar faturas antigas em aberto no cartão
       const cur = this.store.currentMonth();
-      this.marcados.set(new Set(p.items.filter((i) => i.status === 'NEW' && i.date.slice(0, 7) >= cur)
+      const antes = this.marcados();
+      const releitura = antes.size > 0;
+      this.marcados.set(new Set(p.items.filter((i) => i.status === 'NEW'
+        && (releitura ? antes.has(`${i.date}|${i.column}`) || this.recemLiberado(i, cur) : i.date.slice(0, 7) >= cur))
         .map((i) => `${i.date}|${i.column}`)));
+      // falta conta, destino ou cartão: abre o popup para criar na hora
+      if (this.pendencias().length && !this.pendenciasDispensadas) this.mostrarPendencias.set(true);
+      if (!this.pendencias().length) this.mostrarPendencias.set(false);
     } catch (e) {
       this.previa.set(null);
       this.erro.set(errorMessage(e));
@@ -329,16 +565,27 @@ export class ImportarPage {
     }
   }
 
+  /** Célula que estava bloqueada e foi liberada pela escolha de um destino entra marcada. */
+  private recemLiberado(i: PreviewItem, cur: string) {
+    return i.date.slice(0, 7) >= cur && this.bloqueadosAntes.has(`${i.date}|${i.column}`);
+  }
+  private bloqueadosAntes = new Set<string>();
+
   protected async confirmar() {
     const sel = this.marcados();
     const items = this.rows().filter((r) => sel.has(r.key)).map((r) => ({
       date: r.item.date, column: r.item.column, parts: r.item.parts, acceptDifference: r.item.status === 'DIFFERENT',
     }));
+    const t = this.previa()?.targets;
+    const destinations = {
+      incomeAndExpenseAccountId: t?.incomeAndExpenseAccountId, dailyAccountId: t?.dailyAccountId,
+      savingAccountId: t?.savingAccountId, cardId: t?.cardId,
+    };
     if (!items.length || this.salvando()) return;
     this.salvando.set(true);
     this.erro.set(null);
     try {
-      const r = await firstValueFrom(this.http.post<ConfirmResult>('/api/imports/spreadsheet/confirm', { items }));
+      const r = await firstValueFrom(this.http.post<ConfirmResult>('/api/imports/spreadsheet/confirm', { items, destinations }));
       this.resultado.set(r);
       this.previa.set(null);
       this.marcados.set(new Set());
