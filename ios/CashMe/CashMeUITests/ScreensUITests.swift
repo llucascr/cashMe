@@ -20,7 +20,9 @@ final class ScreensUITests: XCTestCase {
         login()
 
         // Saldos
-        XCTAssertTrue(app.descendants(matching: .any)["saldos.diario"].waitForExistence(timeout: 30), "Saldos não carregou")
+        // Espera o topo fixo de Saldos: o cartão verde ("saldos.diario") fica numa LazyVStack e, como o app já
+        // abre rolado até hoje, ele sai da árvore de acessibilidade e não serve para saber se a tela carregou.
+        XCTAssertTrue(app.descendants(matching: .any)["saldos.hoje"].waitForExistence(timeout: 30), "Saldos não carregou")
         waitForData()
         // O app abre já rolado até o dia de hoje
         snap("01-saldos")
