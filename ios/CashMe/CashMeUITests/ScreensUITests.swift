@@ -52,10 +52,11 @@ final class ScreensUITests: XCTestCase {
             }
         }
 
-        // Toque numa categoria do dia: com lançamento, abre só os dessa categoria; sem, abre o novo lançamento nela
-        let comSaida = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH 'saldos.dia.' AND identifier ENDSWITH '.saida' AND NOT (label CONTAINS 'R$ 0,00')")).firstMatch
-        if comSaida.waitForExistence(timeout: 3), comSaida.isHittable {
+        // Toque numa categoria do dia: com lançamento, abre só os dessa categoria; sem, abre o novo lançamento nela.
+        // Volta para hoje antes, para procurar só entre os blocos visíveis (abaixo do cabeçalho preso da tabela).
+        app.buttons["saldos.hoje"].tap()
+        settle()
+        if let comSaida = visibleButton("identifier BEGINSWITH 'saldos.dia.' AND identifier ENDSWITH '.saida' AND NOT (label CONTAINS 'R$ 0,00')") {
             comSaida.tap()
             if app.buttons["dia.adicionar"].waitForExistence(timeout: 5) {
                 settle()
@@ -64,9 +65,7 @@ final class ScreensUITests: XCTestCase {
                 settle()
             }
         }
-        let vazia = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH 'saldos.dia.' AND identifier ENDSWITH '.entrada' AND label CONTAINS 'R$ 0,00'")).firstMatch
-        if vazia.waitForExistence(timeout: 3), vazia.isHittable {
+        if let vazia = visibleButton("identifier BEGINSWITH 'saldos.dia.' AND identifier ENDSWITH '.entrada' AND label CONTAINS 'R$ 0,00'") {
             vazia.tap()
             if app.textFields["editor.valor"].waitForExistence(timeout: 5) {
                 settle()
@@ -230,6 +229,15 @@ final class ScreensUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [ativo], timeout: 30), .completed, "A API não respondeu")
         dismissSavePassword(tries: 8)
         settle()
+    }
+
+    /// Primeiro botão do filtro que está na tela, abaixo do cabeçalho preso da tabela de Saldos.
+    private func visibleButton(_ format: String) -> XCUIElement? {
+        let header = app.buttons["saldos.filtro"].frame.maxY
+        let screen = app.windows.firstMatch.frame.maxY - 120  // acima da barra de abas
+        return app.buttons.matching(NSPredicate(format: format)).allElementsBoundByIndex.first {
+            $0.exists && $0.frame.minY > header + 4 && $0.frame.maxY < screen
+        }
     }
 
     private func settle() {

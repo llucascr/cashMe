@@ -91,7 +91,9 @@ final class AppModel {
             async let r = api.recurrences()
             async let m = api.movements()
             async let today = api.today()
-            async let p = api.projection()
+            // A projeção começa no dia 1 do mês atual (como na web), para Saldos ter o saldo certo dos dias que já passaram.
+            let now = LocalDate.today()
+            async let p = api.projection(from: LocalDate(year: now.year, month: now.month, day: 1))
             var next = AppData()
             next.accounts = try await a
             next.cards = try await c
