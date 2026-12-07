@@ -24,6 +24,7 @@ final class ScreensUITests: XCTestCase {
         snap("01-saldos")
 
         // Lançamentos
+        dismissSavePassword(tries: 2)
         app.buttons["tab.lancamentos"].tap()
         XCTAssertTrue(app.staticTexts["PREVISTOS"].waitForExistence(timeout: 10))
         snap("02-lancamentos")
@@ -84,9 +85,11 @@ final class ScreensUITests: XCTestCase {
     }
 
     /// O iOS oferece salvar a senha depois do login; o alerta cobre a tela.
-    private func dismissSavePassword() {
+    /// Às vezes o alerta só aparece depois que a primeira tela carrega, por isso é
+    /// chamado de novo (com espera curta) antes de cada screenshot.
+    private func dismissSavePassword(tries: Int = 10) {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for _ in 0..<10 {
+        for _ in 0..<tries {
             for target in [app!, springboard] {
                 let notNow = target.buttons["Not Now"].exists ? target.buttons["Not Now"] : target.buttons["Agora Não"]
                 if notNow.exists {
@@ -102,6 +105,7 @@ final class ScreensUITests: XCTestCase {
     private func waitForData() {
         let chip = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'saldos.mes.2'")).firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 30), "A API não respondeu")
+        dismissSavePassword(tries: 8)
         settle()
     }
 
@@ -110,6 +114,7 @@ final class ScreensUITests: XCTestCase {
     }
 
     private func snap(_ name: String) {
+        dismissSavePassword(tries: 1)
         let shot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
         attachment.name = name
