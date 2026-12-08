@@ -38,9 +38,7 @@ struct MovementEditor: View {
             FigmaTop {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    ModalHeader(leading: "Cancelar", title: editing == nil ? "Novo lançamento" : "Editar lançamento",
-                                trailing: "Salvar", trailingEnabled: canSave && !saving,
-                                onLeading: { dismiss() }, onTrailing: { Task { await save() } })
+                    ModalTitle(title: editing == nil ? "Novo lançamento" : "Editar lançamento")
                     amountBlock
                     categoryPicker
                     mainGroup
@@ -50,7 +48,14 @@ struct MovementEditor: View {
                         .foregroundStyle(Theme.textoSuave)
                         .padding(.leading, 4)
                     if editing != nil {
-                        Button(role: .destructive) { confirmDelete = true } label: {
+                        // Apaga direto, sem perguntar de novo. Só parcelados perguntam: esta parcela ou todas?
+                        Button(role: .destructive) {
+                            if editing?.installmentGroupId != nil {
+                                confirmDelete = true
+                            } else {
+                                Task { await delete(group: false) }
+                            }
+                        } label: {
                             Text("Apagar lançamento")
                                 .font(.inter(16, .medium))
                                 .foregroundStyle(Theme.negativo)
@@ -58,6 +63,7 @@ struct MovementEditor: View {
                                 .padding(.vertical, 12)
                                 .cardBox(radius: 14)
                         }
+                        .accessibilityIdentifier("editor.apagar")
                     }
                 }
                 .padding(.horizontal, 16)
@@ -67,17 +73,19 @@ struct MovementEditor: View {
             .scrollDismissesKeyboard(.interactively)
             .scrollIndicators(.hidden)
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                ModalActions(confirmEnabled: canSave && !saving,
+                             onCancel: { dismiss() }, onConfirm: { Task { await save() } })
+            }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $pickingTags) {
                 TagPicker(selection: $tagIds)
             }
         }
         .sheet(isPresented: $pickingDate) { datePicker }
-        .confirmationDialog("Apagar lançamento?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Apagar", role: .destructive) { Task { await delete(group: false) } }
-            if editing?.installmentGroupId != nil {
-                Button("Apagar todas as parcelas", role: .destructive) { Task { await delete(group: true) } }
-            }
+        .confirmationDialog("Apagar lançamento parcelado", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Apagar só esta parcela", role: .destructive) { Task { await delete(group: false) } }
+            Button("Apagar todas as parcelas", role: .destructive) { Task { await delete(group: true) } }
         }
         .errorAlert($error)
         .onAppear(perform: load)

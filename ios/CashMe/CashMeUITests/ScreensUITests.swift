@@ -4,7 +4,7 @@ import XCTest
 /// screenshot de cada uma, para comparar com os frames iPhone do Figma.
 ///
 /// Os PNGs vão para a pasta em SCREENSHOT_DIR (no xcodebuild: TEST_RUNNER_SCREENSHOT_DIR=...) e também ficam
-/// como anexos no .xcresult. O teste não grava nada na API: o novo lançamento é cancelado no fim.
+/// como anexos no .xcresult. O único lançamento que o teste grava é apagado logo depois (apagarSemConfirmar).
 final class ScreensUITests: XCTestCase {
     private var app: XCUIApplication!
 
@@ -20,8 +20,9 @@ final class ScreensUITests: XCTestCase {
         login()
 
         // Saldos
-        // O topo de Saldos é fixo; o cartão verde pode já ter saído da tela, porque Saldos abre rolado até hoje.
-        XCTAssertTrue(app.buttons["saldos.hoje"].waitForExistence(timeout: 30), "Saldos não carregou")
+        // Espera o topo fixo de Saldos: o cartão verde ("saldos.diario") fica numa LazyVStack e, como o app já
+        // abre rolado até hoje, ele sai da árvore de acessibilidade e não serve para saber se a tela carregou.
+        XCTAssertTrue(app.descendants(matching: .any)["saldos.hoje"].waitForExistence(timeout: 30), "Saldos não carregou")
         waitForData()
         // O app abre já rolado até o dia de hoje
         snap("01-saldos")
@@ -71,7 +72,8 @@ final class ScreensUITests: XCTestCase {
             if app.textFields["editor.valor"].waitForExistence(timeout: 5) {
                 settle()
                 snap("19-novo-pela-entrada")
-                app.buttons["header.leading"].tap()  // Cancelar, sem gravar
+                XCTAssertFalse(app.buttons["acao.confirmar"].isEnabled, "Salvar deveria ficar desativado sem valor")
+                app.buttons["acao.cancelar"].tap()  // Cancelar, sem gravar
                 settle()
             }
         }
@@ -121,11 +123,9 @@ final class ScreensUITests: XCTestCase {
         app.buttons["tab.novo"].tap()
         let valor = app.textFields["editor.valor"]
         XCTAssertTrue(valor.waitForExistence(timeout: 10))
-        valor.tap()
-        valor.typeText("4590")
+        digitar(valor, "4590")
         let descricao = app.textFields["editor.descricao"]
-        descricao.tap()
-        descricao.typeText("Padaria\n")
+        digitar(descricao, "Padaria\n")
 
         // As cinco categorias da web, sem a opção de parcelar
         for c in ["entrada", "saida", "diario", "economia", "cartao"] {
@@ -153,7 +153,65 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Novo lançamento"].waitForExistence(timeout: 10))
         settle()
         snap("06-novo-lancamento")
-        app.buttons["header.leading"].tap()  // Cancelar, sem gravar
+        botoesDoRodape(confirmar: "Salvar")
+        app.buttons["acao.cancelar"].tap()  // Cancelar, sem gravar
+        XCTAssertTrue(app.textFields["editor.valor"].waitForNonExistence(timeout: 5), "Cancelar não fechou o lançamento")
+
+        apagarSemConfirmar()
+    }
+
+    /// Cancelar e Salvar no rodapé: grandes (>= 44pt, o mínimo da Apple), lado a lado e Salvar mais largo.
+    private func botoesDoRodape(confirmar: String) {
+        let cancelar = app.buttons["acao.cancelar"]
+        let salvar = app.buttons["acao.confirmar"]
+        XCTAssertTrue(cancelar.waitForExistence(timeout: 5), "Falta o Cancelar do rodapé")
+        XCTAssertTrue(salvar.exists, "Falta o \(confirmar) do rodapé")
+        XCTAssertEqual(cancelar.label, "Cancelar")
+        XCTAssertEqual(salvar.label, confirmar)
+        XCTAssertTrue(cancelar.isHittable && salvar.isHittable)
+        XCTAssertGreaterThanOrEqual(cancelar.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(salvar.frame.height, 44)
+        XCTAssertGreaterThan(salvar.frame.width, cancelar.frame.width)
+        XCTAssertEqual(cancelar.frame.midY, salvar.frame.midY, accuracy: 1)
+        // No rodapé, na metade de baixo da tela
+        XCTAssertGreaterThan(cancelar.frame.minY, app.frame.height / 2)
+    }
+
+    /// Cria um lançamento, abre para editar e toca em "Apagar lançamento": apaga direto, sem perguntar de novo.
+    private func apagarSemConfirmar() {
+        let nome = "Apagar direto"
+        app.buttons["tab.novo"].tap()
+        let valor = app.textFields["editor.valor"]
+        XCTAssertTrue(valor.waitForExistence(timeout: 10))
+        digitar(valor, "100")
+        let descricao = app.textFields["editor.descricao"]
+        digitar(descricao, nome + "\n")
+        app.buttons["editor.categoria.diario"].tap()
+        app.buttons["editor.conta"].tap()
+        let carteira = app.buttons["Carteira"]
+        if carteira.waitForExistence(timeout: 5) { carteira.tap() }
+        XCTAssertTrue(app.buttons["acao.confirmar"].isEnabled)
+        app.buttons["acao.confirmar"].tap()
+        XCTAssertTrue(valor.waitForNonExistence(timeout: 15), "Salvar não fechou o lançamento")
+
+        app.buttons["tab.lancamentos"].tap()
+        let busca = app.textFields["lancamentos.busca"]
+        if busca.waitForExistence(timeout: 10) {
+            digitar(busca, nome)
+        }
+        let linha = app.staticTexts[nome].firstMatch
+        XCTAssertTrue(linha.waitForExistence(timeout: 10), "O lançamento criado não apareceu")
+        linha.tap()
+        let apagar = app.buttons["editor.apagar"]
+        XCTAssertTrue(apagar.waitForExistence(timeout: 10), "Editar lançamento sem o Apagar")
+        XCTAssertTrue(app.staticTexts["Editar lançamento"].exists)
+        settle()
+        snap("20-editar-lancamento")
+        botoesDoRodape(confirmar: "Salvar")
+        apagar.tap()
+        XCTAssertFalse(app.sheets.firstMatch.waitForExistence(timeout: 1), "Apagar ainda pede confirmação")
+        XCTAssertTrue(apagar.waitForNonExistence(timeout: 15), "Apagar não fechou a edição")
+        XCTAssertTrue(app.staticTexts[nome].waitForNonExistence(timeout: 10), "O lançamento não foi apagado")
     }
 
     // MARK: Ajudantes
@@ -164,8 +222,7 @@ final class ScreensUITests: XCTestCase {
         let email = app.textFields["login.email"]
         guard email.waitForExistence(timeout: 15) else { return }
         let titulo = app.staticTexts["login.titulo"]
-        email.tap()
-        email.typeText("lucas@email.com")
+        digitar(email, "lucas@email.com")
         titulo.tap()  // fecha o teclado
         settle()
         snap("13-login")
@@ -173,11 +230,9 @@ final class ScreensUITests: XCTestCase {
         app.buttons["login.modo.cadastro"].tap()
         let nome = app.textFields["login.nome"]
         XCTAssertTrue(nome.waitForExistence(timeout: 5), "Cadastro sem o campo Nome")
-        nome.tap()
-        nome.typeText("Lucas")
+        digitar(nome, "Lucas")
         let senha = app.secureTextFields["login.senha"]
-        senha.tap()
-        senha.typeText("1234567890")
+        digitar(senha, "1234567890")
         titulo.tap()
         settle()
         snap("14-cadastro")
@@ -196,11 +251,9 @@ final class ScreensUITests: XCTestCase {
     private func login() {
         let email = app.textFields["login.email"]
         guard email.waitForExistence(timeout: 15) else { return }  // já logado
-        email.tap()
-        email.typeText("demo@cashme.dev")
+        digitar(email, "demo@cashme.dev")
         let senha = app.secureTextFields["login.senha"]
-        senha.tap()
-        senha.typeText("cashme123")
+        digitar(senha, "cashme123")
         app.buttons["login.entrar"].tap()
         dismissSavePassword()
     }
@@ -239,6 +292,20 @@ final class ScreensUITests: XCTestCase {
         return app.buttons.matching(NSPredicate(format: format)).allElementsBoundByIndex.first {
             $0.exists && $0.frame.minY > header + 4 && $0.frame.maxY < screen
         }
+    }
+
+    /// Toca no campo e só digita quando ele está com o foco do teclado. Logo depois de abrir o app (ou de um
+    /// alerta do sistema) o primeiro toque às vezes não foca o campo, e o typeText falha com
+    /// "Neither element nor any descendant has keyboard focus".
+    private func digitar(_ field: XCUIElement, _ text: String) {
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        for _ in 0..<4 {
+            field.tap()
+            let wait = XCTNSPredicateExpectation(predicate: focused, object: field)
+            if XCTWaiter.wait(for: [wait], timeout: 3) == .completed { break }
+            dismissSavePassword(tries: 2)
+        }
+        field.typeText(text)
     }
 
     private func settle() {

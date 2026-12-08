@@ -98,11 +98,9 @@ struct AccountFormView: View {
             }
             .navigationTitle(account == nil ? "Nova conta" : "Editar conta")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Salvar") { Task { await save() } }.disabled(name.isEmpty)
-                }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                ModalActions(confirmEnabled: !name.isEmpty, background: Color(.systemGroupedBackground),
+                             onCancel: { dismiss() }, onConfirm: { Task { await save() } })
             }
             .onAppear {
                 guard let a = account else { return }

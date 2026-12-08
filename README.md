@@ -33,6 +33,44 @@ Variáveis da API: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (mínimo 32 
 
 Testes: `cd backend && mvn test` (usa o banco `cashme_test`; outro endereço com `TEST_DB_URL`).
 
+## Deploy no Railway
+
+Três serviços num projeto do Railway: **Postgres**, **api** (`backend/Dockerfile`) e **web** (`web/Dockerfile`). A web é servida pelo Caddy, que repassa `/api/*` para a API pela rede privada do Railway: o navegador só fala com o domínio da web, então não há CORS e o Angular continua chamando `/api`. O app iOS fala direto com o domínio público da API.
+
+1. **Projeto e banco**: crie um projeto vazio e adicione um banco PostgreSQL (*+ Create > Database > PostgreSQL*). Deixe o nome `Postgres`. As tabelas são criadas pelo Flyway quando a API sobe.
+2. **api**: *+ Create > GitHub Repo* com este repositório. Em *Settings*:
+   - *Root Directory*: `backend` (o Railway acha o `Dockerfile` sozinho)
+   - *Watch Paths*: `/backend/**`
+   - *Healthcheck Path*: `/actuator/health`
+   - *Networking*: gere um domínio público (usado pelo app iOS e pelo Swagger), porta 8080
+   - Deixe o serviço sempre ligado (sem *App Sleeping*): a rotina diária das 03:15 que estende as recorrências roda dentro da API.
+
+   Variáveis (*Variables > Raw Editor*):
+   ```
+   PORT=8080
+   DB_URL=jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}
+   DB_USER=${{Postgres.PGUSER}}
+   DB_PASSWORD=${{Postgres.PGPASSWORD}}
+   JWT_SECRET=<valor aleatório com 32+ caracteres, ex.: openssl rand -hex 32>
+   CORS_ORIGINS=https://${{web.RAILWAY_PUBLIC_DOMAIN}}
+   ```
+   Renomeie o serviço para `api` (as referências `${{api....}}` abaixo usam esse nome). Trocar o `JWT_SECRET` depois desloga todo mundo.
+3. **web**: outro *GitHub Repo* com o mesmo repositório, renomeado para `web`. Em *Settings*:
+   - *Root Directory*: `web`
+   - *Watch Paths*: `/web/**`
+   - *Healthcheck Path*: `/`
+   - *Networking*: gere um domínio público, porta 8080
+
+   Variáveis:
+   ```
+   PORT=8080
+   API_URL=http://${{api.RAILWAY_PRIVATE_DOMAIN}}:8080
+   ```
+4. **iOS**: coloque o domínio público da API em `ios/CashMe/Config/Local.xcconfig` (`CASHME_API_URL = https:/$()/<api>.up.railway.app`). Como o arquivo fica fora do git, cada Mac que gera o app precisa do seu.
+5. (opcional) **dados de demonstração**: `node web/scripts/seed-demo.mjs https://<api>.up.railway.app`.
+
+Para testar as imagens localmente: `docker build -t cashme-api backend` e `docker build -t cashme-web web`, depois rode a web com `-e API_URL=http://<host da api>:8080`.
+
 ## Regras de cálculo (na API)
 
 - **Valores em centavos** (`long`) e datas sem hora (`LocalDate`). "Hoje" é calculado no fuso do usuário.
