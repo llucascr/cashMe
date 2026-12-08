@@ -8,7 +8,13 @@
 
 	# A API fica na rede privada do Railway; o navegador só fala com este domínio, então não há CORS.
 	handle /api/* {
-		reverse_proxy {$API_URL}
+		# Se a requisição já passou por este proxy, API_URL aponta de volta para a web (loop que vira "Erro 431").
+		@loop header X-Cashme-Proxy *
+		respond @loop "API_URL aponta para a propria web, nao para a API. Confira a variavel API_URL do servico web." 508
+
+		reverse_proxy {$API_URL} {
+			header_up X-Cashme-Proxy 1
+		}
 	}
 
 	handle {
