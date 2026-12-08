@@ -333,11 +333,9 @@ struct CardFormView: View {
             }
             .navigationTitle(card == nil ? "Novo cartão" : "Editar cartão")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Salvar") { Task { await save() } }.disabled(name.isEmpty || paymentAccountId == nil)
-                }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                ModalActions(confirmEnabled: !(name.isEmpty || paymentAccountId == nil), background: Color(.systemGroupedBackground),
+                             onCancel: { dismiss() }, onConfirm: { Task { await save() } })
             }
             .onAppear {
                 if let c = card {

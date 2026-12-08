@@ -143,11 +143,9 @@ struct RecurrenceFormView: View {
             }
             .navigationTitle(recurrence == nil ? "Nova recorrência" : "Editar recorrência")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Salvar") { Task { await save() } }.disabled(description.isEmpty)
-                }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                ModalActions(confirmEnabled: !description.isEmpty, background: Color(.systemGroupedBackground),
+                             onCancel: { dismiss() }, onConfirm: { Task { await save() } })
             }
             .onAppear(perform: fill)
             .onChange(of: kind) { _, newKind in

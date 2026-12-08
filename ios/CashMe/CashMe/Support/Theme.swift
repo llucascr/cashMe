@@ -304,6 +304,67 @@ struct ModalHeader: View {
     }
 }
 
+/// Título centralizado das telas que gravam algo; os botões ficam no rodapé (`ModalActions`).
+struct ModalTitle: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(.inter(17, .semibold))
+            .foregroundStyle(Theme.texto)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+    }
+}
+
+/// Rodapé fixo com Cancelar (vermelho claro) e Salvar (verde cheio), grandes e perto do polegar.
+/// Use com `.safeAreaInset(edge: .bottom)`, para ficar sempre visível e subir junto com o teclado.
+struct ModalActions: View {
+    var cancelTitle = "Cancelar"
+    var confirmTitle = "Salvar"
+    var confirmEnabled = true
+    var background: Color = Theme.fundo
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+
+    var body: some View {
+        // Salvar um pouco mais largo que Cancelar (1 : 1,4), como no mockup aprovado.
+        GeometryReader { g in
+            let cancelWidth = (g.size.width - 12) / 2.4
+            HStack(spacing: 12) {
+                Button(action: onCancel) {
+                    Text(cancelTitle)
+                        .font(.inter(17, .semibold))
+                        .foregroundStyle(Theme.negativo)
+                        .frame(width: cancelWidth, height: 52)
+                        .background(Theme.negativoSuave, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("acao.cancelar")
+                Button(action: onConfirm) {
+                    Text(confirmTitle)
+                        .font(.inter(17, .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 52, maxHeight: 52)
+                        .background(Theme.marca, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .opacity(confirmEnabled ? 1 : 0.4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!confirmEnabled)
+                .accessibilityIdentifier("acao.confirmar")
+            }
+        }
+        .frame(height: 52)
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .background(background.ignoresSafeArea(edges: .bottom))
+        .topDivider()
+    }
+}
+
 /// A setinha "⌄" dos rótulos de menu do Figma ("Dezembro ⌄", "Tags ⌄").
 struct DownChevron: View {
     var size: CGFloat = 8
