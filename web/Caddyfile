@@ -8,7 +8,7 @@
 
 	# A API fica na rede privada do Railway; o navegador só fala com este domínio, então não há CORS.
 	handle /api/* {
-		reverse_proxy {$API_URL:http://localhost:8080}
+		reverse_proxy {$API_URL}
 	}
 
 	handle {
