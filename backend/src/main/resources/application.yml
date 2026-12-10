@@ -7,6 +7,9 @@ spring:
     password: ${DB_PASSWORD:cashme}
   jpa:
     open-in-view: false
+    properties:
+      # carrega coleções (ex.: tags dos lançamentos) em lotes, e não uma consulta por item
+      hibernate.default_batch_fetch_size: 200
     hibernate:
       ddl-auto: validate
   flyway:

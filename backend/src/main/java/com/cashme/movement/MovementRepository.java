@@ -1,6 +1,7 @@
 package com.cashme.movement;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,6 +17,10 @@ public interface MovementRepository extends JpaRepository<Movement, UUID>, JpaSp
     List<Movement> findByInvoiceIdOrderByOccurredOnAsc(UUID invoiceId);
 
     Optional<Movement> findByPaidInvoiceId(UUID invoiceId);
+
+    /** Pagamento de cada fatura paga numa consulta só: [paidInvoiceId, movementId]. */
+    @Query("select m.paidInvoiceId, m.id from Movement m where m.paidInvoiceId in ?1")
+    List<Object[]> paymentIdsOf(Collection<UUID> invoiceIds);
 
     List<Movement> findByInstallmentGroupIdOrderByInstallmentNumberAsc(UUID groupId);
 

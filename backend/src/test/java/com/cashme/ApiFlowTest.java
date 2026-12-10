@@ -153,6 +153,13 @@ class ApiFlowTest {
 
         call(post("/api/invoices/" + fatura + "/payment"), "{}")
                 .andExpect(jsonPath("$.status").value("PAID"));
+        // a lista de todas as faturas traz o mesmo total e o pagamento
+        call(get("/api/invoices"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(fatura))
+                .andExpect(jsonPath("$[0].totalCents").value(30000))
+                .andExpect(jsonPath("$[0].status").value("PAID"))
+                .andExpect(jsonPath("$[0].paymentMovementId").isNotEmpty());
         call(get("/api/today")).andExpect(jsonPath("$.balanceTodayCents").value(70000));
         call(get("/api/projection?from=2027-01-08&to=2027-01-08")).andExpect(jsonPath("$.days[0].balanceCents").value(70000));
         call(post("/api/movements"), """

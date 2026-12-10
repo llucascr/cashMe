@@ -65,11 +65,11 @@ export class Store {
 
   private async fetch() {
     try {
-      const [accounts, cards, tags, recurrences, movements, today, projection] = await Promise.all([
+      // tudo em paralelo: com a API longe (Brasil → EUA), cada rodada de chamadas custa ~150 ms
+      const [accounts, cards, tags, recurrences, movements, today, projection, invoices] = await Promise.all([
         this.api.accounts(), this.api.cards(), this.api.tags(), this.api.recurrences(), this.api.movements({}),
-        this.api.today(), this.api.projection(),
+        this.api.today(), this.api.projection(), this.api.allInvoices(),
       ]);
-      const invoices = (await Promise.all(cards.map((c) => this.api.invoices(c.id)))).flat();
       this.accounts.set(accounts);
       this.cards.set(cards);
       this.tags.set(tags);

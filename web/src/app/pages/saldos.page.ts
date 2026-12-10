@@ -584,8 +584,8 @@ export class SaldosPage {
     this.saving.set(true);
     try {
       await fn();
-      await this.store.reload();
-      await this.refreshProjection();
+      // recarrega os dados e a projeção do período em paralelo (uma rodada de rede em vez de duas)
+      await Promise.all([this.store.reload(), this.refreshProjection()]);
       const cell = this.editing();
       if (close || !cell) this.editing.set(null);
       else {
