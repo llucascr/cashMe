@@ -2,9 +2,9 @@ import { Component, OnInit, computed, inject, input, output, signal } from '@ang
 import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../api.service';
 import { parseCents } from '../fmt';
-import { Account, Movement, MovementKind, MovementStatus } from '../models';
-import { Category, Store, tagStyle } from '../store';
-import { MovementPreset } from '../ui';
+import { Account, Movement, MovementKind, MovementRequest, MovementStatus } from '../models';
+import { Category, MovementChange, Store, tagStyle } from '../store';
+import { Dialogs, MovementPreset } from '../ui';
 
 /**
  * Novo lançamento / editar lançamento (web), no estilo do diálogo "Nova tag" do design.
@@ -123,6 +123,7 @@ import { MovementPreset } from '../ui';
 export class MovementDialog implements OnInit {
   protected readonly store = inject(Store);
   private readonly api = inject(ApiService);
+  private readonly dialogs = inject(Dialogs);
 
   readonly preset = input<MovementPreset | undefined>(undefined);
   readonly editing = input<Movement | undefined>(undefined);
@@ -295,22 +296,34 @@ export class MovementDialog implements OnInit {
       this.error.set('Escolha para onde vai o dinheiro');
       return;
     }
+    const m = this.editing();
+    if (m && this.store.isDraft(m)) {
+      this.error.set('Este lançamento ainda está sendo salvo. Tente de novo em um instante.');
+      return;
+    }
+    // Lançamento novo ou edição do mesmo tipo: a tela muda na hora e a API grava em segundo plano (Store.mutate).
+    if (m && m.kind === kind) {
+      const body: MovementRequest = { ...base, occurredOn: this.date, status: (this.status || m.status) as MovementStatus };
+      return this.optimistic({
+        remove: [m], add: [this.store.draft(body, m)],
+        write: () => this.api.updateMovement(m.id, body), confirmed: (updated) => [updated],
+      });
+    }
+    if (!m && !this.repeat) {
+      const body: MovementRequest = { ...base, occurredOn: this.date, status: this.status || null, installments: null };
+      return this.optimistic({
+        add: [this.store.draft(body)], write: () => this.api.createMovement(body), confirmed: (list) => list,
+      });
+    }
     this.busy.set(true);
     try {
-      const m = this.editing();
-      if (m && m.kind !== kind) {
+      if (m) {
         // A API não troca o tipo de um lançamento: grava um novo com a categoria nova e apaga o antigo (como no iOS).
         await this.api.createMovement({ ...base, occurredOn: this.date, status: (this.status || m.status) as MovementStatus, installments: null });
         await this.api.deleteMovement(m.id);
-      } else if (m) {
-        await this.api.updateMovement(m.id, { ...base, occurredOn: this.date, status: (this.status || m.status) as MovementStatus });
-      } else if (this.repeat) {
+      } else {
         if (!base.description) throw new Error('Dê um nome para o lançamento que se repete');
         await this.api.saveRecurrence({ ...base, description: base.description, frequency: 'MONTHLY', intervalCount: 1, startDate: this.date });
-      } else {
-        await this.api.createMovement({
-          ...base, occurredOn: this.date, status: this.status || null, installments: null,
-        });
       }
       await this.store.reload();
       this.close.emit();
@@ -321,8 +334,15 @@ export class MovementDialog implements OnInit {
     }
   }
 
+  /** Fecha o diálogo na hora; se a gravação em segundo plano falhar, a mudança é desfeita e aparece um aviso. */
+  private optimistic<T>(change: MovementChange<T>) {
+    this.store.mutate(change).catch((e) => this.dialogs.notify('Não deu para salvar: ' + errorMessage(e).replace(/^Error: /, ''), true));
+    this.close.emit();
+  }
+
   async remove(m: Movement) {
-    await this.run(() => this.api.deleteMovement(m.id));
+    if (this.store.isDraft(m)) return this.error.set('Este lançamento ainda está sendo salvo. Tente de novo em um instante.');
+    this.optimistic({ remove: [m], write: () => this.api.deleteMovement(m.id), confirmed: () => [] });
   }
 
   async removeGroup(m: Movement) {

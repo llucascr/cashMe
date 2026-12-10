@@ -32,6 +32,16 @@ export class Dialogs {
   readonly movement = signal<{ preset?: MovementPreset; editing?: Movement } | null>(null);
   readonly invoice = signal<string | null>(null);
 
+  /** Aviso rápido no rodapé, visível em qualquer tela (ex.: uma gravação em segundo plano que falhou). */
+  readonly notice = signal<{ text: string; error: boolean } | null>(null);
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  notify(text: string, error = false) {
+    this.notice.set({ text, error });
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => this.notice.set(null), error ? 5000 : 3000);
+  }
+
   newMovement(preset?: MovementPreset) { this.movement.set({ preset }); }
   editMovement(m: Movement) { this.movement.set({ editing: m }); }
 }

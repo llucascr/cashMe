@@ -6,7 +6,7 @@ import {
   dayMonth, monthName, parseCents, weekdayShort,
 } from '../fmt';
 import { MovementRequest, Projection } from '../models';
-import { Category, Entry, Store } from '../store';
+import { Category, Entry, MovementChange, Store } from '../store';
 import { Dialogs } from '../ui';
 import { Tom, tomDoSaldo, tonsPorDia } from '../tom';
 
@@ -324,7 +324,13 @@ export class SaldosPage {
     return `${monthShortYear(s)} → ${monthShortYear(addMonths(s, 11))}`;
   });
 
-  private readonly balances = computed(() => new Map((this.proj()?.days ?? []).map((d) => [d.date, d.balanceCents])));
+  /** Saldo de cada dia: o da API mais o que já foi lançado e a API ainda não confirmou. */
+  private readonly balances = computed(() => {
+    const shifts = this.store.pendingShifts();
+    return new Map((this.proj()?.days ?? []).map((d) => [
+      d.date, d.balanceCents + shifts.reduce((sum, x) => (x.date <= d.date ? sum + x.cents : sum), 0),
+    ]));
+  });
   /** Cor de cada dia da projeção (vermelho, amarelo, verde). */
   private readonly tons = computed(() => tonsPorDia(this.balances()));
 
@@ -524,15 +530,23 @@ export class SaldosPage {
     // economias: valor negativo é resgate (da reserva para a conta)
     if (m.kind === 'TRANSFER' && (v.cents < 0) !== (e.signedCents > 0)) [accountId, destinationAccountId] = [destinationAccountId, accountId];
     if (Math.abs(v.cents) === m.amountCents && accountId === m.accountId && !v.description) return close ? this.cancel() : undefined;
-    await this.run(() => this.api.updateMovement(m.id, {
+    if (this.store.isDraft(m)) return this.toast('Ainda salvando este valor, tente de novo em um instante', true);
+    const body: MovementRequest = {
       kind: m.kind, status: m.status, amountCents: Math.abs(v.cents), occurredOn: m.occurredOn,
       description: v.description ?? m.description, accountId, cardId: m.cardId, destinationAccountId, tagIds: m.tagIds,
-    }), close);
+    };
+    await this.run({
+      remove: [m], add: [this.store.draft(body, m)],
+      write: () => this.api.updateMovement(m.id, body),
+      confirmed: (updated) => [updated],
+    }, close);
   }
 
   async remove(e: Entry, close = false) {
-    if (!e.movement || this.saving()) return;
-    await this.run(() => this.api.deleteMovement(e.movement!.id), close);
+    const m = e.movement;
+    if (!m || this.saving()) return;
+    if (this.store.isDraft(m)) return this.toast('Ainda salvando este valor, tente de novo em um instante', true);
+    await this.run({ remove: [m], write: () => this.api.deleteMovement(m.id), confirmed: () => [] }, close);
   }
 
   async addItem(raw: string, close = false) {
@@ -542,11 +556,15 @@ export class SaldosPage {
     if (!v) return this.toast('Valor inválido', true);
     const body = await this.newBody(cell.day, cell.cat, v.cents, v.description);
     if (!body) return;
-    await this.run(async () => {
-      const created = await this.api.createMovement(body);
-      const inv = created[0]?.invoiceId ? this.store.invoiceById().get(created[0].invoiceId) : undefined;
-      if (cell.cat === 'cartao') this.toast(`Compra no cartão: entra na fatura${inv ? ' que vence ' + dayMonth(inv.dueDate) : ''}`, false);
+    const created = await this.run({
+      add: [this.store.draft(body)],
+      write: () => this.api.createMovement(body),
+      confirmed: (list) => list,
     }, close);
+    if (created && cell.cat === 'cartao') {
+      const inv = created[0]?.invoiceId ? this.store.invoiceById().get(created[0].invoiceId) : undefined;
+      this.toast(`Compra no cartão: entra na fatura${inv ? ' que vence ' + dayMonth(inv.dueDate) : ''}`, false);
+    }
   }
 
   /** Para onde vai um valor novo de cada coluna. */
@@ -580,22 +598,23 @@ export class SaldosPage {
     return { ...base, kind: 'EXPENSE', cardId: card.id, description: description ?? 'Compra no cartão' };
   }
 
-  private async run(fn: () => Promise<unknown>, close: boolean) {
-    this.saving.set(true);
+  /**
+   * Grava sem fazer a tela esperar: o valor e o saldo mudam na hora (Store.mutate), a célula fecha e a API
+   * confirma em segundo plano. Se a gravação falhar, a mudança é desfeita e aparece o aviso.
+   */
+  private async run<T>(change: MovementChange<T>, close: boolean): Promise<T | undefined> {
+    const done = this.store.mutate({ ...change, refresh: () => this.refreshProjection() });
+    const cell = this.editing();
+    if (close || !cell) this.editing.set(null);
+    else {
+      const items = this.cellItems(cell.day, cell.cat);
+      this.editing.set(items.length > 1 ? { ...cell, items } : null);
+    }
     try {
-      await fn();
-      // recarrega os dados e a projeção do período em paralelo (uma rodada de rede em vez de duas)
-      await Promise.all([this.store.reload(), this.refreshProjection()]);
-      const cell = this.editing();
-      if (close || !cell) this.editing.set(null);
-      else {
-        const items = this.cellItems(cell.day, cell.cat);
-        this.editing.set(items.length > 1 ? { ...cell, items } : null);
-      }
+      return await done;
     } catch (e) {
       this.toast(errorMessage(e), true);
-    } finally {
-      this.saving.set(false);
+      return undefined;
     }
   }
 
