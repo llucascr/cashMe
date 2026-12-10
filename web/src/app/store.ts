@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
-import { Account, Card, Invoice, Movement, Projection, Recurrence, Tag, Today } from './models';
+import { Account, Card, Invoice, Movement, MovementRequest, Projection, Recurrence, Tag, Today } from './models';
 
 /** Categorias da tela de Saldos (e cores do design). */
 export type Category = 'entrada' | 'saida' | 'diario' | 'economia' | 'cartao' | 'neutro';
@@ -20,9 +20,26 @@ export interface Entry {
   tagIds: string[];
 }
 
+/** Uma gravação de lançamentos com atualização otimista (ver Store.mutate). */
+export interface MovementChange<T> {
+  /** lançamentos que somem da tela (apagados, ou a versão antiga dos editados) */
+  remove?: Movement[];
+  /** como os lançamentos novos ou editados devem aparecer já (ver Store.draft) */
+  add?: Movement[];
+  /** a chamada à API */
+  write: () => Promise<T>;
+  /** o que a API devolveu, no lugar dos rascunhos de `add` */
+  confirmed?: (result: T) => Movement[];
+  /** recarga extra da tela, feita junto com a conferência (ex.: projeção do período em Saldos) */
+  refresh?: () => Promise<unknown>;
+}
+
+/** Diferença no saldo projetado, a partir de `date`, que a API ainda não confirmou. */
+export interface PendingShift { date: string; cents: number; }
+
 /**
  * Carrega de uma vez os dados do usuário (são poucos) e deixa as telas calcularem o que precisam.
- * Depois de qualquer gravação, chame reload().
+ * Gravações de lançamentos passam por mutate() (a tela muda na hora); as demais chamam reload().
  */
 @Injectable({ providedIn: 'root' })
 export class Store {
@@ -39,6 +56,8 @@ export class Store {
   readonly today = signal<Today | null>(null);
   readonly projection = signal<Projection | null>(null);
   readonly savingsGoal = signal(0);
+  /** Ajustes de saldo das gravações em andamento; somam ao saldo projetado até a API confirmar. */
+  readonly pendingShifts = signal<PendingShift[]>([]);
 
   readonly todayIso = computed(() => this.today()?.today ?? new Date().toISOString().slice(0, 10));
   readonly currentMonth = computed(() => this.todayIso().slice(0, 7));
@@ -85,6 +104,86 @@ export class Store {
       this.error.set('Não consegui carregar os dados da API.');
       throw e;
     }
+  }
+
+  /**
+   * Grava lançamentos sem fazer a tela esperar a rede: a mudança aparece na hora (lista e saldo projetado),
+   * a API grava em segundo plano e depois uma conferência leve (sync) traz os números oficiais.
+   * Se a gravação falhar, a mudança é desfeita e o erro é repassado.
+   * A parte otimista acontece antes do primeiro await: quem chama já vê a tela nova logo após chamar.
+   */
+  async mutate<T>(change: MovementChange<T>): Promise<T> {
+    const removed = change.remove ?? [];
+    const drafts = change.add ?? [];
+    const shifts: PendingShift[] = [
+      ...removed.map((m) => ({ date: m.occurredOn, cents: -this.balanceEffect(this.toEntry(m)) })),
+      ...drafts.map((m) => ({ date: m.occurredOn, cents: this.balanceEffect(this.toEntry(m)) })),
+    ].filter((x) => x.cents !== 0);
+    const removedIds = new Set(removed.map((m) => m.id));
+    const draftIds = new Set(drafts.map((m) => m.id));
+    this.movements.update((ms) => [...ms.filter((m) => !removedIds.has(m.id) && !draftIds.has(m.id)), ...drafts]);
+    this.pendingShifts.update((p) => [...p, ...shifts]);
+    const dropShifts = () => this.pendingShifts.update((p) => p.filter((x) => !shifts.includes(x)));
+
+    let result: T;
+    try {
+      result = await change.write();
+    } catch (e) {
+      this.movements.update((ms) => [...ms.filter((m) => !draftIds.has(m.id) && !removedIds.has(m.id)), ...removed]);
+      dropShifts();
+      throw e;
+    }
+    const real = change.confirmed ? change.confirmed(result) : drafts;
+    const realIds = new Set(real.map((m) => m.id));
+    this.movements.update((ms) => [...ms.filter((m) => !draftIds.has(m.id) && !realIds.has(m.id)), ...real]);
+    try {
+      await Promise.all([this.sync(), change.refresh?.()]);
+    } catch {
+      // a gravação deu certo; se a conferência falhar, o próximo carregamento acerta os números
+    } finally {
+      dropShifts();
+    }
+    return result;
+  }
+
+  /** Conferência leve depois de gravar lançamentos: só o que eles mudam (saldos, faturas e limites). */
+  async sync(): Promise<void> {
+    const [accounts, cards, invoices, today, projection] = await Promise.all([
+      this.api.accounts(), this.api.cards(), this.api.allInvoices(), this.api.today(), this.api.projection(),
+    ]);
+    this.accounts.set(accounts);
+    this.cards.set(cards);
+    this.invoices.set(invoices);
+    this.today.set(today);
+    this.projection.set(projection);
+    this.savingsGoal.set(today.savingsGoalCents);
+  }
+
+  /** Rascunho de um lançamento novo (ou da versão editada de `base`) para mostrar antes da API responder. */
+  draft(req: MovementRequest, base?: Movement): Movement {
+    return {
+      id: base?.id ?? 'tmp-' + Math.random().toString(36).slice(2),
+      kind: req.kind,
+      status: req.status ?? base?.status ?? (req.occurredOn > this.todayIso() ? 'PLANNED' : 'DONE'),
+      amountCents: req.amountCents,
+      occurredOn: req.occurredOn,
+      description: req.description ?? null,
+      accountId: req.accountId ?? null,
+      cardId: req.cardId ?? null,
+      invoiceId: base && base.cardId === (req.cardId ?? null) && base.occurredOn === req.occurredOn ? base.invoiceId : null,
+      destinationAccountId: req.destinationAccountId ?? null,
+      paidInvoiceId: base?.paidInvoiceId ?? null,
+      recurrenceId: base?.recurrenceId ?? null,
+      installmentGroupId: base?.installmentGroupId ?? null,
+      installmentNumber: base?.installmentNumber ?? null,
+      installmentsCount: base?.installmentsCount ?? null,
+      tagIds: req.tagIds ?? base?.tagIds ?? [],
+    };
+  }
+
+  /** Rascunho ainda não confirmado pela API (não dá para editar nem apagar até chegar o id de verdade). */
+  isDraft(m: Movement): boolean {
+    return m.id.startsWith('tmp-');
   }
 
   /** Todos os itens (lançamentos + faturas em aberto), em ordem de data. */

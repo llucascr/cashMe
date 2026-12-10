@@ -45,6 +45,12 @@ import { Dialogs } from './ui';
     @if (dialogs.invoice(); as cardId) {
       <app-invoice-dialog [cardId]="cardId" (close)="dialogs.invoice.set(null)" />
     }
+    @if (dialogs.notice(); as n) { <div class="aviso-global" [class.erro]="n.error" role="status">{{ n.text }}</div> }
+  `,
+  styles: `
+    .aviso-global { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60; padding: 10px 16px; border-radius: 10px;
+      background: var(--texto); color: #fff; font-size: 13px; box-shadow: 0 12px 32px rgba(0,0,0,.18); }
+    .aviso-global.erro { background: var(--negativo); }
   `,
 })
 export class App {
