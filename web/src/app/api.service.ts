@@ -38,6 +38,7 @@ export class ApiService {
     return this.p(id ? this.http.put<Card>(`/api/cards/${id}`, body) : this.http.post<Card>('/api/cards', body));
   }
   archiveCard(id: string) { return this.p(this.http.delete<void>(`/api/cards/${id}`)); }
+  allInvoices() { return this.p(this.http.get<Invoice[]>('/api/invoices')); }
   invoices(cardId: string) { return this.p(this.http.get<Invoice[]>(`/api/cards/${cardId}/invoices`)); }
   invoiceMovements(id: string) { return this.p(this.http.get<Movement[]>(`/api/invoices/${id}/movements`)); }
   payInvoice(id: string, body: { accountId?: string | null; paidOn?: string | null }) {

@@ -2,7 +2,9 @@ package com.cashme.card;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -100,8 +102,14 @@ public class CardController {
     public List<InvoiceResponse> invoices(@PathVariable UUID id) {
         CreditCard card = findCard(id);
         LocalDate today = users.today(card.getUserId());
-        return invoices.findByCardIdOrderByReferenceMonthAsc(card.getId()).stream()
-                .map(i -> toResponse(i, today)).toList();
+        return toResponses(invoices.findByCardIdOrderByReferenceMonthAsc(card.getId()), today);
+    }
+
+    @GetMapping("/invoices")
+    @Operation(summary = "Faturas de todos os cartões do usuário, numa chamada só")
+    public List<InvoiceResponse> allInvoices() {
+        UUID userId = CurrentUser.id();
+        return toResponses(invoices.findAllOfUser(userId), users.today(userId));
     }
 
     @GetMapping("/invoices/{id}")
@@ -186,6 +194,19 @@ public class CardController {
         return new CardResponse(c.getId(), c.getName(), c.getLimitCents(), c.getLimitCents() - used,
                 c.getClosingDay(), c.getDueDay(), c.getPaymentAccountId(), c.isArchived(), c.getLastDigits(),
                 c.getColor(), c.isVirtual());
+    }
+
+    /** Como toResponse, mas com totais e pagamentos de todas as faturas em duas consultas. */
+    private List<InvoiceResponse> toResponses(List<Invoice> list, LocalDate today) {
+        if (list.isEmpty()) return List.of();
+        List<UUID> ids = list.stream().map(Invoice::getId).toList();
+        Map<UUID, Long> totals = new HashMap<>();
+        for (Object[] row : invoices.totalsOf(ids)) totals.put((UUID) row[0], ((Number) row[1]).longValue());
+        Map<UUID, UUID> payments = new HashMap<>();
+        for (Object[] row : movements.paymentIdsOf(ids)) payments.put((UUID) row[0], (UUID) row[1]);
+        return list.stream().map(i -> new InvoiceResponse(i.getId(), i.getCardId(),
+                YearMonth.from(i.getReferenceMonth()).toString(), i.getClosingDate(), i.getDueDate(),
+                i.effectiveStatus(today), totals.getOrDefault(i.getId(), 0L), payments.get(i.getId()))).toList();
     }
 
     private InvoiceResponse toResponse(Invoice i, LocalDate today) {
