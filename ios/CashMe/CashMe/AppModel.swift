@@ -121,6 +121,15 @@ final class AppModel {
         }
     }
 
+    /// Busca na API o saldo dia a dia de um mês anterior ao atual, para Saldos mostrar meses que já passaram.
+    /// Fica guardado até a próxima recarga (`reload()` começa um `AppData` novo).
+    func loadPastMonth(_ month: String) async {
+        guard month < data.currentMonth, data.pastBalances[YM.first(month)] == nil else { return }
+        let started = version
+        guard let p = try? await api.projection(from: YM.first(month), to: YM.last(month)), started == version else { return }
+        for d in p.days { data.pastBalances[d.date] = d.balanceCents }
+    }
+
     func accountName(_ id: ID?) -> String {
         guard let id else { return "—" }
         return accounts.first { $0.id == id }?.name ?? "—"
