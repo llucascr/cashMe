@@ -1,12 +1,13 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { ApiService, errorMessage } from '../api.service';
 import { CardDialog } from '../dialogs/simple-dialogs';
 import { money, monthName, monthShortYY, monthShortYear } from '../fmt';
 import { Card, Movement } from '../models';
 import { Store } from '../store';
 import { Dialogs } from '../ui';
 
-interface Parcel { name: string; detail: string; value: number; remaining: number; }
-interface Sub { name: string; detail: string; value: number; }
+interface Parcel { groupId: string; name: string; detail: string; value: number; remaining: number; }
+interface Sub { id: string; name: string; detail: string; value: number; }
 
 const COLOR: Record<string, string> = { VIOLET: 'var(--cartao-violeta)', GREEN: 'var(--cartao-verde)', GRAPHITE: 'var(--cartao-grafite)' };
 const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\/\d+\)$/, '');
@@ -75,20 +76,22 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
             </div>
 
             <div class="grupo"><b>Assinaturas</b><span class="suave">{{ c.subs.length }}</span><span class="spacer"></span><span class="mono">{{ c.subs.length ? money(c.subsTotal) + '/mês' : '—' }}</span></div>
-            @for (s of c.subs; track s.name) {
+            @for (s of c.subs; track s.id) {
               <div class="item">
                 <span class="icone cartao sans">↻</span>
                 <span class="txt"><b>{{ s.name }}</b><small>{{ s.detail }}</small></span>
                 <span class="v"><b>{{ money(s.value) }}</b><small>por mês</small></span>
+                <button class="excluir" (click)="removeSub(s)" [disabled]="busy()" [attr.aria-label]="'Excluir ' + s.name" title="Excluir assinatura">✕</button>
               </div>
             } @empty { <div class="nada">Nenhuma assinatura neste cartão</div> }
 
             <div class="grupo"><b>Parcelas</b><span class="suave">{{ c.parcels.length }}</span><span class="spacer"></span><span class="mono">{{ c.parcels.length ? money(c.parcelsTotal) + '/mês' : '—' }}</span></div>
-            @for (p of c.parcels; track p.name + p.detail) {
+            @for (p of c.parcels; track p.groupId) {
               <div class="item">
                 <span class="icone diario sans">÷</span>
                 <span class="txt"><b>{{ p.name }}</b><small>{{ p.detail }}</small></span>
                 <span class="v"><b>{{ money(p.value) }}</b><small>faltam {{ money(p.remaining) }}</small></span>
+                <button class="excluir" (click)="removeParcel(p)" [disabled]="busy()" [attr.aria-label]="'Excluir ' + p.name" title="Excluir compra parcelada">✕</button>
               </div>
             } @empty { <div class="nada">Nenhuma compra parcelada neste cartão</div> }
 
@@ -143,6 +146,13 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
     .item .v { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; white-space: nowrap; }
     .item .v b { font-family: var(--num); font-weight: 600; font-size: 14px; }
     .item .v small { font-size: 11px; color: var(--texto-apagado); }
+    .excluir {
+      flex: none; width: 28px; height: 28px; border: 1px solid transparent; border-radius: 8px; background: none;
+      color: var(--negativo); font-size: 13px; cursor: pointer; opacity: .55;
+    }
+    .item:hover .excluir, .excluir:focus-visible { opacity: 1; }
+    .excluir:hover { background: color-mix(in srgb, var(--negativo) 10%, transparent); border-color: color-mix(in srgb, var(--negativo) 30%, transparent); }
+    .excluir:disabled { opacity: .3; cursor: default; }
     .nada { padding: 14px 16px; border-top: 1px solid var(--borda); font-size: 13px; color: var(--texto-apagado); }
     .rodape { display: flex; align-items: center; padding: 12px 16px 14px; border-top: 1px solid var(--borda); }
     .rodape .link.suave { font-size: 13px; }
@@ -153,6 +163,8 @@ export class CartoesPage {
   protected readonly dialogs = inject(Dialogs);
   protected readonly money = money;
   protected readonly editing = signal<Card | 'new' | null>(null);
+  protected readonly busy = signal(false);
+  private readonly api = inject(ApiService);
 
   constructor() {
     this.store.reload();
@@ -169,7 +181,7 @@ export class CartoesPage {
       const usado = card.limitCents - card.availableLimitCents;
       const subs: Sub[] = this.store.recurrences()
         .filter((r) => r.cardId === card.id && r.active && r.kind === 'EXPENSE')
-        .map((r) => ({ name: r.description, detail: this.freq(r.frequency, r.startDate, r.intervalCount), value: this.monthly(r.amountCents, r.frequency, r.intervalCount) }));
+        .map((r) => ({ id: r.id, name: r.description, detail: this.freq(r.frequency, r.startDate, r.intervalCount), value: this.monthly(r.amountCents, r.frequency, r.intervalCount) }));
       const parcels = this.parcels(movements.filter((m) => m.cardId === card.id && m.installmentGroupId), month);
       return {
         card, fatura: inv?.totalCents ?? 0, usado, pct: card.limitCents ? Math.min(100, (usado / card.limitCents) * 100) : 0,
@@ -199,6 +211,30 @@ export class CartoesPage {
     };
   });
 
+  protected removeParcel(p: Parcel) {
+    const msg = `Excluir a compra parcelada "${p.name}"?\n\nTodas as parcelas dela (pagas e futuras) serão apagadas das faturas. Não dá para desfazer.`;
+    return this.remove(msg, () => this.api.deleteInstallmentGroup(p.groupId), 'Compra parcelada excluída');
+  }
+
+  protected removeSub(s: Sub) {
+    const msg = `Encerrar a assinatura "${s.name}"?\n\nOs lançamentos previstos dela daqui para frente serão apagados.`;
+    return this.remove(msg, () => this.api.deleteRecurrence(s.id), 'Assinatura encerrada');
+  }
+
+  private async remove(msg: string, call: () => Promise<unknown>, done: string) {
+    if (!confirm(msg)) return;
+    this.busy.set(true);
+    try {
+      await call();
+      await this.store.reload();
+      this.dialogs.notify(done);
+    } catch (e) {
+      this.dialogs.notify(errorMessage(e).replace(/^Error: /, ''), true);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   private groups(list: Movement[]): Movement[][] {
     const map = new Map<string, Movement[]>();
     for (const m of list) map.set(m.installmentGroupId!, [...(map.get(m.installmentGroupId!) ?? []), m]);
@@ -214,6 +250,7 @@ export class CartoesPage {
       const cur = g[idx];
       const last = g[g.length - 1];
       out.push({
+        groupId: cur.installmentGroupId!,
         name: baseName(cur),
         detail: `parcela ${cur.installmentNumber} de ${cur.installmentsCount} · até ${monthShortYY(last.occurredOn.slice(0, 7))}`,
         value: cur.amountCents,
