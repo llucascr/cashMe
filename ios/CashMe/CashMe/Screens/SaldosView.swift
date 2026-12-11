@@ -75,6 +75,8 @@ struct SaldosView: View {
             .onAppear { autoScroll(proxy) }
             .onChange(of: data.projection != nil) { autoScroll(proxy) }
             .onChange(of: viewport) { autoScroll(proxy) }
+            // Meses anteriores ao atual não estão na projeção carregada: busca o saldo deles ao abrir.
+            .task(id: "\(month)|\(model.version)") { await model.loadPastMonth(month) }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { autoScrolled = false }
                 if phase == .active { autoScroll(proxy) }
@@ -88,7 +90,12 @@ struct SaldosView: View {
 
     // MARK: Cabeçalho
 
-    private var months: [String] { (data.projection?.months ?? []).prefix(12).map(\.month) }
+    /// Meses do seletor: os 12 anteriores ao atual e os 12 da projeção (do atual em diante).
+    private var months: [String] {
+        let ahead = (data.projection?.months ?? []).prefix(12).map(\.month)
+        let past = (1...12).reversed().map { YM.add(data.currentMonth, -$0) }
+        return past + ahead.filter { $0 >= data.currentMonth }
+    }
 
     private func header(_ proxy: ScrollViewProxy) -> some View {
         HStack(alignment: .center, spacing: 8) {
@@ -97,7 +104,6 @@ struct SaldosView: View {
             } label: {
                 Image(systemName: "chevron.left").font(.system(size: 17, weight: .medium)).frame(width: 28, height: 36)
             }
-            .disabled(month <= data.currentMonth)
             .accessibilityIdentifier("saldos.mes.anterior")
             Menu {
                 ForEach(months, id: \.self) { m in
@@ -114,7 +120,7 @@ struct SaldosView: View {
             } label: {
                 Image(systemName: "chevron.right").font(.system(size: 17, weight: .medium)).frame(width: 28, height: 36)
             }
-            .disabled(months.isEmpty || month >= (months.last ?? month))
+            .disabled(month >= (months.last ?? data.currentMonth))
             .accessibilityIdentifier("saldos.mes.proximo")
             Spacer()
             todayButton(proxy)

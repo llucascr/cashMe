@@ -36,7 +36,7 @@ interface Row {
         </div>
         <span class="spacer"></span>
         <div class="segmento">
-          <button (click)="shift(-1)" [disabled]="start() <= store.currentMonth()" aria-label="Meses anteriores">‹</button>
+          <button (click)="shift(-1)" aria-label="Meses anteriores">‹</button>
           <span class="rotulo">{{ rangeLabel() }}</span>
           <button (click)="shift(1)" aria-label="Próximos meses">›</button>
         </div>
@@ -111,7 +111,7 @@ interface Row {
             <div class="painel-titulo">
               <h2>{{ monthTitle(selected()) }}</h2><span class="pilula">{{ pill() }}</span>
               <span class="setas">
-                <button (click)="step(-1)" [disabled]="selected() <= store.currentMonth()" aria-label="Mês anterior">‹</button>
+                <button (click)="step(-1)" aria-label="Mês anterior">‹</button>
                 <button (click)="step(1)" aria-label="Próximo mês">›</button>
               </span>
               <ng-container [ngTemplateOutlet]="legenda" />
@@ -629,17 +629,15 @@ export class SaldosPage {
     this.avisoTimer = setTimeout(() => this.aviso.set(null), erro ? 4000 : 3000);
   }
 
-  /** Setas ao lado do título: vai para o mês anterior ou o próximo, puxando o período junto se precisar. */
+  /** Setas ao lado do título: vai para o mês anterior ou o próximo (sem limite), puxando o período junto se precisar. */
   step(n: number) {
     const m = addMonths(this.selected(), n);
-    if (m < this.store.currentMonth()) return;
     if (m < this.start() || m > addMonths(this.start(), 11)) this.start.set(m < this.start() ? m : addMonths(m, -11));
     this.selected.set(m);
   }
 
   shift(n: number) {
     const s = addMonths(this.start(), n);
-    if (s < this.store.currentMonth()) return;
     this.start.set(s);
     this.selected.set(s);
   }

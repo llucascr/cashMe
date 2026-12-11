@@ -27,6 +27,9 @@ struct AppData {
     var invoices: [Invoice] = []
     var today: Today?
     var projection: Projection?
+    /// Saldo no fim de cada dia dos meses anteriores ao atual que já foram abertos em Saldos (a projeção começa no
+    /// mês atual). Carregado sob demanda por `AppModel.loadPastMonth`.
+    var pastBalances: [LocalDate: Int64] = [:]
 
     var todayDate: LocalDate { today?.today ?? .today() }
     var currentMonth: String { todayDate.yearMonth }
@@ -41,6 +44,7 @@ struct AppData {
     /// Saldo projetado no fim de cada dia (contas fora da reserva).
     var balances: [LocalDate: Int64] {
         Dictionary((projection?.days ?? []).map { ($0.date, $0.balanceCents) }, uniquingKeysWith: { a, _ in a })
+            .merging(pastBalances) { current, _ in current }
     }
 
     /// Lançamentos e faturas em aberto, em ordem de data.
