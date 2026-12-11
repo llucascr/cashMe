@@ -255,6 +255,8 @@ export class ReserveDialog extends Base implements OnInit {
                 <div class="data"><span class="d">{{ m.occurredOn.slice(8, 10) }}</span></div>
                 <div class="texto"><span class="t">{{ m.description || 'Compra' }}{{ m.installmentNumber ? ' · parcela ' + m.installmentNumber + ' de ' + m.installmentsCount : '' }}</span></div>
                 <div class="valor">{{ money(-m.amountCents) }}</div>
+                <button type="button" class="btn perigo" style="padding:4px 8px" (click)="removeItem(m)" [disabled]="busy()"
+                  [attr.aria-label]="'Excluir ' + (m.description || 'compra')" [title]="m.installmentGroupId ? 'Excluir a compra parcelada inteira' : 'Excluir esta compra'">Excluir</button>
               </div>
             } @empty { <div class="vazio-lista">Nenhuma compra nesta fatura</div> }
           </div>
@@ -299,4 +301,27 @@ export class InvoiceDialog extends Base implements OnInit {
   }
   pay(i: Invoice) { return this.run(() => this.api.payInvoice(i.id, {})); }
   unpay(i: Invoice) { return this.run(() => this.api.unpayInvoice(i.id)); }
+
+  /** Exclui a compra da fatura; se for parcelada, apaga todas as parcelas. A fatura continua aberta. */
+  async removeItem(m: Movement) {
+    const name = (m.description || 'Compra').replace(/\s*\(\d+\/\d+\)$/, '');
+    const msg = m.installmentGroupId
+      ? `Excluir a compra parcelada "${name}"?\n\nTodas as ${m.installmentsCount ?? ''} parcelas dela serão apagadas das faturas. Não dá para desfazer.`
+      : `Excluir "${name}" desta fatura? Não dá para desfazer.`;
+    if (!confirm(msg)) return;
+    this.error.set('');
+    this.busy.set(true);
+    try {
+      await (m.installmentGroupId ? this.api.deleteInstallmentGroup(m.installmentGroupId) : this.api.deleteMovement(m.id));
+      await this.store.reload();
+      const cur = this.selected();
+      const fresh = cur && this.invoices().find((i) => i.id === cur.id);
+      if (fresh) await this.select(fresh);
+      else this.items.set(this.items().filter((x) => x.id !== m.id));
+    } catch (e) {
+      this.error.set(errorMessage(e).replace(/^Error: /, ''));
+    } finally {
+      this.busy.set(false);
+    }
+  }
 }
