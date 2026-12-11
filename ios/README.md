@@ -20,14 +20,17 @@ ios/scripts/bootstrap.sh     # instala o XcodeGen se faltar, gera CashMe.xcodepr
 
 No Xcode, escolha um simulador de iPhone e dê **Run** (⌘R). Na primeira vez o Xcode pede para confiar no plugin `OpenAPIGenerator` do pacote: clique em **Trust & Enable**. Depois é só criar uma conta na tela de login.
 
-- **Simulador:** `http://localhost:8080` funciona direto (é o padrão).
-- **iPhone de verdade:** em Signing & Capabilities escolha seu time (Apple ID pessoal serve). O endereço da API vem de `CashMe/Config/Local.xcconfig` (fora do git), com o IP do Mac na mesma rede:
+O app fala com o **backend de produção no Railway** (`https://backend-production-46a81dee.up.railway.app`), no simulador e no iPhone, sem configurar nada. Para o iPhone de verdade, só escolha seu time em Signing & Capabilities (Apple ID pessoal serve).
+
+- **API local (desenvolvimento):** crie `CashMe/Config/Local.xcconfig` (fora do git; veja `Local.xcconfig.example`) e rode de novo (⌘R):
 
   ```
-  CASHME_API_URL = http:/$()/192.168.0.10:8080
+  CASHME_API_URL = http:/$()/localhost:8080        // simulador
+  CASHME_API_URL = http:/$()/192.168.0.10:8080     // iPhone, IP do Mac na rede (ipconfig getifaddr en0)
   ```
 
-  O `bootstrap.sh` cria esse arquivo com o IP atual do Mac na primeira vez (`ipconfig getifaddr en0`). Quando mudar de rede, troque o IP e rode de novo (⌘R). O `/$()/` é porque `//` começa um comentário em `.xcconfig`. Para trocar só numa execução, dá para pôr `CASHME_API_URL` em Edit Scheme > Run > Arguments > Environment Variables, que vence o xcconfig. Sem nenhum dos dois, o app usa `http://localhost:8080`. O app de teste libera http (ATS) só por ser de teste.
+  O `/$()/` é porque `//` começa um comentário em `.xcconfig`. Apague o arquivo para voltar ao Railway. Para trocar só numa execução, dá para pôr `CASHME_API_URL` em Edit Scheme > Run > Arguments > Environment Variables, que vence o xcconfig. O ATS fica ligado (Railway é HTTPS); só a rede local tem exceção para http.
+- **Testes de interface no CI:** rodam contra uma API local com dados de demonstração (`CASHME_API_URL=http://localhost:8080` no `xcodebuild`).
 
 ## Testes
 

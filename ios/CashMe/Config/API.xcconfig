@@ -1,9 +1,10 @@
-// Endereço da API que o app usa. Vazio = http://localhost:8080, que funciona no simulador.
+// Endereço da API que o app usa: o backend de produção no Railway (HTTPS).
 //
-// Para o iPhone de verdade, crie Config/Local.xcconfig (fica fora do git; veja Local.xcconfig.example)
-// com o IP do Mac na rede, por exemplo:
-//   CASHME_API_URL = http:/$()/192.168.0.10:8080
+// Para apontar para uma API local (desenvolvimento), crie Config/Local.xcconfig (fica fora do git;
+// veja Local.xcconfig.example), por exemplo:
+//   CASHME_API_URL = http:/$()/localhost:8080          (simulador)
+//   CASHME_API_URL = http:/$()/192.168.0.10:8080       (iPhone, IP do Mac na rede)
 // O "/$()/" é necessário porque "//" começa um comentário em .xcconfig.
-CASHME_API_URL =
+CASHME_API_URL = https:/$()/backend-production-46a81dee.up.railway.app
 
 #include? "Local.xcconfig"

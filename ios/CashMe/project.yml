@@ -28,7 +28,7 @@ targets:
     dependencies:
       - package: CashMeKit
         product: CashMeCore
-    # Endereço da API por build (CASHME_API_URL). O IP do Mac vai em Config/Local.xcconfig, fora do git.
+    # Endereço da API por build (CASHME_API_URL): Railway por padrão; API local só via Config/Local.xcconfig (fora do git).
     configFiles:
       Debug: Config/API.xcconfig
       Release: Config/API.xcconfig
@@ -44,7 +44,7 @@ targets:
       path: CashMe/Info.plist
       properties:
         CFBundleDisplayName: CashMe
-        # Vem de Config/API.xcconfig (+ Local.xcconfig). Vazio = endereço salvo no app ou localhost.
+        # Vem de Config/API.xcconfig (Railway) ou Local.xcconfig (API local). Vazio = Railway.
         CashMeAPIURL: $(CASHME_API_URL)
         UILaunchScreen: {}
         # Fonte do app: Inter (licença OFL). Valores usam algarismos tabulares (Font.mono em Theme.swift).
@@ -56,11 +56,11 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        # App de teste: permite http para falar com a API local (localhost ou IP do Mac na rede).
+        # ATS ligado: o backend do Railway é HTTPS. A exceção de rede local só existe para usar uma API
+        # de desenvolvimento por http (localhost ou IP do Mac, via Config/Local.xcconfig).
         NSAppTransportSecurity:
-          NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: O CashMe de teste conversa com a API rodando no seu Mac pela rede local.
+        NSLocalNetworkUsageDescription: O CashMe conversa com a API rodando no seu Mac pela rede local quando configurado para desenvolvimento.
 
   # Testes de interface: percorrem as telas com a API real (dados de demonstração) e salvam screenshots para
   # comparar com os frames iPhone do Figma. Veja CashMeUITests/ScreensUITests.swift.

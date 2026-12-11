@@ -6,11 +6,13 @@ import Observation
 @MainActor
 @Observable
 final class AppModel {
-    static let defaultServer = "http://localhost:8080"
+    /// Backend de produção no Railway (serviço "api"). É o padrão sempre que nada mais for configurado.
+    static let defaultServer = "https://backend-production-46a81dee.up.railway.app"
 
-    /// Endereço da API, definido no Xcode (sem ele, localhost, que funciona no simulador):
+    /// Endereço da API, definido no Xcode (sem ele, o backend do Railway):
     /// 1. variável de ambiente CASHME_API_URL do scheme (Edit Scheme > Run > Arguments), só quando roda pelo Xcode;
-    /// 2. CASHME_API_URL do Config/Local.xcconfig, gravado no Info.plist (vale também abrindo o app pelo iPhone).
+    /// 2. CASHME_API_URL do Config/API.xcconfig (Railway) ou do Config/Local.xcconfig (API local),
+    ///    gravado no Info.plist (vale também abrindo o app pelo iPhone).
     static var configuredServer: String? {
         let candidates = [
             ProcessInfo.processInfo.environment["CASHME_API_URL"],
