@@ -139,7 +139,7 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
                     <span class="pop-fundo" (click)="cancel()"></span>
                     <span class="pop pergunta" role="dialog" aria-label="Jogar para o fechamento do cartão?" (keydown.escape)="cancel()">
                       <b>Jogar para o fechamento do cartão?</b>
-                      <small>Sim: entra na fatura e só sai da conta quando ela vence. Não: sai da conta neste dia.</small>
+                      <small>Sim: entra na fatura e só sai da conta quando ela vence. Não: fica na coluna do cartão e sai da conta neste dia.</small>
                       <span class="pop-botoes">
                         <button class="nao" (click)="confirmCard(false)" (keydown.n)="confirmCard(false)">Não</button>
                         <button class="sim" (click)="confirmCard(true)" (keydown.s)="confirmCard(true)">Sim</button>
@@ -692,6 +692,7 @@ export class SaldosPage {
     const body: MovementRequest = {
       kind: m.kind, status: m.status, amountCents: Math.abs(v.cents), occurredOn: m.occurredOn,
       description: v.description ?? m.description, accountId, cardId: m.cardId, destinationAccountId, tagIds: m.tagIds,
+      chargedCardId: m.chargedCardId ?? null,
     };
     await this.run({
       remove: [m], add: [this.store.draft(body, m)],
@@ -739,7 +740,7 @@ export class SaldosPage {
     const base = { amountCents: Math.abs(p.cents), occurredOn: p.day, tagIds: [] as string[] };
     const body: MovementRequest = fechamento
       ? { ...base, kind: 'EXPENSE', cardId: card.id, description: p.description ?? 'Compra no cartão' }
-      : { ...base, kind: 'EXPENSE', accountId: card.paymentAccountId, description: p.description ?? (/^cart[aã]o/i.test(card.name) ? `Compra no ${card.name}` : `Compra no cartão ${card.name}`) };
+      : { ...base, kind: 'EXPENSE', accountId: card.paymentAccountId, chargedCardId: card.id, description: p.description ?? (/^cart[aã]o/i.test(card.name) ? `Compra no ${card.name}` : `Compra no cartão ${card.name}`) };
     const created = await this.run({
       add: [this.store.draft(body)],
       write: () => this.api.createMovement(body),
@@ -750,7 +751,7 @@ export class SaldosPage {
       const inv = created[0]?.invoiceId ? this.store.invoiceById().get(created[0].invoiceId) : undefined;
       this.toast(`Compra no cartão: entra na fatura${inv ? ' que vence ' + dayMonth(inv.dueDate) : ''}`, false);
     } else {
-      this.toast(`Cobrado no dia ${dayMonth(p.day)}, direto da conta`, false);
+      this.toast(`Cobrado no dia ${dayMonth(p.day)}, direto da conta do cartão`, false);
     }
   }
 

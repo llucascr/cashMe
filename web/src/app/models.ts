@@ -33,12 +33,15 @@ export interface Movement {
   destinationAccountId: string | null; paidInvoiceId: string | null; recurrenceId: string | null;
   installmentGroupId: string | null; installmentNumber: number | null; installmentsCount: number | null;
   tagIds: string[];
+  /** Compra no cartão cobrada no próprio dia, direto da conta (não entra na fatura). */
+  chargedCardId?: string | null;
 }
 
 export interface MovementRequest {
   kind: MovementKind; status?: MovementStatus | null; amountCents: number; occurredOn: string;
   description?: string | null; accountId?: string | null; cardId?: string | null;
   destinationAccountId?: string | null; tagIds?: string[]; installments?: number | null;
+  chargedCardId?: string | null;
 }
 
 export interface Recurrence {
