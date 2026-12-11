@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ApiService, errorMessage } from '../api.service';
 import {
@@ -22,11 +23,17 @@ const COLS: { key: Category; label: string; color: string }[] = [
 interface Row {
   key: string; label: string; sub: string; today: boolean; weekend: boolean;
   values: Record<string, number>; balance: number | null; any: boolean; tom: Tom | null;
+  /** botão de descrição de cada coluna: só nas células com lançamentos (faturas não) */
+  notas?: Record<string, { tem: boolean; dica: string }>;
 }
+
+/** Nomes que a planilha dá sozinha quando o lançamento é criado sem descrição. */
+const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'Compra no cartão', 'Transferência']);
+
 
 @Component({
   selector: 'app-saldos',
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, FormsModule],
   template: `
     <div class="pagina saldos">
       <div class="cabecalho">
@@ -154,6 +161,10 @@ interface Row {
                   </span>
                 } @else {
                   <span class="col" [class.vazio]="!r.values[c.key]" [class.verde]="c.key === 'entrada' && r.values[c.key] > 0">
+                    @if (r.notas?.[c.key]; as n) {
+                      <button class="nota" [class.tem]="n.tem" [title]="n.dica" [attr.aria-label]="'Descrição: ' + n.dica"
+                        (click)="abrirNota(r.key, c.key)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6A1.5 1.5 0 0 1 13 11.5H7.2L4.3 13.8a.5.5 0 0 1-.8-.4v-1.9H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path class="linhas" d="M4.8 5.8h6.4M4.8 8.2h4.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
+                    }
                     @if (mode() !== 'mensal') {
                       <span class="editavel" role="button" tabindex="0" (click)="edit(r.key, c.key)" (keydown.enter)="edit(r.key, c.key)">
                         {{ r.values[c.key] ? money(r.values[c.key]) : '—' }}
@@ -205,6 +216,29 @@ interface Row {
         </div>
       </div>
     </div>
+    @if (nota(); as n) {
+      <div class="fundo-dialogo" (click)="fecharNota()">
+        <form class="dialogo" (click)="$event.stopPropagation()" (keydown.escape)="fecharNota()" (ngSubmit)="salvarNota()">
+          <div class="topo">
+            <h2>Descrição</h2><span class="spacer"></span>
+            <button type="button" class="fechar" (click)="fecharNota()" aria-label="Fechar">✕</button>
+          </div>
+          <p class="nota-sub">{{ n.rotulo }}</p>
+          @for (it of n.itens; track it.entry.key; let i = $index) {
+            <label class="campo">
+              <span>{{ n.itens.length > 1 ? money(it.entry.signedCents) + ' · ' + it.entry.subtitle : it.entry.subtitle }}</span>
+              <textarea class="nota-texto" rows="3" maxlength="200" [value]="it.texto" placeholder="Ex.: aluguel de dezembro"
+                [attr.aria-label]="'Descrição de ' + money(it.entry.signedCents)"
+                (input)="it.texto = $any($event.target).value" (keydown.enter)="enterNota($event)"></textarea>
+            </label>
+          }
+          <div class="acoes">
+            <button type="button" class="btn secundario" (click)="fecharNota()">Cancelar</button>
+            <button type="submit" class="btn primario">Salvar</button>
+          </div>
+        </form>
+      </div>
+    }
     @if (aviso(); as a) { <div class="aviso" [class.erro]="a.erro">{{ a.texto }}</div> }
   `,
   styles: `
@@ -274,6 +308,19 @@ interface Row {
     .pop-linha .celula { margin: 0; }
     .x { border: 0; background: none; padding: 0 2px; font-size: 12px; color: var(--texto-apagado); }
     .x:hover { color: var(--negativo); }
+    .linha .col:has(.nota) { gap: 6px; }
+    .nota { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--texto-apagado);
+      display: inline-flex; align-items: center; justify-content: center; opacity: .55; }
+    .nota svg { display: block; }
+    .nota :is(.linhas) { opacity: 0; }
+    .linha:hover .nota { opacity: 1; }
+    .nota:hover, .nota:focus-visible { opacity: 1; background: var(--superficie-sutil); color: var(--texto); outline: 0; }
+    .nota.tem { opacity: 1; color: var(--marca); }
+    .nota.tem :is(.linhas) { opacity: 1; }
+    .nota-sub { margin-top: -10px; font-size: 13px; color: var(--texto-suave); }
+    .nota-texto { width: 100%; resize: vertical; min-height: 64px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--borda);
+      background: var(--superficie); font-family: var(--sans); font-size: 14px; outline: 0; }
+    .nota-texto:focus { border: 1.5px solid var(--marca); padding: 9.5px 11.5px; }
     .aviso { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 40; padding: 10px 16px; border-radius: 10px;
       background: var(--texto); color: #fff; font-size: 13px; box-shadow: 0 12px 32px rgba(0,0,0,.18); }
     .aviso.erro { background: var(--negativo); }
@@ -425,6 +472,7 @@ export class SaldosPage {
       out.push({
         key: iso, label: String(d), sub: iso === today ? 'hoje' : weekdayShort(iso), today: iso === today,
         weekend: isWeekend(iso), values, balance: balances.get(iso) ?? null, any, tom: this.tons().get(iso) ?? null,
+        notas: this.notas(entries),
       });
     }
     return out;
@@ -465,6 +513,93 @@ export class SaldosPage {
     }
     return out;
   });
+
+  // ---------- Descrição dos lançamentos (botão de comentário ao lado do valor) ----------
+  protected readonly nota = signal<{ rotulo: string; itens: { entry: Entry; texto: string }[] } | null>(null);
+
+  /** O texto que o usuário deu ao lançamento; os nomes automáticos ("Saída", "Entrada"...) contam como sem descrição. */
+  private textoNota(e: Entry): string {
+    const m = e.movement;
+    const d = m?.description?.trim() ?? '';
+    if (!m || !d || NOMES_PADRAO.has(d)) return '';
+    // economias criadas pela planilha ganham o nome do destino
+    if (m.kind === 'TRANSFER') {
+      const nomes = [m.accountId, m.destinationAccountId].map((id) => this.store.accounts().find((a) => a.id === id)?.name);
+      if (nomes.includes(d)) return '';
+    }
+    return d;
+  }
+
+  private editaveis(items: Entry[]): boolean {
+    return items.length > 0 && items.every((e) => e.movement && !e.invoice && !e.movement.paidInvoiceId);
+  }
+
+  private notas(entries: Entry[]): Row['notas'] {
+    const out: NonNullable<Row['notas']> = {};
+    for (const c of COLS) {
+      const items = entries.filter((e) => e.category === c.key);
+      if (!this.editaveis(items)) continue;
+      const textos = items.map((e) => this.textoNota(e)).filter(Boolean);
+      out[c.key] = { tem: textos.length > 0, dica: textos.length ? textos.join(' · ') : 'Adicionar descrição' };
+    }
+    return out;
+  }
+
+  abrirNota(day: string, cat: Category) {
+    const items = this.cellItems(day, cat);
+    if (!this.editaveis(items)) return;
+    const col = COLS.find((c) => c.key === cat)!;
+    this.editing.set(null);
+    this.nota.set({
+      rotulo: `${col.label.charAt(0).toUpperCase() + col.label.slice(1)} · ${longDate(day).toLowerCase()}`,
+      itens: items.map((entry) => ({ entry, texto: this.textoNota(entry) })),
+    });
+    setTimeout(() => document.querySelector<HTMLTextAreaElement>('textarea.nota-texto')?.focus());
+  }
+
+  fecharNota() { this.nota.set(null); }
+
+  /** Enter salva; Shift+Enter pula linha. */
+  enterNota(ev: Event) {
+    if ((ev as KeyboardEvent).shiftKey) return;
+    ev.preventDefault();
+    this.salvarNota();
+  }
+
+  async salvarNota() {
+    const n = this.nota();
+    if (!n) return;
+    const mudou = n.itens.filter((it) => it.texto.trim() !== this.textoNota(it.entry));
+    if (mudou.some((it) => this.store.isDraft(it.entry.movement!))) return this.toast('Ainda salvando este valor, tente de novo em um instante', true);
+    this.nota.set(null);
+    for (const it of mudou) {
+      const m = it.entry.movement!;
+      // sem descrição volta ao nome automático (a API exige um nome)
+      const description = it.texto.trim().slice(0, 200) || this.nomePadrao(it.entry);
+      const body: MovementRequest = {
+        kind: m.kind, status: m.status, amountCents: m.amountCents, occurredOn: m.occurredOn, description,
+        accountId: m.accountId, cardId: m.cardId, destinationAccountId: m.destinationAccountId, tagIds: m.tagIds,
+      };
+      await this.run({
+        remove: [m], add: [this.store.draft(body, m)],
+        write: () => this.api.updateMovement(m.id, body),
+        confirmed: (updated) => [updated],
+      }, true);
+    }
+    if (mudou.length) this.toast(mudou.every((it) => it.texto.trim()) ? 'Descrição salva' : 'Descrição apagada', false);
+  }
+
+  private nomePadrao(e: Entry): string {
+    const m = e.movement!;
+    if (e.category === 'entrada') return 'Entrada';
+    if (e.category === 'diario') return 'Gasto do dia';
+    if (e.category === 'economia') {
+      const resgate = e.signedCents > 0;
+      if (resgate) return 'Resgate';
+      return this.store.accounts().find((a) => a.id === m.destinationAccountId)?.name ?? 'Transferência';
+    }
+    return m.kind === 'TRANSFER' ? 'Transferência' : m.kind === 'INCOME' ? 'Entrada' : 'Saída';
+  }
 
   // ---------- Edição direta das células (como numa planilha) ----------
   protected readonly editing = signal<{ day: string; cat: Category; items: Entry[]; initial: string } | null>(null);
