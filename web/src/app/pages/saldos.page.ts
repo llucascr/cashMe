@@ -126,7 +126,20 @@ interface Row {
             <div class="linha" [class.hoje]="r.today" [class.fds]="r.weekend && !r.today">
               <span class="dia"><b>{{ r.label }}</b><small>{{ r.sub }}</small></span>
               @for (c of cols; track c.key) {
-                @if (editing()?.day === r.key && editing()?.cat === c.key) {
+                @if (c.key === 'cartao' && pergunta()?.day === r.key) {
+                  <span class="col celula-box">
+                    <span class="celula fixa">{{ money(-pergunta()!.cents) }}</span>
+                    <span class="pop-fundo" (click)="cancel()"></span>
+                    <span class="pop pergunta" role="dialog" aria-label="Jogar para o fechamento do cartão?" (keydown.escape)="cancel()">
+                      <b>Jogar para o fechamento do cartão?</b>
+                      <small>Sim: entra na fatura e só sai da conta quando ela vence. Não: sai da conta neste dia.</small>
+                      <span class="pop-botoes">
+                        <button class="nao" (click)="confirmCard(false)" (keydown.n)="confirmCard(false)">Não</button>
+                        <button class="sim" (click)="confirmCard(true)" (keydown.s)="confirmCard(true)">Sim</button>
+                      </span>
+                    </span>
+                  </span>
+                } @else if (editing()?.day === r.key && editing()?.cat === c.key) {
                   <span class="col celula-box">
                     @if (editing()!.items.length <= 1) {
                       <input class="celula" [value]="editing()!.initial" [disabled]="saving()" [attr.aria-label]="c.label + ' em ' + r.key"
@@ -272,6 +285,14 @@ interface Row {
     .pop-linha { display: flex; align-items: center; gap: 6px; }
     .pop-linha small { width: 110px; font-family: var(--sans); font-size: 12px; color: var(--texto-suave); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .pop-linha .celula { margin: 0; }
+    .celula.fixa { display: inline-flex; align-items: center; justify-content: flex-end; }
+    .pop.pergunta { width: 260px; top: 34px; gap: 8px; padding: 12px; text-align: left; white-space: normal; font-family: var(--sans); }
+    .pop.pergunta b { font-size: 13px; font-weight: 600; color: var(--texto); }
+    .pop.pergunta small { font-size: 12px; line-height: 1.4; color: var(--texto-suave); }
+    .pop-botoes { display: flex; justify-content: flex-end; gap: 6px; }
+    .pop-botoes button { height: 30px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600; border: 1px solid var(--borda); background: var(--superficie); color: var(--texto); }
+    .pop-botoes .sim { background: var(--marca); border-color: var(--marca); color: #fff; }
+    .pop-botoes button:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
     .x { border: 0; background: none; padding: 0 2px; font-size: 12px; color: var(--texto-apagado); }
     .x:hover { color: var(--negativo); }
     .aviso { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 40; padding: 10px 16px; border-radius: 10px;
@@ -469,6 +490,8 @@ export class SaldosPage {
   // ---------- Edição direta das células (como numa planilha) ----------
   protected readonly editing = signal<{ day: string; cat: Category; items: Entry[]; initial: string } | null>(null);
   protected readonly saving = signal(false);
+  /** Valor novo na coluna do cartão esperando a resposta: vai para a fatura (sim) ou sai da conta no dia (não)? */
+  protected readonly pergunta = signal<{ day: string; cents: number; description: string | null } | null>(null);
   protected readonly aviso = signal<{ texto: string; erro: boolean } | null>(null);
   private avisoTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -495,12 +518,12 @@ export class SaldosPage {
     setTimeout(() => document.querySelector<HTMLInputElement>('input.celula')?.select());
   }
 
-  cancel() { this.editing.set(null); }
+  cancel() { this.editing.set(null); this.pergunta.set(null); }
 
   /** Campo único: célula vazia cria, célula com um lançamento edita; apagar o valor apaga o lançamento. */
   async commit(text: string) {
     const cell = this.editing();
-    if (!cell || this.saving()) return;
+    if (!cell || this.saving() || this.pergunta()) return;
     const raw = (text ?? '').trim();
     const item = cell.items[0];
     if (!item) {
@@ -554,16 +577,45 @@ export class SaldosPage {
     if (!cell || this.saving() || !raw.trim()) return;
     const v = this.parse(raw);
     if (!v) return this.toast('Valor inválido', true);
+    if (cell.cat === 'cartao') {
+      // antes de gravar, pergunta se a compra vai para a fatura ou sai da conta no próprio dia
+      if (!this.store.cards().some((c) => !c.archived)) return this.toast('Cadastre um cartão antes', true);
+      this.editing.set(null);
+      this.pergunta.set({ day: cell.day, cents: v.cents, description: v.description });
+      setTimeout(() => document.querySelector<HTMLButtonElement>('.pop.pergunta .sim')?.focus());
+      return;
+    }
     const body = await this.newBody(cell.day, cell.cat, v.cents, v.description);
     if (!body) return;
-    const created = await this.run({
+    await this.run({
       add: [this.store.draft(body)],
       write: () => this.api.createMovement(body),
       confirmed: (list) => list,
     }, close);
-    if (created && cell.cat === 'cartao') {
+  }
+
+  /** Resposta da pergunta do cartão: sim grava a compra no cartão (vai para a fatura); não cobra da conta do cartão no dia. */
+  async confirmCard(fechamento: boolean) {
+    const p = this.pergunta();
+    if (!p || this.saving()) return;
+    this.pergunta.set(null);
+    const card = this.store.cards().find((c) => !c.archived);
+    if (!card) return this.toast('Cadastre um cartão antes', true);
+    const base = { amountCents: Math.abs(p.cents), occurredOn: p.day, tagIds: [] as string[] };
+    const body: MovementRequest = fechamento
+      ? { ...base, kind: 'EXPENSE', cardId: card.id, description: p.description ?? 'Compra no cartão' }
+      : { ...base, kind: 'EXPENSE', accountId: card.paymentAccountId, description: p.description ?? (/^cart[aã]o/i.test(card.name) ? `Compra no ${card.name}` : `Compra no cartão ${card.name}`) };
+    const created = await this.run({
+      add: [this.store.draft(body)],
+      write: () => this.api.createMovement(body),
+      confirmed: (list) => list,
+    }, true);
+    if (!created) return;
+    if (fechamento) {
       const inv = created[0]?.invoiceId ? this.store.invoiceById().get(created[0].invoiceId) : undefined;
       this.toast(`Compra no cartão: entra na fatura${inv ? ' que vence ' + dayMonth(inv.dueDate) : ''}`, false);
+    } else {
+      this.toast(`Cobrado no dia ${dayMonth(p.day)}, direto da conta`, false);
     }
   }
 
