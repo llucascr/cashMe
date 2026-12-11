@@ -366,20 +366,20 @@ public class ImportService {
         Set<UUID> noTags = Set.of();
         return switch (column) {
             case INCOME -> new MovementRequest(MovementKind.INCOME, null, cents, date, or(description, "Entrada"),
-                    d.main().getId(), null, null, noTags, null);
+                    d.main().getId(), null, null, noTags, null, null);
             case EXPENSE -> new MovementRequest(MovementKind.EXPENSE, null, cents, date, or(description, "Saída"),
-                    d.main().getId(), null, null, noTags, null);
+                    d.main().getId(), null, null, noTags, null, null);
             case DAILY -> new MovementRequest(MovementKind.EXPENSE, null, cents, date, or(description, "Gasto do dia"),
-                    d.wallet().getId(), null, null, noTags, null);
+                    d.wallet().getId(), null, null, noTags, null, null);
             case SAVING -> {
                 boolean resgate = part.amountCents() < 0;
                 yield new MovementRequest(MovementKind.TRANSFER, null, cents, date,
                         or(description, resgate ? "Resgate" : d.reserve().getName()),
                         resgate ? d.reserve().getId() : d.main().getId(), null,
-                        resgate ? d.main().getId() : d.reserve().getId(), noTags, null);
+                        resgate ? d.main().getId() : d.reserve().getId(), noTags, null, null);
             }
             case CARD -> new MovementRequest(MovementKind.EXPENSE, null, cents, date,
-                    or(description, "Compra no cartão"), null, d.card().getId(), null, noTags, null);
+                    or(description, "Compra no cartão"), null, d.card().getId(), null, noTags, null, null);
         };
     }
 

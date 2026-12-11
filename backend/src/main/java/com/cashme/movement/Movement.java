@@ -52,6 +52,8 @@ public class Movement {
     private UUID invoiceId;
     private UUID destinationAccountId;
     private UUID paidInvoiceId;
+    /** Cartão da compra cobrada no dia (sai da conta, não entra na fatura). */
+    private UUID chargedCardId;
 
     private UUID recurrenceId;
     private LocalDate recurrenceDate;

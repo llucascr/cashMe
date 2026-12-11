@@ -121,6 +121,7 @@ public class MovementService {
             m.setStatus(req.status() != null ? req.status() : defaultStatus(req.occurredOn(), today));
             m.setTagIds(tagIds);
             applySource(userId, m, req.accountId(), req.cardId(), req.destinationAccountId());
+            applyChargedCard(userId, m, req.chargedCardId());
             return toResponses(List.of(movements.save(m)));
         }
 
@@ -173,6 +174,7 @@ public class MovementService {
         m.setDescription(blankToNull(req.description()));
         m.setTagIds(tags.validate(userId, req.tagIds()));
         applySource(userId, m, req.accountId(), req.cardId(), req.destinationAccountId());
+        applyChargedCard(userId, m, req.chargedCardId());
         return toResponses(List.of(movements.save(m))).getFirst();
     }
 
@@ -250,6 +252,28 @@ public class MovementService {
             return;
         }
         m.setAccountId(accounts.getActive(userId, accountId).getId());
+    }
+
+    /**
+     * Marca a saída da conta como compra no cartão cobrada no dia. Sem cartão informado, mantém a marca que já
+     * existia; ela some quando o lançamento deixa de ser uma saída de conta (vira compra no cartão, entrada etc.).
+     */
+    private void applyChargedCard(UUID userId, Movement m, UUID chargedCardId) {
+        UUID wanted = chargedCardId != null ? chargedCardId : m.getChargedCardId();
+        m.setChargedCardId(null);
+        if (wanted == null || m.getKind() != MovementKind.EXPENSE || m.getAccountId() == null) {
+            if (chargedCardId != null) {
+                throw new BusinessException("Compra cobrada no dia precisa ser uma saída de uma conta");
+            }
+            return;
+        }
+        if (chargedCardId != null) {
+            CreditCard card = cards.findByIdAndUserId(chargedCardId, userId)
+                    .orElseThrow(() -> new NotFoundException("Cartão não encontrado"));
+            m.setChargedCardId(card.getId());
+        } else {
+            m.setChargedCardId(wanted);
+        }
     }
 
     public Movement find(UUID userId, UUID id) {

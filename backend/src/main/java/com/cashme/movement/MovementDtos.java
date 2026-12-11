@@ -30,7 +30,8 @@ public final class MovementDtos {
             UUID cardId,
             UUID destinationAccountId,
             Set<UUID> tagIds,
-            @Min(1) @Max(120) Integer installments) {
+            @Min(1) @Max(120) Integer installments,
+            UUID chargedCardId) {
     }
 
     /** Alteração de um lançamento (uma parcela ou ocorrência só). */
@@ -42,7 +43,8 @@ public final class MovementDtos {
             UUID accountId,
             UUID cardId,
             UUID destinationAccountId,
-            Set<UUID> tagIds) {
+            Set<UUID> tagIds,
+            UUID chargedCardId) {
     }
 
     /** Confirma um previsto; dá para ajustar valor e data na hora. */
@@ -52,13 +54,13 @@ public final class MovementDtos {
     public record MovementResponse(UUID id, MovementKind kind, MovementStatus status, long amountCents,
             LocalDate occurredOn, String description, UUID accountId, UUID cardId, UUID invoiceId,
             UUID destinationAccountId, UUID paidInvoiceId, UUID recurrenceId, UUID installmentGroupId,
-            Short installmentNumber, Short installmentsCount, Set<UUID> tagIds) {
+            Short installmentNumber, Short installmentsCount, Set<UUID> tagIds, UUID chargedCardId) {
 
         public static MovementResponse of(Movement m, Short installmentsCount) {
             return new MovementResponse(m.getId(), m.getKind(), m.getStatus(), m.getAmountCents(), m.getOccurredOn(),
                     m.getDescription(), m.getAccountId(), m.getCardId(), m.getInvoiceId(), m.getDestinationAccountId(),
                     m.getPaidInvoiceId(), m.getRecurrenceId(), m.getInstallmentGroupId(), m.getInstallmentNumber(),
-                    installmentsCount, Set.copyOf(m.getTagIds()));
+                    installmentsCount, Set.copyOf(m.getTagIds()), m.getChargedCardId());
         }
     }
 }

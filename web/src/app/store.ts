@@ -178,6 +178,7 @@ export class Store {
       installmentNumber: base?.installmentNumber ?? null,
       installmentsCount: base?.installmentsCount ?? null,
       tagIds: req.tagIds ?? base?.tagIds ?? [],
+      chargedCardId: req.cardId || !req.accountId || req.kind !== 'EXPENSE' ? null : req.chargedCardId ?? base?.chargedCardId ?? null,
     };
   }
 
@@ -227,6 +228,12 @@ export class Store {
       category = 'cartao';
       signed = -m.amountCents;
       subtitle = `${card?.name ?? 'Cartão'}${inv ? ' · fatura de ' + monthAbbr(inv.referenceMonth) : ''}`;
+    } else if (m.chargedCardId && m.kind === 'EXPENSE') {
+      // compra no cartão cobrada no dia: sai da conta nesta data, mas aparece na coluna do cartão
+      const card = this.cardById().get(m.chargedCardId);
+      category = 'cartao';
+      signed = -m.amountCents;
+      subtitle = `${card?.name ?? 'Cartão'} · cobrada no dia`;
     } else if (m.paidInvoiceId) {
       const inv = this.invoiceById().get(m.paidInvoiceId);
       const card = inv ? this.cardById().get(inv.cardId) : undefined;
