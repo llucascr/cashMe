@@ -1,6 +1,6 @@
 package com.cashme.importer;
 
-import static com.cashme.importer.SpreadsheetParserTest.row;
+import static com.cashme.importer.service.SpreadsheetParserTest.row;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
