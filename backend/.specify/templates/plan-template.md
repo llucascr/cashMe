@@ -37,7 +37,7 @@
 
 | Princípio | Atende? | Observação |
 |-----------|---------|------------|
-| I. Dinheiro é `long` em centavos | ✅ / ❌ | [...] |
+| I. Dinheiro é `BigDecimal` | ✅ / ❌ | [...] |
 | II. Datas sem hora e um relógio só | ✅ / ❌ | [...] |
 | III. As regras de cálculo moram na API | ✅ / ❌ | [...] |
 | IV. Cada usuário só vê os próprios dados | ✅ / ❌ | [...] |
@@ -124,11 +124,11 @@ backend/src/test/java/com/cashme/
 
 ### Valores esperados (conta à mão)
 
-<!-- Escritos antes de qualquer código (constitution, "Conta à mão antes do código"). Em centavos. -->
+<!-- Escritos antes de qualquer código (constitution, "Conta à mão antes do código"). Em reais, com duas casas. -->
 
 | Caso | Entrada | Esperado | História |
 |------|---------|----------|----------|
-| [Ex.: compra no dia do fechamento] | [compra de 10000 em 03/12, fechamento dia 3] | [fatura de 2027-01] | US-01 |
+| [Ex.: compra no dia do fechamento] | [compra de R$ 100,00 em 03/12, fechamento dia 3] | [fatura de 2027-01] | US-01 |
 
 ### Testes
 

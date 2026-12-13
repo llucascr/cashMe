@@ -6,9 +6,11 @@ Vale para tudo que está em `backend/`. O `web/` e o `ios/` consomem a API, mas 
 
 ## Princípios
 
-### I. Dinheiro é `long` em centavos
+### I. Dinheiro é `BigDecimal`
 
-Todo valor monetário é um `long` em centavos, e o nome do campo termina em `Cents` (`amountCents`, `initialBalanceCents`). `double`, `float` e `BigDecimal` nunca representam dinheiro. Quando um valor precisa ser dividido (parcelas, diário disponível), o plano diz para onde vão os centavos que sobram.
+Todo valor monetário é um `BigDecimal` em reais, com duas casas decimais (`new BigDecimal("12.90")` ou `BigDecimal.valueOf(1290, 2)`). `double` e `float` nunca representam dinheiro. `long` em centavos só aparece onde for necessário (por exemplo, uma conta inteira que precisa repartir centavos) e fica isolado no método que precisa dele, sem sair para entidades, DTOs ou o banco. Toda divisão declara o `RoundingMode`, e o plano diz para onde vão os centavos que sobram (parcelas, diário disponível). Valores se comparam com `compareTo`, nunca com `equals`.
+
+O código escrito antes desta constitution ainda usa `long` em centavos. A troca para `BigDecimal` é a spec `001-dinheiro-bigdecimal`; até ela terminar, código novo já segue este princípio.
 
 ### II. Datas sem hora e um relógio só
 
@@ -65,7 +67,7 @@ Toda mudança precisa passar em `mvn test` (o banco sobe com `docker compose up 
 
 Em finanças, um teste só vale se o valor esperado estiver certo. Por isso:
 
-- Em cada história do `tasks.md`, a primeira tarefa registra no `plan.md` (seção "Estratégia de testes") os valores esperados, calculados à mão e em centavos, para os casos que a história muda ou cria: datas, saldos, faturas, parcelas.
+- Em cada história do `tasks.md`, a primeira tarefa registra no `plan.md` (seção "Estratégia de testes") os valores esperados, calculados à mão e em reais com duas casas, para os casos que a história muda ou cria: datas, saldos, faturas, parcelas.
 - A tarefa seguinte escreve os testes com esses valores, e eles precisam falhar antes da implementação.
 - A última tarefa de cada história roda `mvn test` e confere que tudo passa, inclusive os testes que já existiam.
 

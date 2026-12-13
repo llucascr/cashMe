@@ -36,7 +36,7 @@ Spring Boot 4, Java 21, pacote `com.cashme`, uma pasta por domínio com `control
   - `tag`: etiquetas dos lançamentos.
   - `importer`: importação de planilha (`SpreadsheetParser` com Apache POI), com prévia e confirmação.
 - **Comum:** `common/` tem `BusinessException` (422), `NotFoundException` (404), `UnauthorizedException` (401), o `GlobalExceptionHandler` com `ProblemDetail`, `Months` (competência AAAA-MM) e `TimeConfig` (o `Clock` único). `security/` tem o `SecurityConfig` (JWT, rotas públicas em `/api/auth/**` e no Swagger), `CurrentUser.id()` e o OpenAPI.
-- **Banco:** esquema só por Flyway em `src/main/resources/db/migration/` (`V1__init.sql`, `V2__visual_fields.sql`, `V3__charged_card.sql`); o Hibernate só valida. Valores em centavos (`bigint`), datas sem hora.
+- **Banco:** esquema só por Flyway em `src/main/resources/db/migration/` (`V1__init.sql`, `V2__visual_fields.sql`, `V3__charged_card.sql`); o Hibernate só valida. Hoje os valores ainda estão em centavos (`bigint` no banco, `long` no Java); a constitution pede `BigDecimal`, e a troca é a spec `001-dinheiro-bigdecimal`. Datas sem hora.
 - **Testes:** `ApiFlowTest` e `ImportFlowTest` passam pela API com MockMvc contra o `cashme_test`, com o relógio parado num `Clock` `@Primary`. `InvoiceCalendarTest` e `SpreadsheetParserTest` são unitários.
 
 ## Desenvolvimento guiado por especificação (SDD)
