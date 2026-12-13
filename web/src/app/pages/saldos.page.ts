@@ -4,9 +4,9 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ApiService, errorMessage } from '../api.service';
 import {
   addMonths, compact, daysInMonth, firstDay, isWeekend, lastDay, longDate, money, monthShort, monthShortYear, monthTitle,
-  dayMonth, monthName, parseCents, weekdayShort,
+  dayMonth, monthName, MONTHS, parseCents, weekdayShort,
 } from '../fmt';
-import { MovementRequest, Projection } from '../models';
+import { Card, Movement, MovementRequest, Projection } from '../models';
 import { Category, Entry, MovementChange, Store } from '../store';
 import { Dialogs } from '../ui';
 import { Tom, tomDoSaldo, tonsPorDia } from '../tom';
@@ -26,6 +26,16 @@ interface Row {
   /** botão de descrição de cada coluna: só nas células com lançamentos (faturas não) */
   notas?: Record<string, { tem: boolean; dica: string }>;
 }
+
+/** Um lançamento no popup da célula; sem `entry` é um novo, a criar ao salvar. */
+interface ItemCelula { id: string; entry: Entry | null; valor: string; texto: string; apagado: boolean; fatura: boolean }
+interface Celula {
+  day: string; cat: Category; titulo: string; data: string; saldo: number | null; legenda: string; adicionar: string;
+  cor: string; corSuave: string; simbolo: string; itens: ItemCelula[];
+}
+const PLURAL: Record<Category, string> = { entrada: 'Entradas', saida: 'Saídas', diario: 'Diários', economia: 'Economias', cartao: 'Cartão', neutro: 'Transferências' };
+const SINGULAR: Record<Category, string> = { entrada: 'entrada', saida: 'saída', diario: 'diário', economia: 'economia', cartao: 'compra no cartão', neutro: 'transferência' };
+const SIMBOLO: Record<Category, string> = { entrada: '+', saida: '−', diario: 'd', economia: 'r', cartao: 'c', neutro: '⇄' };
 
 /** Nomes que a planilha dá sozinha quando o lançamento é criado sem descrição. */
 const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'Compra no cartão', 'Transferência']);
@@ -148,35 +158,15 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
                   </span>
                 } @else if (editing()?.day === r.key && editing()?.cat === c.key) {
                   <span class="col celula-box">
-                    @if (editing()!.items.length <= 1) {
-                      <input class="celula" [value]="editing()!.initial" [disabled]="saving()" [attr.aria-label]="c.label + ' em ' + r.key"
-                        (keydown.enter)="commit($any($event.target).value)" (keydown.escape)="cancel()"
-                        (blur)="commit($any($event.target).value)" />
-                    } @else {
-                      <span class="pop-fundo" (click)="cancel()"></span>
-                      <span class="pop" (keydown.escape)="cancel()">
-                        @for (it of editing()!.items; track it.key) {
-                          <span class="pop-linha">
-                            <small [title]="it.title">{{ it.title }}</small>
-                            <input class="celula" [value]="amount(it)" [disabled]="saving()" [attr.aria-label]="it.title"
-                              (keydown.enter)="saveItem(it, $any($event.target).value)" (change)="saveItem(it, $any($event.target).value)" />
-                            <button class="x" (click)="remove(it)" [disabled]="saving()" [attr.aria-label]="'Apagar ' + it.title">✕</button>
-                          </span>
-                        }
-                        <span class="pop-linha">
-                          <small>novo</small>
-                          <input class="celula" value="" [disabled]="saving()" aria-label="novo valor"
-                            (keydown.enter)="addItem($any($event.target).value)" (change)="addItem($any($event.target).value)" />
-                          <button class="x" (click)="cancel()" aria-label="Fechar">✓</button>
-                        </span>
-                      </span>
-                    }
+                    <input class="celula" value="" [disabled]="saving()" [attr.aria-label]="c.label + ' em ' + r.key"
+                      (keydown.enter)="commit($any($event.target).value)" (keydown.escape)="cancel()"
+                      (blur)="commit($any($event.target).value)" />
                   </span>
                 } @else {
                   <span class="col" [class.vazio]="!r.values[c.key]" [class.verde]="c.key === 'entrada' && r.values[c.key] > 0">
                     @if (r.notas?.[c.key]; as n) {
                       <button class="nota" [class.tem]="n.tem" [title]="n.dica" [attr.aria-label]="'Descrição: ' + n.dica"
-                        (click)="abrirNota(r.key, c.key)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6A1.5 1.5 0 0 1 13 11.5H7.2L4.3 13.8a.5.5 0 0 1-.8-.4v-1.9H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path class="linhas" d="M4.8 5.8h6.4M4.8 8.2h4.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
+                        (click)="abrirCelula(r.key, c.key, true)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6A1.5 1.5 0 0 1 13 11.5H7.2L4.3 13.8a.5.5 0 0 1-.8-.4v-1.9H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path class="linhas" d="M4.8 5.8h6.4M4.8 8.2h4.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
                     }
                     @if (mode() !== 'mensal') {
                       <span class="editavel" role="button" tabindex="0" (click)="edit(r.key, c.key)" (keydown.enter)="edit(r.key, c.key)">
@@ -229,24 +219,53 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
         </div>
       </div>
     </div>
-    @if (nota(); as n) {
-      <div class="fundo-dialogo" (click)="fecharNota()">
-        <form class="dialogo" (click)="$event.stopPropagation()" (keydown.escape)="fecharNota()" (ngSubmit)="salvarNota()">
+    @if (celula(); as d) {
+      <div class="fundo-dialogo" (click)="fecharCelula()">
+        <form class="dialogo largo celula-pop" (click)="$event.stopPropagation()" (keydown.escape)="fecharCelula()" (ngSubmit)="salvarCelula()"
+          role="dialog" [attr.aria-label]="d.titulo">
           <div class="topo">
-            <h2>Descrição</h2><span class="spacer"></span>
-            <button type="button" class="fechar" (click)="fecharNota()" aria-label="Fechar">✕</button>
+            <h2>{{ d.titulo }}</h2><span class="spacer"></span>
+            <button type="button" class="fechar" (click)="fecharCelula()" aria-label="Fechar">✕</button>
           </div>
-          <p class="nota-sub">{{ n.rotulo }}</p>
-          @for (it of n.itens; track it.entry.key; let i = $index) {
-            <label class="campo">
-              <span>{{ n.itens.length > 1 ? money(it.entry.signedCents) + ' · ' + it.entry.subtitle : it.entry.subtitle }}</span>
-              <textarea class="nota-texto" rows="3" maxlength="200" [value]="it.texto" placeholder="Ex.: aluguel de dezembro"
-                [attr.aria-label]="'Descrição de ' + money(it.entry.signedCents)"
-                (input)="it.texto = $any($event.target).value" (keydown.enter)="enterNota($event)"></textarea>
-            </label>
-          }
+          <div class="dia-cab">
+            <b>{{ d.data }}</b>
+            @if (d.saldo !== null) { <small [class.neg]="d.saldo < 0">Saldo no fim do dia: {{ money(d.saldo) }}</small> }
+          </div>
+          <div class="dia-legenda"><span>{{ d.legenda }}</span><span>{{ contaItens(d) }}</span></div>
+          <div class="dia-lista">
+            @for (it of d.itens; track it.id) {
+              <div class="dia-item" [class.apagado]="it.apagado" [class.novo]="!it.entry">
+                <span class="dia-icone" [style.color]="d.cor" [style.background]="d.corSuave">{{ d.simbolo }}</span>
+                <div class="dia-textos">
+                  <textarea class="dia-desc" rows="1" maxlength="200" [value]="it.texto" [disabled]="it.apagado"
+                    [placeholder]="it.entry ? 'Adicionar descrição' : 'Descrição (opcional)'" [attr.aria-label]="'Descrição'"
+                    (input)="it.texto = $any($event.target).value; ajustarAltura($any($event.target))" (keydown.enter)="enterCelula($event)"></textarea>
+                  @if (it.entry) {
+                    <small>{{ it.entry.subtitle }}</small>
+                  } @else if (d.cat === 'cartao') {
+                    <span class="dia-fatura" role="group" aria-label="Jogar para o fechamento do cartão?">
+                      <button type="button" [class.ativo]="it.fatura" (click)="escolherFatura(it, true)">Na fatura</button>
+                      <button type="button" [class.ativo]="!it.fatura" (click)="escolherFatura(it, false)">Sai da conta no dia</button>
+                    </span>
+                  } @else {
+                    <small>novo lançamento</small>
+                  }
+                </div>
+                <input class="dia-valor" inputmode="decimal" autocomplete="off" placeholder="0,00" [value]="it.valor" [disabled]="it.apagado"
+                  [attr.aria-label]="'Valor'" (input)="it.valor = $any($event.target).value" (keydown.enter)="enterCelula($event)" />
+                @if (it.apagado) {
+                  <button type="button" class="dia-desfazer" (click)="apagarItem(it, false)">Desfazer</button>
+                } @else {
+                  <button type="button" class="dia-apagar" (click)="apagarItem(it, true)" [attr.aria-label]="'Apagar ' + (it.texto || 'lançamento')">
+                    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 4h11M6.5 4V2.8h3V4M4 4l.7 9.2h6.6L12 4M6.8 6.5v4.5M9.2 6.5v4.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </button>
+                }
+              </div>
+            }
+          </div>
+          <button type="button" class="dia-adicionar" (click)="novoItem()"><span aria-hidden="true">+</span> {{ d.adicionar }}</button>
           <div class="acoes">
-            <button type="button" class="btn secundario" (click)="fecharNota()">Cancelar</button>
+            <button type="button" class="btn secundario" (click)="fecharCelula()">Cancelar</button>
             <button type="submit" class="btn primario">Salvar</button>
           </div>
         </form>
@@ -316,9 +335,6 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
     .pop { position: absolute; right: -6px; top: -8px; z-index: 30; display: flex; flex-direction: column; gap: 6px; padding: 8px;
       background: var(--superficie); border: 1px solid var(--borda); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.12); }
     .pop-fundo { position: fixed; inset: 0; z-index: 29; }
-    .pop-linha { display: flex; align-items: center; gap: 6px; }
-    .pop-linha small { width: 110px; font-family: var(--sans); font-size: 12px; color: var(--texto-suave); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .pop-linha .celula { margin: 0; }
     .celula.fixa { display: inline-flex; align-items: center; justify-content: flex-end; }
     .pop.pergunta { width: 260px; top: 34px; gap: 8px; padding: 12px; text-align: left; white-space: normal; font-family: var(--sans); }
     .pop.pergunta b { font-size: 13px; font-weight: 600; color: var(--texto); }
@@ -327,8 +343,6 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
     .pop-botoes button { height: 30px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600; border: 1px solid var(--borda); background: var(--superficie); color: var(--texto); }
     .pop-botoes .sim { background: var(--marca); border-color: var(--marca); color: #fff; }
     .pop-botoes button:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
-    .x { border: 0; background: none; padding: 0 2px; font-size: 12px; color: var(--texto-apagado); }
-    .x:hover { color: var(--negativo); }
     .linha .col:has(.nota) { gap: 6px; }
     .nota { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--texto-apagado);
       display: inline-flex; align-items: center; justify-content: center; opacity: .55; }
@@ -338,10 +352,43 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
     .nota:hover, .nota:focus-visible { opacity: 1; background: var(--superficie-sutil); color: var(--texto); outline: 0; }
     .nota.tem { opacity: 1; color: var(--marca); }
     .nota.tem :is(.linhas) { opacity: 1; }
-    .nota-sub { margin-top: -10px; font-size: 13px; color: var(--texto-suave); }
-    .nota-texto { width: 100%; resize: vertical; min-height: 64px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--borda);
-      background: var(--superficie); font-family: var(--sans); font-size: 14px; outline: 0; }
-    .nota-texto:focus { border: 1.5px solid var(--marca); padding: 9.5px 11.5px; }
+    /* Popup de uma célula com lançamentos: a lista do dia, como no iOS, com descrição e valor editáveis. */
+    .celula-pop { gap: 14px; }
+    .dia-cab { display: flex; flex-direction: column; gap: 2px; margin-top: -6px; }
+    .dia-cab b { font-weight: 600; font-size: 16px; }
+    .dia-cab small { font-size: 13px; color: var(--texto-suave); }
+    .dia-cab small.neg { color: var(--negativo); }
+    .dia-legenda { display: flex; justify-content: space-between; font-weight: 600; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--texto-suave); }
+    .dia-lista { display: flex; flex-direction: column; border: 1px solid var(--borda); border-radius: 14px; overflow: hidden; max-height: 52vh; overflow-y: auto; }
+    .dia-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 10px 10px 12px; }
+    .dia-item + .dia-item { border-top: 1px solid var(--borda); }
+    .dia-item.novo { background: var(--superficie-sutil); }
+    .dia-icone { flex: none; width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
+      font-family: var(--num); font-weight: 600; font-size: 15px; margin-top: 1px; }
+    .dia-textos { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .dia-desc { width: 100%; resize: none; overflow: hidden; border: 1px solid transparent; border-radius: 8px; padding: 5px 7px; margin: -1px 0 0 -8px;
+      background: none; font-family: var(--sans); font-size: 15px; font-weight: 500; line-height: 1.35; color: var(--texto); outline: 0; }
+    .dia-desc::placeholder { color: var(--texto-apagado); font-weight: 400; }
+    .dia-desc:hover { border-color: var(--borda); }
+    .dia-desc:focus { border-color: var(--marca); background: var(--superficie); }
+    .dia-textos small { font-size: 12px; color: var(--texto-suave); padding-left: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dia-valor { flex: none; width: 112px; height: 32px; text-align: right; font-family: var(--num); font-size: 14px; font-weight: 600;
+      border: 1px solid var(--borda); border-radius: 8px; padding: 0 8px; outline: 0; background: var(--superficie); color: var(--texto); }
+    .dia-valor:focus { border-color: var(--marca); box-shadow: 0 0 0 1px var(--marca); }
+    .dia-apagar { flex: none; width: 30px; height: 32px; border: 0; border-radius: 8px; background: none; padding: 0; color: var(--texto-apagado);
+      display: flex; align-items: center; justify-content: center; }
+    .dia-apagar:hover, .dia-apagar:focus-visible { color: var(--negativo); background: var(--negativo-suave); outline: 0; }
+    .dia-desfazer { flex: none; height: 32px; border: 0; background: none; padding: 0 4px; font-size: 12px; font-weight: 600; color: var(--marca); }
+    .dia-item.apagado .dia-desc, .dia-item.apagado .dia-valor { text-decoration: line-through; color: var(--texto-apagado); background: none; }
+    .dia-item.apagado .dia-icone, .dia-item.apagado small { opacity: .5; }
+    .dia-fatura { display: flex; gap: 4px; margin-top: 2px; }
+    .dia-fatura button { height: 24px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--borda); background: var(--superficie);
+      font-size: 12px; font-weight: 500; color: var(--texto-suave); }
+    .dia-fatura button.ativo { border-color: var(--marca); background: var(--marca-suave); color: var(--marca); font-weight: 600; }
+    .dia-adicionar { height: 44px; border: 1px dashed var(--marca); border-radius: 12px; background: var(--marca-suave); color: var(--marca);
+      font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .dia-adicionar span { font-size: 18px; font-weight: 500; line-height: 1; }
+    .dia-adicionar:hover { background: #d6ebe2; }
     .aviso { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 40; padding: 10px 16px; border-radius: 10px;
       background: var(--texto); color: #fff; font-size: 13px; box-shadow: 0 12px 32px rgba(0,0,0,.18); }
     .aviso.erro { background: var(--negativo); }
@@ -536,7 +583,9 @@ export class SaldosPage {
   });
 
   // ---------- Descrição dos lançamentos (botão de comentário ao lado do valor) ----------
-  protected readonly nota = signal<{ rotulo: string; itens: { entry: Entry; texto: string }[] } | null>(null);
+  /** Popup de uma célula com lançamentos: cada um com descrição e valor editáveis, mais os novos a lançar. */
+  protected readonly celula = signal<Celula | null>(null);
+  private novos = 0;
 
   /** O texto que o usuário deu ao lançamento; os nomes automáticos ("Saída", "Entrada"...) contam como sem descrição. */
   private textoNota(e: Entry): string {
@@ -566,48 +615,157 @@ export class SaldosPage {
     return out;
   }
 
-  abrirNota(day: string, cat: Category) {
+  /** Abre o popup da célula (como a tela do dia no iOS): todos os lançamentos dela, com descrição inteira e valor editáveis. */
+  abrirCelula(day: string, cat: Category, descricao = false) {
     const items = this.cellItems(day, cat);
     if (!this.editaveis(items)) return;
     const col = COLS.find((c) => c.key === cat)!;
+    const { m, d } = { m: Number(day.slice(5, 7)), d: Number(day.slice(8, 10)) };
+    const semana = longDate(day).split(',')[0].replace('-feira', '');
     this.editing.set(null);
-    this.nota.set({
-      rotulo: `${col.label.charAt(0).toUpperCase() + col.label.slice(1)} · ${longDate(day).toLowerCase()}`,
-      itens: items.map((entry) => ({ entry, texto: this.textoNota(entry) })),
+    this.celula.set({
+      day, cat,
+      titulo: `${PLURAL[cat]} · dia ${d}`,
+      data: `${day === this.store.todayIso() ? 'Hoje' : semana}, ${d} de ${MONTHS[m - 1]}`,
+      saldo: this.balances().get(day) ?? null,
+      legenda: `${PLURAL[cat]} deste dia`,
+      adicionar: `Adicionar ${SINGULAR[cat]} neste dia`,
+      cor: col.color, corSuave: col.color.replace(')', '-suave)'), simbolo: SIMBOLO[cat],
+      itens: items.map((entry) => ({ id: entry.key, entry, valor: this.amount(entry), texto: this.textoNota(entry), apagado: false, fatura: true })),
     });
-    setTimeout(() => document.querySelector<HTMLTextAreaElement>('textarea.nota-texto')?.focus());
+    setTimeout(() => {
+      document.querySelectorAll<HTMLTextAreaElement>('textarea.dia-desc').forEach((t) => this.ajustarAltura(t));
+      if (descricao) {
+        const t = document.querySelector<HTMLTextAreaElement>('textarea.dia-desc');
+        t?.focus();
+        t?.setSelectionRange(t.value.length, t.value.length);
+      } else {
+        document.querySelector<HTMLInputElement>('input.dia-valor')?.select();
+      }
+    });
   }
 
-  fecharNota() { this.nota.set(null); }
+  fecharCelula() { this.celula.set(null); }
 
-  /** Enter salva; Shift+Enter pula linha. */
-  enterNota(ev: Event) {
+  protected contaItens(d: Celula) { return d.itens.filter((it) => !it.apagado).length; }
+
+  /** A descrição cresce com o texto, para aparecer inteira. */
+  protected ajustarAltura(t: HTMLTextAreaElement) {
+    t.style.height = 'auto';
+    t.style.height = t.scrollHeight + 2 + 'px';
+  }
+
+  novoItem() {
+    const d = this.celula();
+    if (!d) return;
+    this.celula.set({ ...d, itens: [...d.itens, { id: `novo-${++this.novos}`, entry: null, valor: '', texto: '', apagado: false, fatura: true }] });
+    setTimeout(() => {
+      const campo = document.querySelector<HTMLInputElement>('.dia-lista .dia-item:last-child input.dia-valor');
+      campo?.scrollIntoView({ block: 'nearest' });
+      campo?.focus();
+    });
+  }
+
+  /** Apagar marca o lançamento (some ao salvar, dá para desfazer); um novo ainda não salvo só sai da lista. */
+  apagarItem(it: ItemCelula, apagar: boolean) {
+    const d = this.celula();
+    if (!d) return;
+    if (!it.entry && apagar) return this.celula.set({ ...d, itens: d.itens.filter((x) => x !== it) });
+    it.apagado = apagar;
+    this.celula.set({ ...d });
+  }
+
+  escolherFatura(it: ItemCelula, fatura: boolean) {
+    const d = this.celula();
+    if (!d) return;
+    it.fatura = fatura;
+    this.celula.set({ ...d });
+  }
+
+  /** Enter salva; Shift+Enter pula linha na descrição. */
+  enterCelula(ev: Event) {
     if ((ev as KeyboardEvent).shiftKey) return;
     ev.preventDefault();
-    this.salvarNota();
+    this.salvarCelula();
   }
 
-  async salvarNota() {
-    const n = this.nota();
-    if (!n) return;
-    const mudou = n.itens.filter((it) => it.texto.trim() !== this.textoNota(it.entry));
-    if (mudou.some((it) => this.store.isDraft(it.entry.movement!))) return this.toast('Ainda salvando este valor, tente de novo em um instante', true);
-    this.nota.set(null);
-    for (const it of mudou) {
-      const m = it.entry.movement!;
+  private centavos(raw: string): number | null {
+    const cents = parseCents(raw.trim().replace('−', '-'));
+    return !cents || Number.isNaN(cents) ? null : cents;
+  }
+
+  /** Grava tudo o que mudou no popup: valores, descrições, apagados e novos. */
+  async salvarCelula() {
+    const d = this.celula();
+    if (!d || this.saving()) return;
+    const changes: MovementChange<Movement[] | Movement>[] = [];
+    for (const it of d.itens) {
+      const e = it.entry;
+      const raw = it.valor.trim();
+      if (!e) {
+        if (!raw && !it.texto.trim()) continue;
+        const cents = this.centavos(raw);
+        if (cents === null) return this.toast(raw ? 'Valor inválido' : 'Informe o valor do lançamento novo', true);
+        const description = it.texto.trim().slice(0, 200) || null;
+        let body: MovementRequest | null;
+        if (d.cat === 'cartao') {
+          const card = this.store.cards().find((c) => !c.archived);
+          if (!card) return this.toast('Cadastre um cartão antes', true);
+          body = this.corpoCartao(card, d.day, cents, description, it.fatura);
+        } else {
+          body = await this.newBody(d.day, d.cat, cents, description);
+        }
+        if (!body) return;
+        const b = body;
+        changes.push({ add: [this.store.draft(b)], write: () => this.api.createMovement(b), confirmed: (list) => list as Movement[] });
+        continue;
+      }
+      const m = e.movement!;
+      if (it.apagado || !raw) {
+        if (this.store.isDraft(m)) return this.toast('Ainda salvando este valor, tente de novo em um instante', true);
+        changes.push({ remove: [m], write: () => this.api.deleteMovement(m.id).then(() => []), confirmed: () => [] });
+        continue;
+      }
+      const cents = this.centavos(raw);
+      if (cents === null) return this.toast('Valor inválido', true);
+      const original = this.centavos(this.amount(e))!;
+      const texto = it.texto.trim().slice(0, 200);
+      const textoMudou = texto !== this.textoNota(e);
+      if (cents === original && !textoMudou) continue;
+      if (this.store.isDraft(m)) return this.toast('Ainda salvando este valor, tente de novo em um instante', true);
       // sem descrição volta ao nome automático (a API exige um nome)
-      const description = it.texto.trim().slice(0, 200) || this.nomePadrao(it.entry);
-      const body: MovementRequest = {
-        kind: m.kind, status: m.status, amountCents: m.amountCents, occurredOn: m.occurredOn, description,
-        accountId: m.accountId, cardId: m.cardId, destinationAccountId: m.destinationAccountId, tagIds: m.tagIds,
-      };
-      await this.run({
+      const body = this.corpoEditado(e, cents, textoMudou ? texto || this.nomePadrao(e) : m.description ?? this.nomePadrao(e));
+      changes.push({
         remove: [m], add: [this.store.draft(body, m)],
         write: () => this.api.updateMovement(m.id, body),
-        confirmed: (updated) => [updated],
-      }, true);
+        confirmed: (updated) => [updated as Movement],
+      });
     }
-    if (mudou.length) this.toast(mudou.every((it) => it.texto.trim()) ? 'Descrição salva' : 'Descrição apagada', false);
+    this.celula.set(null);
+    if (!changes.length) return;
+    let ok = 0;
+    for (const change of changes) if ((await this.run(change, true)) !== undefined) ok++;
+    if (ok === changes.length) this.toast(ok === 1 ? 'Alteração salva' : `${ok} alterações salvas`, false);
+  }
+
+  /** O lançamento com o valor e a descrição novos; em economias, valor negativo vira resgate (da reserva para a conta). */
+  private corpoEditado(e: Entry, cents: number, description: string): MovementRequest {
+    const m = e.movement!;
+    let accountId = m.accountId;
+    let destinationAccountId = m.destinationAccountId;
+    if (m.kind === 'TRANSFER' && (cents < 0) !== (e.signedCents > 0)) [accountId, destinationAccountId] = [destinationAccountId, accountId];
+    return {
+      kind: m.kind, status: m.status, amountCents: Math.abs(cents), occurredOn: m.occurredOn,
+      description, accountId, cardId: m.cardId, destinationAccountId, tagIds: m.tagIds, chargedCardId: m.chargedCardId ?? null,
+    };
+  }
+
+  /** Compra no cartão: na fatura (sai da conta quando ela vence) ou cobrada da conta do cartão no próprio dia. */
+  private corpoCartao(card: Card, day: string, cents: number, description: string | null, fechamento: boolean): MovementRequest {
+    const base = { amountCents: Math.abs(cents), occurredOn: day, tagIds: [] as string[] };
+    return fechamento
+      ? { ...base, kind: 'EXPENSE', cardId: card.id, description: description ?? 'Compra no cartão' }
+      : { ...base, kind: 'EXPENSE', accountId: card.paymentAccountId, chargedCardId: card.id, description: description ?? (/^cart[aã]o/i.test(card.name) ? `Compra no ${card.name}` : `Compra no cartão ${card.name}`) };
   }
 
   private nomePadrao(e: Entry): string {
@@ -649,25 +807,20 @@ export class SaldosPage {
       if (cardId) this.dialogs.invoice.set(cardId);
       return;
     }
-    this.editing.set({ day, cat, items, initial: items.length === 1 ? this.amount(items[0]) : '' });
+    if (items.length) return this.abrirCelula(day, cat);
+    this.editing.set({ day, cat, items, initial: '' });
     setTimeout(() => document.querySelector<HTMLInputElement>('input.celula')?.select());
   }
 
   cancel() { this.editing.set(null); this.pergunta.set(null); }
 
-  /** Campo único: célula vazia cria, célula com um lançamento edita; apagar o valor apaga o lançamento. */
+  /** Campo da célula vazia: o valor (e, opcionalmente, a descrição depois dele) cria o lançamento. */
   async commit(text: string) {
     const cell = this.editing();
     if (!cell || this.saving() || this.pergunta()) return;
     const raw = (text ?? '').trim();
-    const item = cell.items[0];
-    if (!item) {
-      if (!raw) return this.cancel();
-      return this.addItem(raw, true);
-    }
-    if (!raw) return this.remove(item, true);
-    if (raw === cell.initial) return this.cancel();
-    return this.saveItem(item, raw, true);
+    if (!raw) return this.cancel();
+    return this.addItem(raw, true);
   }
 
   private parse(raw: string): { cents: number; description: string | null } | null {
@@ -675,37 +828,6 @@ export class SaldosPage {
     const cents = match ? parseCents(match[1].replace('−', '-').replace(/\s/g, '')) : NaN;
     if (!match || !cents || Number.isNaN(cents)) return null;
     return { cents, description: match[2].trim() || null };
-  }
-
-  async saveItem(e: Entry, raw: string, close = false) {
-    const m = e.movement;
-    if (!m || this.saving()) return;
-    if (!raw.trim()) return this.remove(e, close);
-    const v = this.parse(raw);
-    if (!v) return this.toast('Valor inválido', true);
-    let accountId = m.accountId;
-    let destinationAccountId = m.destinationAccountId;
-    // economias: valor negativo é resgate (da reserva para a conta)
-    if (m.kind === 'TRANSFER' && (v.cents < 0) !== (e.signedCents > 0)) [accountId, destinationAccountId] = [destinationAccountId, accountId];
-    if (Math.abs(v.cents) === m.amountCents && accountId === m.accountId && !v.description) return close ? this.cancel() : undefined;
-    if (this.store.isDraft(m)) return this.toast('Ainda salvando este valor, tente de novo em um instante', true);
-    const body: MovementRequest = {
-      kind: m.kind, status: m.status, amountCents: Math.abs(v.cents), occurredOn: m.occurredOn,
-      description: v.description ?? m.description, accountId, cardId: m.cardId, destinationAccountId, tagIds: m.tagIds,
-      chargedCardId: m.chargedCardId ?? null,
-    };
-    await this.run({
-      remove: [m], add: [this.store.draft(body, m)],
-      write: () => this.api.updateMovement(m.id, body),
-      confirmed: (updated) => [updated],
-    }, close);
-  }
-
-  async remove(e: Entry, close = false) {
-    const m = e.movement;
-    if (!m || this.saving()) return;
-    if (this.store.isDraft(m)) return this.toast('Ainda salvando este valor, tente de novo em um instante', true);
-    await this.run({ remove: [m], write: () => this.api.deleteMovement(m.id), confirmed: () => [] }, close);
   }
 
   async addItem(raw: string, close = false) {
@@ -737,10 +859,7 @@ export class SaldosPage {
     this.pergunta.set(null);
     const card = this.store.cards().find((c) => !c.archived);
     if (!card) return this.toast('Cadastre um cartão antes', true);
-    const base = { amountCents: Math.abs(p.cents), occurredOn: p.day, tagIds: [] as string[] };
-    const body: MovementRequest = fechamento
-      ? { ...base, kind: 'EXPENSE', cardId: card.id, description: p.description ?? 'Compra no cartão' }
-      : { ...base, kind: 'EXPENSE', accountId: card.paymentAccountId, chargedCardId: card.id, description: p.description ?? (/^cart[aã]o/i.test(card.name) ? `Compra no ${card.name}` : `Compra no cartão ${card.name}`) };
+    const body = this.corpoCartao(card, p.day, p.cents, p.description, fechamento);
     const created = await this.run({
       add: [this.store.draft(body)],
       write: () => this.api.createMovement(body),
@@ -792,12 +911,7 @@ export class SaldosPage {
    */
   private async run<T>(change: MovementChange<T>, close: boolean): Promise<T | undefined> {
     const done = this.store.mutate({ ...change, refresh: () => this.refreshProjection() });
-    const cell = this.editing();
-    if (close || !cell) this.editing.set(null);
-    else {
-      const items = this.cellItems(cell.day, cell.cat);
-      this.editing.set(items.length > 1 ? { ...cell, items } : null);
-    }
+    if (close) this.editing.set(null);
     try {
       return await done;
     } catch (e) {
