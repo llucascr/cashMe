@@ -8,7 +8,7 @@ Vale para tudo que está em `backend/`. O `web/` e o `ios/` consomem a API, mas 
 
 ### I. Dinheiro é `BigDecimal`
 
-Todo valor monetário é um `BigDecimal` em reais, com duas casas decimais (`new BigDecimal("12.90")` ou `BigDecimal.valueOf(1290, 2)`). `double` e `float` nunca representam dinheiro. `long` em centavos só aparece onde for necessário (por exemplo, uma conta inteira que precisa repartir centavos) e fica isolado no método que precisa dele, sem sair para entidades, DTOs ou o banco. Toda divisão declara o `RoundingMode`, e o plano diz para onde vão os centavos que sobram (parcelas, diário disponível). Valores se comparam com `compareTo`, nunca com `equals`.
+Todo valor monetário é um `BigDecimal` em reais, com duas casas decimais (`new BigDecimal("12.90")` ou `BigDecimal.valueOf(1290, 2)`). `double` e `float` nunca representam dinheiro. `long` em centavos só aparece em dois lugares: nos DTOs da API, porque o contrato com o web e o iOS é em centavos (campos `...Cents`), com a conversão feita só na entrada e na saída; e dentro de um método que precise repartir centavos, sem sair dele. Entidades, regras de negócio e o banco nunca guardam centavos. Toda divisão declara o `RoundingMode`, e o plano diz para onde vão os centavos que sobram (parcelas, diário disponível). Valores se comparam com `compareTo`, nunca com `equals`.
 
 O código escrito antes desta constitution ainda usa `long` em centavos. A troca para `BigDecimal` é a spec `001-dinheiro-bigdecimal`; até ela terminar, código novo já segue este princípio.
 
