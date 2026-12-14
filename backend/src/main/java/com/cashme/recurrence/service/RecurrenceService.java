@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.cashme.common.BusinessException;
+import com.cashme.common.Money;
 import com.cashme.common.NotFoundException;
 import com.cashme.movement.domain.entity.Movement;
 import com.cashme.movement.domain.enums.MovementStatus;
@@ -135,7 +136,7 @@ public class RecurrenceService {
             m.setUserId(r.getUserId());
             m.setKind(r.getKind());
             m.setStatus(MovementStatus.PLANNED);
-            m.setAmountCents(r.getAmountCents());
+            m.setAmount(r.getAmount());
             m.setOccurredOn(date);
             m.setDescription(r.getDescription());
             m.setRecurrenceId(r.getId());
@@ -161,7 +162,7 @@ public class RecurrenceService {
             throw new BusinessException("A data final é anterior à inicial");
         }
         r.setKind(req.kind());
-        r.setAmountCents(req.amountCents());
+        r.setAmount(req.amount());
         r.setDescription(req.description().trim());
         r.setFrequency(req.frequency());
         r.setIntervalCount((short) (req.intervalCount() == null ? 1 : req.intervalCount()));
@@ -194,7 +195,7 @@ public class RecurrenceService {
                 break;
             }
         }
-        return new RecurrenceResponse(r.getId(), r.getKind(), r.getAmountCents(), r.getDescription(),
+        return new RecurrenceResponse(r.getId(), r.getKind(), Money.toCents(r.getAmount()), r.getDescription(),
                 r.getAccountId(), r.getCardId(), r.getDestinationAccountId(), r.getFrequency(), r.getIntervalCount(),
                 r.getStartDate(), r.getEndDate(), r.getGeneratedUntil(), r.isActive(), Set.copyOf(r.getTagIds()),
                 next);

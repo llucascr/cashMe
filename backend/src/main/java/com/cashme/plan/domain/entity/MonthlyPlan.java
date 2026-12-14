@@ -1,11 +1,14 @@
 package com.cashme.plan.domain.entity;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+
+import com.cashme.common.Money;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -31,7 +34,8 @@ public class MonthlyPlan {
     /** Sempre o dia 1 do mês. */
     private LocalDate referenceMonth;
 
-    private long savingsGoalCents;
+    @Column(precision = 15, scale = 2)
+    private BigDecimal savingsGoal = Money.ZERO;
 
     @CreationTimestamp
     @Column(updatable = false)

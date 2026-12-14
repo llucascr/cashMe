@@ -1,5 +1,6 @@
 package com.cashme.recurrence.domain.entity;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashSet;
@@ -43,7 +44,8 @@ public class Recurrence {
     @Enumerated(EnumType.STRING)
     private MovementKind kind;
 
-    private long amountCents;
+    @Column(precision = 15, scale = 2)
+    private BigDecimal amount;
     private String description;
     private UUID accountId;
     private UUID cardId;

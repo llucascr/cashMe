@@ -1,9 +1,11 @@
 package com.cashme.movement.dtos;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
 
+import com.cashme.common.Money;
 import com.cashme.movement.domain.entity.Movement;
 import com.cashme.movement.domain.enums.MovementKind;
 import com.cashme.movement.domain.enums.MovementStatus;
@@ -36,6 +38,11 @@ public final class MovementDtos {
             Set<UUID> tagIds,
             @Min(1) @Max(120) Integer installments,
             UUID chargedCardId) {
+
+        /** Valor em reais (o contrato é em centavos). */
+        public BigDecimal amount() {
+            return Money.fromCents(amountCents);
+        }
     }
 
     /** Alteração de um lançamento (uma parcela ou ocorrência só). */
@@ -49,10 +56,20 @@ public final class MovementDtos {
             UUID destinationAccountId,
             Set<UUID> tagIds,
             UUID chargedCardId) {
+
+        /** Valor em reais (o contrato é em centavos). */
+        public BigDecimal amount() {
+            return Money.fromCents(amountCents);
+        }
     }
 
     /** Confirma um previsto; dá para ajustar valor e data na hora. */
     public record ConfirmRequest(@Positive Long amountCents, LocalDate occurredOn) {
+
+        /** Valor em reais, ou nulo para manter o previsto. */
+        public BigDecimal amount() {
+            return Money.fromCents(amountCents);
+        }
     }
 
     public record MovementResponse(UUID id, MovementKind kind, MovementStatus status, long amountCents,
@@ -61,7 +78,8 @@ public final class MovementDtos {
             Short installmentNumber, Short installmentsCount, Set<UUID> tagIds, UUID chargedCardId) {
 
         public static MovementResponse of(Movement m, Short installmentsCount) {
-            return new MovementResponse(m.getId(), m.getKind(), m.getStatus(), m.getAmountCents(), m.getOccurredOn(),
+            return new MovementResponse(m.getId(), m.getKind(), m.getStatus(), Money.toCents(m.getAmount()),
+                    m.getOccurredOn(),
                     m.getDescription(), m.getAccountId(), m.getCardId(), m.getInvoiceId(), m.getDestinationAccountId(),
                     m.getPaidInvoiceId(), m.getRecurrenceId(), m.getInstallmentGroupId(), m.getInstallmentNumber(),
                     installmentsCount, Set.copyOf(m.getTagIds()), m.getChargedCardId());

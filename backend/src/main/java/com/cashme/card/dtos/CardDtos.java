@@ -1,9 +1,11 @@
 package com.cashme.card.dtos;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
 import com.cashme.card.domain.enums.InvoiceStatus;
+import com.cashme.common.Money;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -28,6 +30,11 @@ public final class CardDtos {
             @Pattern(regexp = "\\d{4}") String lastDigits,
             @Pattern(regexp = "VIOLET|GREEN|GRAPHITE") String color,
             boolean virtual) {
+
+        /** Limite em reais (o contrato é em centavos). */
+        public BigDecimal limitAmount() {
+            return Money.fromCents(limitCents);
+        }
     }
 
     public record CardResponse(UUID id, String name, long limitCents, long availableLimitCents, int closingDay,

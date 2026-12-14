@@ -49,15 +49,15 @@
 
 ### Conta à mão primeiro
 
-- [ ] T006 [US-02] Conferir no plano (seção 9) os valores esperados da migração: 1290 → 12.90 e −5000 → −50.00 — `specs/001-dinheiro-bigdecimal/plan.md`
+- [x] T006 [US-02] Conferir no plano (seção 9) os valores esperados da migração: 1290 → 12.90 e −5000 → −50.00 — `specs/001-dinheiro-bigdecimal/plan.md`
 
 ### Implementação
 
-- [ ] T007 [US-02] Criar a migração: rename e `type numeric(15,2) using x / 100.0` das 7 colunas da seção 6 do plano (`credit_card.limit_cents` → `limit_amount`) — `src/main/resources/db/migration/V4__dinheiro_em_reais.sql`
-- [ ] T008 [P] [US-02] Trocar os campos das entidades para `BigDecimal` com `@Column(precision = 15, scale = 2)` e os nomes novos (`amount`, `totalAmount`, `initialBalance`, `goal`, `limitAmount`, `savingsGoal`) — `src/main/java/com/cashme/movement/domain/entity/Movement.java`, `.../movement/domain/entity/InstallmentGroup.java`, `.../recurrence/domain/entity/Recurrence.java`, `.../account/domain/entity/Account.java`, `.../card/domain/entity/CreditCard.java`, `.../plan/domain/entity/MonthlyPlan.java`
-- [ ] T009 [P] [US-03] DTOs: os de requisição ganham os métodos de conversão (`amount()`, `initialBalance()`, `goal()`, `limitAmount()`, `savingsGoal()`) com `Money.fromCents`; os de resposta convertem com `Money.toCents` nas fábricas (plano D-01). Os componentes dos records não mudam — `src/main/java/com/cashme/movement/dtos/MovementDtos.java`, `.../recurrence/dtos/RecurrenceDtos.java`, `.../account/dtos/AccountDtos.java`, `.../card/dtos/CardDtos.java`, `.../plan/controller/PlanController.java` (records `PlanRequest`/`PlanResponse`)
-- [ ] T010 [US-02] [US-03] Contas, cartões, faturas e plano do mês em `BigDecimal`: saldo por conta, total da fatura, limite usado e disponível, pagamento de fatura e meta do mês (plano D-05) — `src/main/java/com/cashme/account/controller/AccountController.java`, `.../card/controller/CardController.java`, `.../card/repository/InvoiceRepository.java`, `.../plan/controller/PlanController.java`
-- [ ] T011 [US-02] Recorrências em `BigDecimal` — `src/main/java/com/cashme/recurrence/service/RecurrenceService.java`
+- [x] T007 [US-02] Criar a migração: rename e `type numeric(15,2) using x / 100.0` das 7 colunas da seção 6 do plano (`credit_card.limit_cents` → `limit_amount`) — `src/main/resources/db/migration/V4__dinheiro_em_reais.sql`
+- [x] T008 [P] [US-02] Trocar os campos das entidades para `BigDecimal` com `@Column(precision = 15, scale = 2)` e os nomes novos (`amount`, `totalAmount`, `initialBalance`, `goal`, `limitAmount`, `savingsGoal`) — `src/main/java/com/cashme/movement/domain/entity/Movement.java`, `.../movement/domain/entity/InstallmentGroup.java`, `.../recurrence/domain/entity/Recurrence.java`, `.../account/domain/entity/Account.java`, `.../card/domain/entity/CreditCard.java`, `.../plan/domain/entity/MonthlyPlan.java`
+- [x] T009 [P] [US-03] DTOs: os de requisição ganham os métodos de conversão (`amount()`, `initialBalance()`, `goal()`, `limitAmount()`, `savingsGoal()`) com `Money.fromCents`; os de resposta convertem com `Money.toCents` nas fábricas (plano D-01). Os componentes dos records não mudam — `src/main/java/com/cashme/movement/dtos/MovementDtos.java`, `.../recurrence/dtos/RecurrenceDtos.java`, `.../account/dtos/AccountDtos.java`, `.../card/dtos/CardDtos.java`, `.../plan/controller/PlanController.java` (records `PlanRequest`/`PlanResponse`)
+- [x] T010 [US-02] [US-03] Contas, cartões, faturas e plano do mês em `BigDecimal`: saldo por conta, total da fatura, limite usado e disponível, pagamento de fatura e meta do mês (plano D-05) — `src/main/java/com/cashme/account/controller/AccountController.java`, `.../card/controller/CardController.java`, `.../card/repository/InvoiceRepository.java`, `.../plan/controller/PlanController.java`
+- [x] T011 [US-02] Recorrências em `BigDecimal` — `src/main/java/com/cashme/recurrence/service/RecurrenceService.java`
 
 ## Fase 4: US-01, regras de cálculo em decimal (P1)
 

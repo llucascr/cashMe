@@ -1,5 +1,6 @@
 package com.cashme.plan.controller;
 
+import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.UUID;
 
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.cashme.common.Money;
 import com.cashme.common.Months;
 import com.cashme.plan.domain.entity.MonthlyPlan;
 import com.cashme.plan.repository.MonthlyPlanRepository;
@@ -27,9 +29,18 @@ import jakarta.validation.constraints.PositiveOrZero;
 public class PlanController {
 
     public record PlanRequest(@PositiveOrZero long savingsGoalCents) {
+
+        /** Meta em reais (o contrato é em centavos). */
+        public BigDecimal savingsGoal() {
+            return Money.fromCents(savingsGoalCents);
+        }
     }
 
     public record PlanResponse(String month, long savingsGoalCents) {
+
+        static PlanResponse of(YearMonth month, BigDecimal savingsGoal) {
+            return new PlanResponse(month.toString(), Money.toCents(savingsGoal));
+        }
     }
 
     private final MonthlyPlanRepository plans;
@@ -42,9 +53,9 @@ public class PlanController {
     @Operation(summary = "Meta de sobra do mês (AAAA-MM); 0 se não definida")
     public PlanResponse get(@PathVariable String month) {
         YearMonth ym = Months.parse(month);
-        long goal = plans.findByUserIdAndReferenceMonth(CurrentUser.id(), ym.atDay(1))
-                .map(MonthlyPlan::getSavingsGoalCents).orElse(0L);
-        return new PlanResponse(ym.toString(), goal);
+        BigDecimal goal = plans.findByUserIdAndReferenceMonth(CurrentUser.id(), ym.atDay(1))
+                .map(MonthlyPlan::getSavingsGoal).orElse(Money.ZERO);
+        return PlanResponse.of(ym, goal);
     }
 
     @PutMapping("/{month}")
@@ -58,8 +69,8 @@ public class PlanController {
             p.setReferenceMonth(ym.atDay(1));
             return p;
         });
-        plan.setSavingsGoalCents(req.savingsGoalCents());
+        plan.setSavingsGoal(req.savingsGoal());
         plans.save(plan);
-        return new PlanResponse(ym.toString(), plan.getSavingsGoalCents());
+        return PlanResponse.of(ym, plan.getSavingsGoal());
     }
 }

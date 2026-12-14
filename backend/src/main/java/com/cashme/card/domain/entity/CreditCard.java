@@ -1,5 +1,6 @@
 package com.cashme.card.domain.entity;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -27,7 +28,8 @@ public class CreditCard {
 
     private UUID userId;
     private String name;
-    private long limitCents;
+    @Column(precision = 15, scale = 2)
+    private BigDecimal limitAmount;
     private short closingDay;
     private short dueDay;
     private UUID paymentAccountId;

@@ -1,5 +1,6 @@
 package com.cashme.movement.domain.entity;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashSet;
@@ -46,7 +47,8 @@ public class Movement {
     @Enumerated(EnumType.STRING)
     private MovementStatus status;
 
-    private long amountCents;
+    @Column(precision = 15, scale = 2)
+    private BigDecimal amount;
     private LocalDate occurredOn;
     private String description;
 

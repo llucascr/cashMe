@@ -1,9 +1,11 @@
 package com.cashme.account.dtos;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
 import com.cashme.account.domain.enums.AccountType;
+import com.cashme.common.Money;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -24,6 +26,16 @@ public final class AccountDtos {
             boolean archived,
             @PositiveOrZero Long goalCents,
             @Size(max = 120) String description) {
+
+        /** Saldo inicial em reais (o contrato é em centavos). */
+        public BigDecimal initialBalance() {
+            return Money.fromCents(initialBalanceCents);
+        }
+
+        /** Meta da caixinha em reais, ou nula. */
+        public BigDecimal goal() {
+            return Money.fromCents(goalCents);
+        }
     }
 
     public record AccountResponse(UUID id, String name, AccountType type, long initialBalanceCents,
