@@ -66,12 +66,12 @@
 
 ### Conta à mão primeiro
 
-- [ ] T012 [US-01] Conferir no plano (seção 9) parcelas de R$ 1.000,00 em 3 (333,34 · 333,33 · 333,33), diário 88,46 (`8846`) e diário negativo −33,34 — `specs/001-dinheiro-bigdecimal/plan.md`
+- [x] T012 [US-01] Conferir no plano (seção 9) parcelas de R$ 1.000,00 em 3 (333,34 · 333,33 · 333,33), diário 88,46 (`8846`) e diário negativo −33,34 — `specs/001-dinheiro-bigdecimal/plan.md`
 
 ### Implementação
 
-- [ ] T013 [US-01] Lançamentos: criar, editar e confirmar com `BigDecimal`; parcelas com `Money.split`; validação "total menor que R$ 0,01 × parcelas" (plano D-03) — `src/main/java/com/cashme/movement/service/MovementService.java`
-- [ ] T014 [US-01] Projeção, tela Hoje e resumo do mês: SQL com as colunas novas, `getBigDecimal`/`BigDecimal.class`, diário com `RoundingMode.FLOOR` (plano D-04, D-05) e conversão para centavos só ao montar os DTOs de `ProjectionDtos` — `src/main/java/com/cashme/projection/service/ProjectionService.java`, `db/projecao_saldo.sql`
+- [x] T013 [US-01] Lançamentos: criar, editar e confirmar com `BigDecimal`; parcelas com `Money.split`; validação "total menor que R$ 0,01 × parcelas" (plano D-03) — `src/main/java/com/cashme/movement/service/MovementService.java`
+- [x] T014 [US-01] Projeção, tela Hoje e resumo do mês: SQL com as colunas novas, `getBigDecimal`/`BigDecimal.class`, diário com `RoundingMode.FLOOR` (plano D-04, D-05) e conversão para centavos só ao montar os DTOs de `ProjectionDtos` — `src/main/java/com/cashme/projection/service/ProjectionService.java`, `db/projecao_saldo.sql`
 
 ## Fase 5: US-04, importação em decimal (P2)
 

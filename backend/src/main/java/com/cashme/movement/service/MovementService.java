@@ -1,5 +1,6 @@
 package com.cashme.movement.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -23,6 +24,7 @@ import com.cashme.card.repository.CreditCardRepository;
 import com.cashme.card.repository.InvoiceRepository;
 import com.cashme.card.service.InvoiceService;
 import com.cashme.common.BusinessException;
+import com.cashme.common.Money;
 import com.cashme.common.NotFoundException;
 import com.cashme.movement.domain.entity.InstallmentGroup;
 import com.cashme.movement.domain.entity.Movement;
@@ -121,7 +123,7 @@ public class MovementService {
             Movement m = new Movement();
             m.setUserId(userId);
             m.setKind(req.kind());
-            m.setAmountCents(req.amountCents());
+            m.setAmount(req.amount());
             m.setOccurredOn(req.occurredOn());
             m.setDescription(blankToNull(req.description()));
             m.setStatus(req.status() != null ? req.status() : defaultStatus(req.occurredOn(), today));
@@ -134,27 +136,26 @@ public class MovementService {
         if (req.kind() != MovementKind.EXPENSE) {
             throw new BusinessException("Só saídas podem ser parceladas");
         }
-        if (req.amountCents() < n) {
+        if (req.amount().compareTo(Money.minimumFor(n)) < 0) {
             throw new BusinessException("O valor total é menor que o número de parcelas");
         }
         InstallmentGroup group = new InstallmentGroup();
         group.setUserId(userId);
         group.setDescription(req.description() == null || req.description().isBlank() ? "Compra parcelada"
                 : req.description().trim());
-        group.setTotalAmountCents(req.amountCents());
+        group.setTotalAmount(req.amount());
         group.setInstallmentsCount((short) n);
         group.setPurchaseDate(req.occurredOn());
         groups.save(group);
 
-        long base = req.amountCents() / n;
-        long remainder = req.amountCents() % n;
+        // a primeira parcela leva os centavos que sobram da divisão
+        List<BigDecimal> parts = Money.split(req.amount(), n);
         List<Movement> created = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             Movement m = new Movement();
             m.setUserId(userId);
             m.setKind(MovementKind.EXPENSE);
-            // a primeira parcela leva os centavos que sobram da divisão
-            m.setAmountCents(base + (i == 0 ? remainder : 0));
+            m.setAmount(parts.get(i));
             m.setOccurredOn(req.occurredOn().plusMonths(i));
             m.setDescription(group.getDescription() + " (" + (i + 1) + "/" + n + ")");
             m.setInstallmentGroupId(group.getId());
@@ -175,7 +176,7 @@ public class MovementService {
             throw new BusinessException("Pagamento de fatura não pode ser editado; desfaça o pagamento na fatura");
         }
         m.setStatus(req.status());
-        m.setAmountCents(req.amountCents());
+        m.setAmount(req.amount());
         m.setOccurredOn(req.occurredOn());
         m.setDescription(blankToNull(req.description()));
         m.setTagIds(tags.validate(userId, req.tagIds()));
@@ -187,8 +188,8 @@ public class MovementService {
     @Transactional
     public MovementResponse confirm(UUID userId, UUID id, ConfirmRequest req) {
         Movement m = find(userId, id);
-        if (req != null && req.amountCents() != null) {
-            m.setAmountCents(req.amountCents());
+        if (req != null && req.amount() != null) {
+            m.setAmount(req.amount());
         }
         if (req != null && req.occurredOn() != null && !req.occurredOn().equals(m.getOccurredOn())) {
             m.setOccurredOn(req.occurredOn());
