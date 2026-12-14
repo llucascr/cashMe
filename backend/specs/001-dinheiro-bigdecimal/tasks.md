@@ -24,8 +24,8 @@
 
 ## Fase 1: Preparação
 
-- [ ] T001 Rodar `mvn test` na base e confirmar os 22 testes passando (feito em 2026-12-13). Não altera arquivos.
-- [ ] T002 Subir a API na base e guardar o contrato de referência fora do repositório: `curl -s localhost:8080/v3/api-docs | jq -S . > /tmp/antes.json` (plano, seção 12). Não altera arquivos.
+- [x] T001 Rodar `mvn test` na base e confirmar os 22 testes passando (feito em 2026-12-13). Não altera arquivos.
+- [x] T002 Subir a API na base e guardar o contrato de referência fora do repositório: `curl -s localhost:8080/v3/api-docs | jq -S . > /tmp/antes.json` (plano, seção 12). Não altera arquivos.
 
 ## Fase 2: Fundação (`Money`)
 
@@ -33,12 +33,12 @@
 
 ### Conta à mão e testes primeiro
 
-- [ ] T003 [US-01] [US-03] Conferir os valores esperados da seção 9 do plano (conversões, parcelas, diário). Já registrados no plano aprovado — `specs/001-dinheiro-bigdecimal/plan.md`
-- [ ] T004 [US-01] [US-03] Escrever `MoneyTest` com os casos da seção 9: `fromCents(1290)` = 12.90 com escala 2, `fromCents(-5000)`, `fromCents((Long) null)` = `null`, `toCents(12.90)` = 1290, `toCents(0)` com escala 0 = 0, `toCents(12.905)` lança erro, `split(1000.00, 3)`, `split(100.00, 3)`, `split(90.00, 3)`, `split(0.02, 2)` e a soma de cada `split` igual ao total. Precisa falhar (a classe não existe) — `src/test/java/com/cashme/common/MoneyTest.java`
+- [x] T003 [US-01] [US-03] Conferir os valores esperados da seção 9 do plano (conversões, parcelas, diário). Já registrados no plano aprovado — `specs/001-dinheiro-bigdecimal/plan.md`
+- [x] T004 [US-01] [US-03] Escrever `MoneyTest` com os casos da seção 9: `fromCents(1290)` = 12.90 com escala 2, `fromCents(-5000)`, `fromCents((Long) null)` = `null`, `toCents(12.90)` = 1290, `toCents(0)` com escala 0 = 0, `toCents(12.905)` lança erro, `split(1000.00, 3)`, `split(100.00, 3)`, `split(90.00, 3)`, `split(0.02, 2)` e a soma de cada `split` igual ao total. Precisa falhar (a classe não existe) — `src/test/java/com/cashme/common/MoneyTest.java`
 
 ### Implementação
 
-- [ ] T005 [US-01] [US-03] Criar `Money` (`final`, sem estado): `ZERO`, `fromCents(long)`, `fromCents(Long)`, `toCents(BigDecimal)`, `split(BigDecimal, int)` com `RoundingMode.DOWN` e o resto na primeira (plano D-03). `MoneyTest` passa — `src/main/java/com/cashme/common/Money.java`
+- [x] T005 [US-01] [US-03] Criar `Money` (`final`, sem estado): `ZERO`, `fromCents(long)`, `fromCents(Long)`, `toCents(BigDecimal)`, `split(BigDecimal, int)` com `RoundingMode.DOWN` e o resto na primeira (plano D-03). `MoneyTest` passa — `src/main/java/com/cashme/common/Money.java`
 
 **Checkpoint:** `mvn -Dtest=MoneyTest test` passa; nada mais mudou.
 
