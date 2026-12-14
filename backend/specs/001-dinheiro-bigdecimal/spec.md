@@ -1,10 +1,10 @@
 # Especificação: Dinheiro em BigDecimal no backend
 
 **ID:** 001-dinheiro-bigdecimal
-**Status:** Aprovada
+**Status:** Implementada
 **Autor:** Lucas (pedido) · Claude (redação)
 **Criada em:** 2026-12-13
-**Última atualização:** 2026-12-13
+**Última atualização:** 2026-12-14
 
 > **Regra de ouro:** esta spec descreve **O QUÊ** e **POR QUÊ**, nunca **COMO**.
 > Por ser uma refatoração pedida pela constitution (princípio I), ela cita o tipo de dado e o contrato da API, mas deixa a técnica para o `plan.md`.
@@ -23,10 +23,10 @@ Todo valor em dinheiro dentro do backend (regras, entidades e banco) passa a ser
 
 ### Métricas de sucesso
 
-- [ ] Nenhuma entidade, regra ou coluna de dinheiro guarda centavos inteiros. Centavos só existem nos DTOs da API e na conversão de entrada e saída.
-- [ ] O contrato OpenAPI (`/v3/api-docs`) fica idêntico ao de antes.
-- [ ] Todos os testes que já existem passam, com os valores esperados reescritos em reais e iguais aos de antes.
-- [ ] Os dados de produção (Railway) continuam com os mesmos valores depois da migração: a soma de cada coluna em reais é igual à soma antiga ÷ 100.
+- [x] Nenhuma entidade, regra ou coluna de dinheiro guarda centavos inteiros. Centavos só existem nos DTOs da API e na conversão de entrada e saída.
+- [x] O contrato OpenAPI (`/v3/api-docs`) fica idêntico ao de antes.
+- [x] Todos os testes que já existem passam, com os valores esperados reescritos em reais e iguais aos de antes.
+- [ ] Os dados de produção (Railway) continuam com os mesmos valores depois da migração: a soma de cada coluna em reais é igual à soma antiga ÷ 100. (Conferido num banco local com dados em 2026-12-14; em produção, conferir depois do deploy.)
 
 ## 3. Usuários / atores
 

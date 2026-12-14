@@ -1,7 +1,6 @@
 package com.cashme.projection.service;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -182,10 +181,8 @@ public class ProjectionService {
         BigDecimal spentTodayFromAccounts = jdbc.queryForObject(
                 spentSql + " and a.type <> 'RESERVE' and not a.archived", p, BigDecimal.class);
 
-        // o gasto de hoje nas contas já está descontado do fim do mês; soma de volta para o diário não mudar ao lançar.
-        // FLOOR corta para baixo no centavo, inclusive quando o valor é negativo (como o floorDiv em centavos).
-        BigDecimal dailyAvailable = endOfMonth.add(spentTodayFromAccounts).subtract(goal)
-                .divide(BigDecimal.valueOf(daysRemaining), Money.SCALE, RoundingMode.FLOOR);
+        // o gasto de hoje nas contas já está descontado do fim do mês; soma de volta para o diário não mudar ao lançar
+        BigDecimal dailyAvailable = Money.perDay(endOfMonth.add(spentTodayFromAccounts).subtract(goal), daysRemaining);
         int pendingCount = movements.findPending(userId, today).size();
 
         return new TodayResponse(today, Money.toCents(balanceToday), Money.toCents(endOfMonth), Money.toCents(goal),

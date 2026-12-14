@@ -46,6 +46,14 @@ public final class Money {
     }
 
     /**
+     * Quanto cabe por dia, cortando para baixo no centavo, inclusive quando o valor é negativo (como o
+     * {@code Math.floorDiv} em centavos). Ex.: R$ 100,00 em 3 dias = 33,33; R$ -100,00 em 3 dias = -33,34.
+     */
+    public static BigDecimal perDay(BigDecimal amount, int days) {
+        return amount.divide(BigDecimal.valueOf(days), SCALE, RoundingMode.FLOOR);
+    }
+
+    /**
      * Divide o total em {@code n} parcelas iguais, cortando no centavo; a primeira leva os centavos que sobram.
      * Ex.: R$ 100,00 em 3 = 33,34 + 33,33 + 33,33.
      */

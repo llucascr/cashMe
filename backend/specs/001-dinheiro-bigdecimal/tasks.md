@@ -71,7 +71,7 @@
 ### Implementação
 
 - [x] T013 [US-01] Lançamentos: criar, editar e confirmar com `BigDecimal`; parcelas com `Money.split`; validação "total menor que R$ 0,01 × parcelas" (plano D-03) — `src/main/java/com/cashme/movement/service/MovementService.java`
-- [x] T014 [US-01] Projeção, tela Hoje e resumo do mês: SQL com as colunas novas, `getBigDecimal`/`BigDecimal.class`, diário com `RoundingMode.FLOOR` (plano D-04, D-05) e conversão para centavos só ao montar os DTOs de `ProjectionDtos` — `src/main/java/com/cashme/projection/service/ProjectionService.java`, `db/projecao_saldo.sql`
+- [x] T014 [US-01] Projeção, tela Hoje e resumo do mês: SQL com as colunas novas, `getBigDecimal`/`BigDecimal.class`, diário com `RoundingMode.FLOOR` em `Money.perDay`, com teste em `MoneyTest` (plano D-04, D-05) e conversão para centavos só ao montar os DTOs de `ProjectionDtos` — `src/main/java/com/cashme/projection/service/ProjectionService.java`, `db/projecao_saldo.sql`
 
 ## Fase 5: US-04, importação em decimal (P2)
 
@@ -92,12 +92,12 @@
 
 ## Fase 6: Acabamento
 
-- [ ] T019 Subir a API na branch, salvar `/tmp/depois.json` e conferir `diff /tmp/antes.json /tmp/depois.json` vazio (RF-05). Não altera arquivos.
-- [ ] T020 Validar a migração com dados: banco vazio, `V1`–`V3`, conta com saldo inicial −5000 e lançamento de 1290, depois `V4`; conferir −50.00 e 12.90 (plano, seção 12, passo 3). Não altera arquivos.
-- [ ] T021 Conferir com `grep` que não sobrou `long`/`Long` de dinheiro fora dos DTOs e de `Money`, nenhum `double` em dinheiro e nenhum `.equals(` entre valores (RF-06). Não altera arquivos, ou corrige o que achar.
-- [ ] T022 [P] Atualizar a regra "Valores em centavos" — `../README.md`
-- [ ] T023 [P] Tirar a frase de transição do princípio I e atualizar a linha do banco — `.specify/memory/constitution.md`, `CLAUDE.md`
-- [ ] T024 Conferir os critérios de aceite e as métricas da spec, um por um, e mudar o Status para "Implementada" — `specs/001-dinheiro-bigdecimal/spec.md`
+- [x] T019 Subir a API na branch, salvar `/tmp/depois.json` e conferir `diff /tmp/antes.json /tmp/depois.json` vazio (RF-05). Não altera arquivos.
+- [x] T020 Validar a migração com dados: banco vazio, `V1`–`V3`, conta com saldo inicial −5000 e lançamento de 1290, depois `V4`; conferir −50.00 e 12.90 (plano, seção 12, passo 3). Não altera arquivos.
+- [x] T021 Conferir com `grep` que não sobrou `long`/`Long` de dinheiro fora dos DTOs e de `Money`, nenhum `double` em dinheiro e nenhum `.equals(` entre valores (RF-06). Não altera arquivos, ou corrige o que achar.
+- [x] T022 [P] Atualizar a regra "Valores em centavos" — `../README.md`
+- [x] T023 [P] Tirar a frase de transição do princípio I e atualizar a linha do banco — `.specify/memory/constitution.md`, `CLAUDE.md`
+- [x] T024 Conferir os critérios de aceite e as métricas da spec, um por um, e mudar o Status para "Implementada" — `specs/001-dinheiro-bigdecimal/spec.md`
 
 ---
 

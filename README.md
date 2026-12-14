@@ -74,7 +74,7 @@ Para testar as imagens localmente: `docker build -t cashme-api backend` e `docke
 
 ## Regras de cálculo (na API)
 
-- **Valores em centavos** (`long`) e datas sem hora (`LocalDate`). "Hoje" é calculado no fuso do usuário.
+- **Valores em reais** (`BigDecimal` com duas casas; `numeric(15,2)` no banco) e datas sem hora (`LocalDate`). O JSON da API continua em centavos inteiros (campos `...Cents`); a conversão fica só na borda. "Hoje" é calculado no fuso do usuário.
 - **Saldo(d)** = saldos iniciais das contas que não são reserva + entradas − saídas até `d`, previstas e realizadas. O saldo inicial vale no começo da data informada; lançamentos anteriores a ela não contam.
 - **Cartão**: a compra não sai da conta na data. Ela entra na fatura (compra antes do dia de fechamento vai para a fatura do mês; no dia ou depois, para a do mês seguinte). A fatura não paga vira saída na conta de pagamento no vencimento. Pagar a fatura cria uma saída realizada e tira a fatura da projeção.
 - **Parcelas**: o total é dividido em N parcelas mensais; os centavos que sobram ficam na primeira.

@@ -47,6 +47,18 @@ class MoneyTest {
     }
 
     @Test
+    void diarioCortaParaBaixoNoCentavo() {
+        assertThat(Money.perDay(new BigDecimal("2300.00"), 26)).isEqualTo(new BigDecimal("88.46"));
+        assertThat(Money.perDay(new BigDecimal("100.00"), 3)).isEqualTo(new BigDecimal("33.33"));
+    }
+
+    @Test
+    void diarioNegativoTambemCortaParaBaixo() {
+        // igual ao Math.floorDiv(-10000, 3) = -3334 de antes
+        assertThat(Money.perDay(new BigDecimal("-100.00"), 3)).isEqualTo(new BigDecimal("-33.34"));
+    }
+
+    @Test
     void parcelasDeMilEmTresVezes() {
         assertThat(Money.split(new BigDecimal("1000.00"), 3))
                 .containsExactly(new BigDecimal("333.34"), new BigDecimal("333.33"), new BigDecimal("333.33"));

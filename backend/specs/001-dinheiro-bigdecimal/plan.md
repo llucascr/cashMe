@@ -158,7 +158,7 @@ Não há mudança de rota, campo ou tipo no JSON. As interfaces internas novas:
 
 ### D-04: Diário disponível com `RoundingMode.FLOOR`
 
-- **Decisão:** `(fimDoMês + gastoHojeContas − meta).divide(diasRestantes, 2, RoundingMode.FLOOR)`.
+- **Decisão:** `(fimDoMês + gastoHojeContas − meta).divide(diasRestantes, 2, RoundingMode.FLOOR)`, em `Money.perDay` (na implementação a conta saiu do `ProjectionService` para poder ter teste unitário do caso negativo).
 - **Motivo:** `FLOOR` na segunda casa decimal é o mesmo que `Math.floorDiv` em centavos, inclusive para valores negativos (RF-02, RF-03).
 - **Alternativas consideradas:** `DOWN` (arredonda para cima quando o valor é negativo, mudando o resultado).
 

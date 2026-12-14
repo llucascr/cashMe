@@ -22,3 +22,11 @@ alter table recurrence alter column amount type numeric(15, 2) using amount / 10
 
 alter table monthly_plan rename column savings_goal_cents to savings_goal;
 alter table monthly_plan alter column savings_goal type numeric(15, 2) using savings_goal / 100.0;
+
+-- os nomes das checks geradas na V1 e na V2 ainda citam _cents
+alter table account rename constraint account_goal_cents_check to account_goal_check;
+alter table credit_card rename constraint credit_card_limit_cents_check to credit_card_limit_amount_check;
+alter table movement rename constraint movement_amount_cents_check to movement_amount_check;
+alter table installment_group rename constraint installment_group_total_amount_cents_check to installment_group_total_amount_check;
+alter table recurrence rename constraint recurrence_amount_cents_check to recurrence_amount_check;
+alter table monthly_plan rename constraint monthly_plan_savings_goal_cents_check to monthly_plan_savings_goal_check;
