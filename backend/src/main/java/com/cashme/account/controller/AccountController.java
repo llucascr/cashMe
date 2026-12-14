@@ -1,5 +1,6 @@
 package com.cashme.account.controller;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,7 @@ import com.cashme.account.dtos.AccountDtos.AccountRequest;
 import com.cashme.account.dtos.AccountDtos.AccountResponse;
 import com.cashme.account.repository.AccountRepository;
 import com.cashme.account.service.AccountService;
+import com.cashme.common.Money;
 import com.cashme.projection.service.ProjectionService;
 import com.cashme.security.CurrentUser;
 import com.cashme.user.service.UserService;
@@ -53,9 +55,9 @@ public class AccountController {
     public List<AccountResponse> list() {
         UUID userId = CurrentUser.id();
         LocalDate today = users.today(userId);
-        Map<UUID, Long> balances = projection.accountBalances(userId, today);
+        Map<UUID, BigDecimal> balances = projection.accountBalances(userId, today);
         return accounts.findByUserIdOrderByArchivedAscNameAsc(userId).stream()
-                .map(a -> toResponse(a, balances.getOrDefault(a.getId(), a.getInitialBalanceCents())))
+                .map(a -> toResponse(a, balances.getOrDefault(a.getId(), a.getInitialBalance())))
                 .toList();
     }
 
@@ -64,7 +66,7 @@ public class AccountController {
         UUID userId = CurrentUser.id();
         Account account = accountService.get(userId, id);
         return toResponse(account, projection.accountBalances(userId, users.today(userId))
-                .getOrDefault(id, account.getInitialBalanceCents()));
+                .getOrDefault(id, account.getInitialBalance()));
     }
 
     @PostMapping
@@ -100,16 +102,16 @@ public class AccountController {
     private static void apply(Account account, AccountRequest req, LocalDate today) {
         account.setName(req.name().trim());
         account.setType(req.type());
-        account.setInitialBalanceCents(req.initialBalanceCents());
+        account.setInitialBalance(req.initialBalance());
         account.setInitialBalanceDate(req.initialBalanceDate() != null ? req.initialBalanceDate() : today);
         account.setArchived(req.archived());
-        account.setGoalCents(req.goalCents());
+        account.setGoal(req.goal());
         account.setDescription(req.description() != null && !req.description().isBlank() ? req.description().trim() : null);
     }
 
-    private static AccountResponse toResponse(Account a, long balance) {
-        return new AccountResponse(a.getId(), a.getName(), a.getType(), a.getInitialBalanceCents(),
-                a.getInitialBalanceDate(), a.isArchived(), balance, a.getGoalCents(),
+    private static AccountResponse toResponse(Account a, BigDecimal balance) {
+        return new AccountResponse(a.getId(), a.getName(), a.getType(), Money.toCents(a.getInitialBalance()),
+                a.getInitialBalanceDate(), a.isArchived(), Money.toCents(balance), Money.toCentsOrNull(a.getGoal()),
                 a.getDescription());
     }
 }

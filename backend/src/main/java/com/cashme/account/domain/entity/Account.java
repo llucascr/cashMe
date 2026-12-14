@@ -1,5 +1,6 @@
 package com.cashme.account.domain.entity;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -8,6 +9,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import com.cashme.account.domain.enums.AccountType;
+import com.cashme.common.Money;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -36,10 +38,12 @@ public class Account {
     @Enumerated(EnumType.STRING)
     private AccountType type;
 
-    private long initialBalanceCents;
+    @Column(precision = 15, scale = 2)
+    private BigDecimal initialBalance = Money.ZERO;
     private LocalDate initialBalanceDate;
     private boolean archived;
-    private Long goalCents;
+    @Column(precision = 15, scale = 2)
+    private BigDecimal goal;
     private String description;
 
     @CreationTimestamp

@@ -2,6 +2,7 @@ package com.cashme.importer.service;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -27,6 +28,7 @@ import com.cashme.account.repository.AccountRepository;
 import com.cashme.card.domain.entity.CreditCard;
 import com.cashme.card.repository.CreditCardRepository;
 import com.cashme.common.BusinessException;
+import com.cashme.common.Money;
 import com.cashme.common.NotFoundException;
 import com.cashme.importer.domain.enums.ImportColumn;
 import com.cashme.importer.dtos.ImportDtos.ConfirmItem;
@@ -80,11 +82,27 @@ public class ImportService {
     private record Cell(LocalDate date, ImportColumn column) {
     }
 
-    private record Group(LocalDate date, ImportColumn column, List<Part> parts, List<String> cells,
+    /** Um lançamento dentro da célula, em reais. Em SAVING, negativo é resgate. */
+    private record Piece(BigDecimal amount, String description) {
+
+        static Piece of(Part p) {
+            return new Piece(Money.fromCents(p.amountCents()), p.description());
+        }
+
+        Part toPart() {
+            return new Part(Money.toCents(amount), description);
+        }
+    }
+
+    private record Group(LocalDate date, ImportColumn column, List<Piece> pieces, List<String> cells,
             boolean acceptDifference) {
 
-        long cents() {
-            return parts.stream().mapToLong(Part::amountCents).sum();
+        BigDecimal total() {
+            return pieces.stream().map(Piece::amount).reduce(Money.ZERO, BigDecimal::add);
+        }
+
+        List<Part> parts() {
+            return pieces.stream().map(Piece::toPart).toList();
         }
     }
 
@@ -115,7 +133,7 @@ public class ImportService {
             byCell.computeIfAbsent(new Cell(v.date(), v.column()), k -> new ArrayList<>()).add(v);
         }
         List<Group> groups = byCell.entrySet().stream().map(e -> new Group(e.getKey().date(), e.getKey().column(),
-                e.getValue().stream().map(v -> new Part(v.amountCents(), v.note())).toList(),
+                e.getValue().stream().map(v -> new Piece(v.amount(), v.note())).toList(),
                 e.getValue().stream().map(v -> v.sheet() + "!" + v.cell()).distinct().toList(), false)).toList();
 
         Destinations dest = destinations(userId, choice);
@@ -136,15 +154,15 @@ public class ImportService {
         Map<Cell, Group> merged = new LinkedHashMap<>();
         for (ConfirmItem i : req.items()) {
             Cell key = new Cell(i.date(), i.column());
-            List<Part> parts = i.parts().stream().filter(p -> p.amountCents() != 0)
-                    .map(p -> new Part(i.column() == ImportColumn.SAVING ? p.amountCents() : Math.abs(p.amountCents()),
+            List<Piece> pieces = i.parts().stream().map(Piece::of).filter(p -> p.amount().signum() != 0)
+                    .map(p -> new Piece(i.column() == ImportColumn.SAVING ? p.amount() : p.amount().abs(),
                             blankToNull(p.description())))
                     .toList();
             Group old = merged.get(key);
             if (old != null) {
-                parts = java.util.stream.Stream.concat(old.parts().stream(), parts.stream()).toList();
+                pieces = java.util.stream.Stream.concat(old.pieces().stream(), pieces.stream()).toList();
             }
-            merged.put(key, new Group(i.date(), i.column(), parts, List.of(),
+            merged.put(key, new Group(i.date(), i.column(), pieces, List.of(),
                     old == null ? i.acceptDifference() : old.acceptDifference() && i.acceptDifference()));
         }
         List<Group> groups = List.copyOf(merged.values());
@@ -188,9 +206,9 @@ public class ImportService {
                         continue;
                     }
                     // célula nova vira um lançamento por parcela da soma; diferença vira um só
-                    List<Part> toCreate = item.status() == ItemStatus.NEW ? g.parts()
-                            : List.of(new Part(item.amountCents(), null));
-                    for (Part part : toCreate) {
+                    List<Piece> toCreate = item.status() == ItemStatus.NEW ? g.pieces()
+                            : List.of(new Piece(Money.fromCents(item.amountCents()), null));
+                    for (Piece part : toCreate) {
                         try {
                             movementService.create(userId, request(item.column(), item.date(), part, dest));
                             created++;
@@ -213,54 +231,55 @@ public class ImportService {
         }
         LocalDate from = groups.stream().map(Group::date).min(Comparator.naturalOrder()).orElseThrow();
         LocalDate to = groups.stream().map(Group::date).max(Comparator.naturalOrder()).orElseThrow();
-        Map<Cell, Long> existing = existing(userId, from, to);
+        Map<Cell, BigDecimal> existing = existing(userId, from, to);
 
         List<PreviewItem> out = new ArrayList<>();
         for (Group g : groups) {
-            long s = g.cents();
-            long e = existing.getOrDefault(new Cell(g.date(), g.column()), 0L);
+            BigDecimal s = g.total();
+            BigDecimal e = existing.getOrDefault(new Cell(g.date(), g.column()), Money.ZERO);
             String blocked = missingDestination(g, dest);
             ItemStatus status;
-            long amount;
+            BigDecimal amount;
             String message;
-            if (s == e) {
+            if (s.compareTo(e) == 0) {
                 status = ItemStatus.DUPLICATE;
-                amount = 0;
+                amount = Money.ZERO;
                 message = "Já está lançado";
             } else if (blocked != null) {
                 status = ItemStatus.BLOCKED;
-                amount = 0;
+                amount = Money.ZERO;
                 message = blocked;
-            } else if (e == 0) {
+            } else if (e.signum() == 0) {
                 status = ItemStatus.NEW;
                 amount = s;
                 message = null;
-            } else if (g.column() != ImportColumn.SAVING && s < e) {
+            } else if (g.column() != ImportColumn.SAVING && s.compareTo(e) < 0) {
                 status = ItemStatus.BLOCKED;
-                amount = 0;
+                amount = Money.ZERO;
                 message = "O app já tem " + money(e) + " nesse dia, mais que os " + money(s)
                         + " da planilha; ajuste na tela Saldos";
             } else {
                 status = ItemStatus.DIFFERENT;
-                amount = s - e;
+                amount = s.subtract(e);
                 message = "O app já tem " + money(e) + " nesse dia; importar cria só a diferença de " + money(amount);
             }
-            out.add(new PreviewItem(g.date(), g.column(), s, e, amount, status, message, g.parts(), g.cells()));
+            out.add(new PreviewItem(g.date(), g.column(), Money.toCents(s), Money.toCents(e), Money.toCents(amount), status,
+                    message, g.parts(), g.cells()));
         }
         out.sort(Comparator.comparing(PreviewItem::date).thenComparing(PreviewItem::column));
         return out;
     }
 
     /** Soma, por dia e coluna, do que o app já mostra na tela Saldos (o pagamento de fatura não conta). */
-    private Map<Cell, Long> existing(UUID userId, LocalDate from, LocalDate to) {
+    private Map<Cell, BigDecimal> existing(UUID userId, LocalDate from, LocalDate to) {
         Map<UUID, AccountType> types = accounts.findByUserIdOrderByArchivedAscNameAsc(userId).stream()
                 .collect(Collectors.toMap(Account::getId, Account::getType));
         Specification<Movement> spec = (r, q, cb) -> cb.and(cb.equal(r.get("userId"), userId),
                 cb.between(r.get("occurredOn"), from, to));
-        Map<Cell, Long> out = new HashMap<>();
+        Map<Cell, BigDecimal> out = new HashMap<>();
         for (Movement m : movements.findAll(spec)) {
             ImportColumn column;
-            long signed = m.getAmountCents();
+            BigDecimal signed = m.getAmount();
             boolean fromReserve = m.getAccountId() != null && types.get(m.getAccountId()) == AccountType.RESERVE;
             if (m.getCardId() != null) {
                 column = ImportColumn.CARD;
@@ -272,16 +291,16 @@ public class ImportService {
                     continue;
                 }
                 column = ImportColumn.SAVING;
-                signed = toReserve ? m.getAmountCents() : -m.getAmountCents();
+                signed = toReserve ? m.getAmount() : m.getAmount().negate();
             } else if (fromReserve) {
                 column = ImportColumn.SAVING;
-                signed = m.getKind() == MovementKind.INCOME ? m.getAmountCents() : -m.getAmountCents();
+                signed = m.getKind() == MovementKind.INCOME ? m.getAmount() : m.getAmount().negate();
             } else if (m.getKind() == MovementKind.INCOME) {
                 column = ImportColumn.INCOME;
             } else {
                 column = types.get(m.getAccountId()) == AccountType.WALLET ? ImportColumn.DAILY : ImportColumn.EXPENSE;
             }
-            out.merge(new Cell(m.getOccurredOn(), column), signed, Long::sum);
+            out.merge(new Cell(m.getOccurredOn(), column), signed, BigDecimal::add);
         }
         return out;
     }
@@ -347,7 +366,7 @@ public class ImportService {
         wallet.setUserId(userId);
         wallet.setName("Carteira");
         wallet.setType(AccountType.WALLET);
-        wallet.setInitialBalanceCents(0);
+        wallet.setInitialBalance(Money.ZERO);
         LocalDate today = users.today(userId);
         wallet.setInitialBalanceDate(balancesFrom != null && balancesFrom.isBefore(today) ? balancesFrom : today);
         return accounts.save(wallet);
@@ -361,8 +380,8 @@ public class ImportService {
                 d.card() == null ? null : d.card().getName());
     }
 
-    private static MovementRequest request(ImportColumn column, LocalDate date, Part part, Destinations d) {
-        long cents = Math.abs(part.amountCents());
+    private static MovementRequest request(ImportColumn column, LocalDate date, Piece part, Destinations d) {
+        long cents = Money.toCents(part.amount().abs());
         String description = part.description();
         Set<UUID> noTags = Set.of();
         return switch (column) {
@@ -373,7 +392,7 @@ public class ImportService {
             case DAILY -> new MovementRequest(MovementKind.EXPENSE, null, cents, date, or(description, "Gasto do dia"),
                     d.wallet().getId(), null, null, noTags, null, null);
             case SAVING -> {
-                boolean resgate = part.amountCents() < 0;
+                boolean resgate = part.amount().signum() < 0;
                 yield new MovementRequest(MovementKind.TRANSFER, null, cents, date,
                         or(description, resgate ? "Resgate" : d.reserve().getName()),
                         resgate ? d.reserve().getId() : d.main().getId(), null,
@@ -400,12 +419,12 @@ public class ImportService {
             case SAVING -> "economia";
             case CARD -> "cartão";
         };
-        return DAY_MONTH.format(i.date()) + " " + col + " " + money(i.sheetCents());
+        return DAY_MONTH.format(i.date()) + " " + col + " " + money(Money.fromCents(i.sheetCents()));
     }
 
-    static String money(long cents) {
+    static String money(BigDecimal value) {
         NumberFormat f = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"));
-        return f.format(cents / 100.0).replace(' ', ' ');
+        return f.format(value).replace(' ', ' ');
     }
 
     private static String or(String s, String fallback) {

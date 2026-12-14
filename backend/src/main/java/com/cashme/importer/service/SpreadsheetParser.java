@@ -29,6 +29,7 @@ import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.ss.util.CellReference;
 
 import com.cashme.common.BusinessException;
+import com.cashme.common.Money;
 import com.cashme.importer.domain.enums.ImportColumn;
 
 /**
@@ -42,7 +43,7 @@ import com.cashme.importer.domain.enums.ImportColumn;
 public final class SpreadsheetParser {
 
     /** Um valor lido de uma célula. Para SAVING o sinal importa (negativo é resgate); nos outros vem sempre positivo. */
-    public record ParsedValue(String sheet, String cell, LocalDate date, ImportColumn column, long amountCents,
+    public record ParsedValue(String sheet, String cell, LocalDate date, ImportColumn column, BigDecimal amount,
             String note) {
     }
 
@@ -176,24 +177,24 @@ public final class SpreadsheetParser {
         List<String> notes = notes(cell);
         String ref = new CellReference(cell).formatAsString(false);
         for (int i = 0; i < terms.size(); i++) {
-            long cents = terms.get(i).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact();
-            if (cents == 0) {
+            BigDecimal amount = terms.get(i).setScale(Money.SCALE, RoundingMode.HALF_UP);
+            if (amount.signum() == 0) {
                 continue;
             }
             if (column != ImportColumn.SAVING) {
-                cents = Math.abs(cents);
+                amount = amount.abs();
             }
             // um comentário por parcela da soma (comentário e respostas, na ordem); senão, todos juntos
             String note = notes.isEmpty() ? null
                     : notes.size() == terms.size() ? notes.get(i)
                     : terms.size() == 1 ? String.join("; ", notes) : null;
-            values.add(new ParsedValue(sheet, ref, date, column, cents, cut(note)));
+            values.add(new ParsedValue(sheet, ref, date, column, amount, cut(note)));
         }
         if (terms.size() > 1 && !notes.isEmpty() && notes.size() != terms.size()) {
             // não dá para casar comentário com parcela: vai no primeiro
             int first = values.size() - terms.size();
             ParsedValue v = values.get(first);
-            values.set(first, new ParsedValue(v.sheet(), v.cell(), v.date(), v.column(), v.amountCents(),
+            values.set(first, new ParsedValue(v.sheet(), v.cell(), v.date(), v.column(), v.amount(),
                     cut(String.join("; ", notes))));
         }
     }

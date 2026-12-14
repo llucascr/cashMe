@@ -1,5 +1,6 @@
 package com.cashme.card.controller;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.HashMap;
@@ -30,6 +31,7 @@ import com.cashme.card.dtos.CardDtos.PayInvoiceRequest;
 import com.cashme.card.repository.CreditCardRepository;
 import com.cashme.card.repository.InvoiceRepository;
 import com.cashme.common.BusinessException;
+import com.cashme.common.Money;
 import com.cashme.common.NotFoundException;
 import com.cashme.movement.domain.entity.Movement;
 import com.cashme.movement.domain.enums.MovementKind;
@@ -138,8 +140,8 @@ public class CardController {
         if (invoice.getStatus() == InvoiceStatus.PAID) {
             throw new BusinessException("Essa fatura já está paga");
         }
-        long total = invoices.totalOf(invoice.getId());
-        if (total <= 0) {
+        BigDecimal total = invoices.totalOf(invoice.getId());
+        if (total.signum() <= 0) {
             throw new BusinessException("A fatura está vazia");
         }
         CreditCard card = cards.findById(invoice.getCardId()).orElseThrow();
@@ -150,7 +152,7 @@ public class CardController {
         payment.setUserId(userId);
         payment.setKind(MovementKind.EXPENSE);
         payment.setStatus(MovementStatus.DONE);
-        payment.setAmountCents(total);
+        payment.setAmount(total);
         payment.setOccurredOn(paidOn);
         payment.setDescription("Fatura " + card.getName() + " " + YearMonth.from(invoice.getReferenceMonth()));
         payment.setAccountId(accounts.get(userId, accountId).getId());
@@ -184,7 +186,7 @@ public class CardController {
 
     private void apply(CreditCard card, CardRequest req) {
         card.setName(req.name().trim());
-        card.setLimitCents(req.limitCents());
+        card.setLimitAmount(req.limitAmount());
         card.setClosingDay((short) req.closingDay());
         card.setDueDay((short) req.dueDay());
         card.setPaymentAccountId(accounts.get(card.getUserId(), req.paymentAccountId()).getId());
@@ -195,8 +197,9 @@ public class CardController {
     }
 
     private CardResponse toResponse(CreditCard c) {
-        long used = c.getId() == null ? 0 : invoices.usedLimitOf(c.getId());
-        return new CardResponse(c.getId(), c.getName(), c.getLimitCents(), c.getLimitCents() - used,
+        BigDecimal used = c.getId() == null ? Money.ZERO : invoices.usedLimitOf(c.getId());
+        return new CardResponse(c.getId(), c.getName(), Money.toCents(c.getLimitAmount()),
+                Money.toCents(c.getLimitAmount().subtract(used)),
                 c.getClosingDay(), c.getDueDay(), c.getPaymentAccountId(), c.isArchived(), c.getLastDigits(),
                 c.getColor(), c.isVirtual());
     }
@@ -205,18 +208,20 @@ public class CardController {
     private List<InvoiceResponse> toResponses(List<Invoice> list, LocalDate today) {
         if (list.isEmpty()) return List.of();
         List<UUID> ids = list.stream().map(Invoice::getId).toList();
-        Map<UUID, Long> totals = new HashMap<>();
-        for (Object[] row : invoices.totalsOf(ids)) totals.put((UUID) row[0], ((Number) row[1]).longValue());
+        Map<UUID, BigDecimal> totals = new HashMap<>();
+        for (Object[] row : invoices.totalsOf(ids)) totals.put((UUID) row[0], (BigDecimal) row[1]);
         Map<UUID, UUID> payments = new HashMap<>();
         for (Object[] row : movements.paymentIdsOf(ids)) payments.put((UUID) row[0], (UUID) row[1]);
         return list.stream().map(i -> new InvoiceResponse(i.getId(), i.getCardId(),
                 YearMonth.from(i.getReferenceMonth()).toString(), i.getClosingDate(), i.getDueDate(),
-                i.effectiveStatus(today), totals.getOrDefault(i.getId(), 0L), payments.get(i.getId()))).toList();
+                i.effectiveStatus(today), Money.toCents(totals.getOrDefault(i.getId(), Money.ZERO)),
+                payments.get(i.getId()))).toList();
     }
 
     private InvoiceResponse toResponse(Invoice i, LocalDate today) {
         UUID paymentId = movements.findByPaidInvoiceId(i.getId()).map(Movement::getId).orElse(null);
         return new InvoiceResponse(i.getId(), i.getCardId(), YearMonth.from(i.getReferenceMonth()).toString(),
-                i.getClosingDate(), i.getDueDate(), i.effectiveStatus(today), invoices.totalOf(i.getId()), paymentId);
+                i.getClosingDate(), i.getDueDate(), i.effectiveStatus(today), Money.toCents(invoices.totalOf(i.getId())),
+                paymentId);
     }
 }

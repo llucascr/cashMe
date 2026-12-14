@@ -1,9 +1,11 @@
 package com.cashme.recurrence.dtos;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
 
+import com.cashme.common.Money;
 import com.cashme.movement.domain.enums.MovementKind;
 import com.cashme.recurrence.domain.enums.Frequency;
 
@@ -31,6 +33,11 @@ public final class RecurrenceDtos {
             @NotNull LocalDate startDate,
             LocalDate endDate,
             Set<UUID> tagIds) {
+
+        /** Valor em reais (o contrato é em centavos). */
+        public BigDecimal amount() {
+            return Money.fromCents(amountCents);
+        }
     }
 
     public record RecurrenceResponse(UUID id, MovementKind kind, long amountCents, String description, UUID accountId,

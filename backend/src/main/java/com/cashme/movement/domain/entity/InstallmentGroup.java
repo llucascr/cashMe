@@ -1,5 +1,6 @@
 package com.cashme.movement.domain.entity;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -27,7 +28,8 @@ public class InstallmentGroup {
 
     private UUID userId;
     private String description;
-    private long totalAmountCents;
+    @Column(precision = 15, scale = 2)
+    private BigDecimal totalAmount;
     private short installmentsCount;
     private LocalDate purchaseDate;
 
