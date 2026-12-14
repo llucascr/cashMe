@@ -37,15 +37,15 @@ public class SpreadsheetParserTest {
             Result r = parse(wb, 2027);
 
             assertThat(r.warnings()).isEmpty();
-            assertThat(r.values()).extracting(ParsedValue::date, ParsedValue::column, ParsedValue::amountCents)
+            assertThat(r.values()).extracting(ParsedValue::date, ParsedValue::column, ParsedValue::amount)
                     .containsExactly(
-                            tuple(LocalDate.of(2027, 1, 5), ImportColumn.INCOME, 500000L),
-                            tuple(LocalDate.of(2027, 1, 5), ImportColumn.DAILY, 3550L),
-                            tuple(LocalDate.of(2027, 1, 10), ImportColumn.EXPENSE, 120000L),
-                            tuple(LocalDate.of(2027, 1, 10), ImportColumn.SAVING, -30000L),
-                            tuple(LocalDate.of(2027, 1, 10), ImportColumn.CARD, 8990L),
-                            tuple(LocalDate.of(2028, 2, 1), ImportColumn.EXPENSE, 10000L),
-                            tuple(LocalDate.of(2028, 2, 1), ImportColumn.SAVING, 25000L));
+                            tuple(LocalDate.of(2027, 1, 5), ImportColumn.INCOME, reais("5000.00")),
+                            tuple(LocalDate.of(2027, 1, 5), ImportColumn.DAILY, reais("35.50")),
+                            tuple(LocalDate.of(2027, 1, 10), ImportColumn.EXPENSE, reais("1200.00")),
+                            tuple(LocalDate.of(2027, 1, 10), ImportColumn.SAVING, reais("-300.00")),
+                            tuple(LocalDate.of(2027, 1, 10), ImportColumn.CARD, reais("89.90")),
+                            tuple(LocalDate.of(2028, 2, 1), ImportColumn.EXPENSE, reais("100.00")),
+                            tuple(LocalDate.of(2028, 2, 1), ImportColumn.SAVING, reais("250.00")));
             assertThat(r.values().getFirst().cell()).isEqualTo("B2");
         }
     }
@@ -69,11 +69,24 @@ public class SpreadsheetParserTest {
             Result r = parse(wb, 2027);
 
             assertThat(r.warnings()).isEmpty();
-            assertThat(r.values()).extracting(ParsedValue::date, ParsedValue::column, ParsedValue::amountCents)
+            assertThat(r.values()).extracting(ParsedValue::date, ParsedValue::column, ParsedValue::amount)
                     .containsExactlyInAnyOrder(
-                            tuple(LocalDate.of(2027, 3, 3), ImportColumn.INCOME, 10000L),
-                            tuple(LocalDate.of(2027, 4, 3), ImportColumn.INCOME, 20000L),
-                            tuple(LocalDate.of(2027, 5, 7), ImportColumn.EXPENSE, 5000L));
+                            tuple(LocalDate.of(2027, 3, 3), ImportColumn.INCOME, reais("100.00")),
+                            tuple(LocalDate.of(2027, 4, 3), ImportColumn.INCOME, reais("200.00")),
+                            tuple(LocalDate.of(2027, 5, 7), ImportColumn.EXPENSE, reais("50.00")));
+        }
+    }
+
+    @Test
+    void valorComTresCasasArredondaMeiaParaCimaNoCentavo() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            Sheet jan = wb.createSheet("Janeiro");
+            row(jan, 0, 0, (Object[]) HEADER);
+            row(jan, 1, 0, 5, 12.905);
+
+            Result r = parse(wb, 2027);
+
+            assertThat(r.values()).extracting(ParsedValue::amount).containsExactly(reais("12.91"));
         }
     }
 
@@ -156,4 +169,8 @@ public class SpreadsheetParserTest {
         return org.assertj.core.groups.Tuple.tuple(v);
     }
 
+
+    private static BigDecimal reais(String value) {
+        return new BigDecimal(value);
+    }
 }

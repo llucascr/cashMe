@@ -80,13 +80,13 @@
 
 ### Conta à mão e testes primeiro
 
-- [ ] T015 [US-04] Reescrever as asserções de `SpreadsheetParserTest` com `ParsedValue::amount` em `BigDecimal` (mesmos valores ÷ 100, comparados com `isEqualByComparingTo`) e um caso `12,905` → 12.91 — `src/test/java/com/cashme/importer/service/SpreadsheetParserTest.java`
+- [x] T015 [US-04] Reescrever as asserções de `SpreadsheetParserTest` com `ParsedValue::amount` em `BigDecimal` (mesmos valores ÷ 100, comparados com `isEqualByComparingTo`) e um caso `12,905` → 12.91 — `src/test/java/com/cashme/importer/service/SpreadsheetParserTest.java`
 
 ### Implementação
 
-- [ ] T016 [US-04] `ParsedValue.amount` em `BigDecimal` (`setScale(2, HALF_UP)`) — `src/main/java/com/cashme/importer/service/SpreadsheetParser.java`
-- [ ] T017 [US-04] `ImportService` em `BigDecimal`: grupos, valores existentes, comparação com `compareTo`, criação dos lançamentos e `money(BigDecimal)` sem `double` (plano D-06). `Part` e `PreviewItem` continuam em centavos — `src/main/java/com/cashme/importer/service/ImportService.java`
-- [ ] T018 Rodar `mvn test`: os 22 testes antigos e o `MoneyTest` passam. Não altera arquivos.
+- [x] T016 [US-04] `ParsedValue.amount` em `BigDecimal` (`setScale(2, HALF_UP)`) — `src/main/java/com/cashme/importer/service/SpreadsheetParser.java`
+- [x] T017 [US-04] `ImportService` em `BigDecimal`: grupos, valores existentes, comparação com `compareTo`, criação dos lançamentos e `money(BigDecimal)` sem `double` (plano D-06). `Part` e `PreviewItem` continuam em centavos — `src/main/java/com/cashme/importer/service/ImportService.java`
+- [x] T018 Rodar `mvn test`: os 22 testes antigos e o `MoneyTest` passam. Não altera arquivos.
 
 **Checkpoint:** as quatro histórias funcionam e todos os testes passam.
 
