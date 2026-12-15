@@ -215,7 +215,8 @@ export class MovementDialog implements OnInit {
     }
     const p = this.preset() ?? {};
     this.repeat = !!p.repeat;
-    this.category.set(this.presetCategory(p.kind, p.accountId, p.cardId));
+    this.category.set(p.category ?? this.presetCategory(p.kind, p.accountId, p.cardId));
+    if (p.date) this.date = p.date;
     if (p.cardId) this.source.set('c:' + p.cardId);
     else if (p.accountId) this.source.set('a:' + p.accountId);
     if (p.destinationAccountId) this.destination = p.destinationAccountId;

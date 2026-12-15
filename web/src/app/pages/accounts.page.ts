@@ -3,13 +3,14 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../api.service';
 import { Account, ACCOUNT_TYPE_LABEL, AccountType } from '../models';
 import { brl, dateBr, fromCents, toCents, todayIso } from '../money';
+import { AvatarMenu, Viewport } from '../mobile';
 
 @Component({
   selector: 'app-accounts',
-  imports: [FormsModule],
+  imports: [FormsModule, AvatarMenu],
   template: `
     <div class="apoio">
-    <h1>Contas</h1>
+    @if (vp.mobile()) { <div class="cabecalho-apoio"><h1>Contas</h1><app-avatar-menu /></div> } @else { <h1>Contas</h1> }
     @if (error()) { <div class="error">{{ error() }}</div> }
     <div class="card">
       <h2>{{ editingId ? 'Editar conta' : 'Nova conta' }}</h2>
@@ -51,6 +52,7 @@ import { brl, dateBr, fromCents, toCents, todayIso } from '../money';
   `,
 })
 export class AccountsPage implements OnInit {
+  protected readonly vp = inject(Viewport);
   private readonly api = inject(ApiService);
   protected readonly brl = brl;
   protected readonly dateBr = dateBr;

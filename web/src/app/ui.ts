@@ -1,6 +1,6 @@
 import { Component, Injectable, computed, inject, input, signal } from '@angular/core';
 import { Movement, MovementKind } from './models';
-import { Store, tagStyle } from './store';
+import { Category, Store, tagStyle } from './store';
 
 /** Etiqueta "# nome" com a cor da tag. */
 @Component({
@@ -24,6 +24,10 @@ export interface MovementPreset {
   cardId?: string;
   destinationAccountId?: string;
   repeat?: boolean;
+  /** Categoria já escolhida (toque numa categoria vazia em Saldos, no celular). */
+  category?: Category;
+  /** Dia do lançamento (padrão: hoje). */
+  date?: string;
 }
 
 /** Diálogos abertos a partir de qualquer tela. */

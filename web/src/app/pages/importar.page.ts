@@ -8,6 +8,7 @@ import { CardDialog, ReserveDialog } from '../dialogs/simple-dialogs';
 import { dayMonth, money, MONTHS, parseCents } from '../fmt';
 import { AccountType } from '../models';
 import { Store } from '../store';
+import { AvatarMenu, Viewport } from '../mobile';
 
 // Tipos da API de importação (/api/imports/spreadsheet)
 type ImportColumn = 'INCOME' | 'EXPENSE' | 'DAILY' | 'SAVING' | 'CARD';
@@ -110,7 +111,7 @@ const STATUS: Record<ItemStatus, string> = {
 
 @Component({
   selector: 'app-importar',
-  imports: [FormsModule, RouterLink, CardDialog, ReserveDialog, ImportAccountDialog],
+  imports: [FormsModule, RouterLink, CardDialog, ReserveDialog, ImportAccountDialog, AvatarMenu],
   template: `
     <div class="pagina">
       <div class="cabecalho">
@@ -118,6 +119,7 @@ const STATUS: Record<ItemStatus, string> = {
           <h1>Importar planilha</h1>
           <p class="sub">Traga os lançamentos de uma planilha .xlsx com as colunas data, entrada, saída, diário, economia e cartão</p>
         </div>
+        @if (vp.mobile()) { <app-avatar-menu /> }
       </div>
 
       <div class="painel envio">
@@ -356,9 +358,23 @@ const STATUS: Record<ItemStatus, string> = {
     .c-valor { width: 130px; text-align: right; font-weight: 500; }
     .rodape-fixo { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 14px 20px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 14px; box-shadow: 0 -4px 16px rgba(0,0,0,.04); }
     .vazio-lista { padding: 28px; text-align: center; color: var(--texto-suave); }
+    @media (max-width: 760px) {
+      .envio { padding: 14px; }
+      .arquivo { padding: 16px; }
+      .opcoes { gap: 16px; }
+      .destinos .grade { grid-template-columns: 1fr 1fr; padding: 0 14px 14px; gap: 12px; }
+      .linha { flex-wrap: wrap; gap: 6px 10px; padding: 10px 14px; }
+      .c-dia { width: auto; }
+      .c-col { width: auto; }
+      .c-desc { flex-basis: 100%; order: 5; }
+      .c-status { width: auto; }
+      .c-valor { width: auto; margin-left: auto; }
+      .rodape-fixo { flex-wrap: wrap; padding: 12px 14px; bottom: calc(84px + env(safe-area-inset-bottom)); }
+    }
   `,
 })
 export class ImportarPage {
+  protected readonly vp = inject(Viewport);
   private readonly http = inject(HttpClient);
   protected readonly store = inject(Store);
   protected readonly money = money;

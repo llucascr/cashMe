@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, errorMessage } from '../api.service';
 import { AuthService } from '../auth.service';
+import { Viewport } from '../mobile';
 
 type Modo = 'login' | 'register';
 
@@ -46,6 +47,7 @@ type Modo = 'login' | 'register';
       <section class="area">
         <form class="form" (ngSubmit)="submit()">
           <div class="titulo">
+            @if (vp.mobile()) { <img class="logo-m" src="logo.svg" alt="CashMe" width="52" height="52" /> }
             <h1>{{ modo() === 'login' ? 'Entrar' : 'Criar conta' }}</h1>
             <p>{{ modo() === 'login' ? 'Bem-vindo de volta. Use seu email e senha.' : 'Leva menos de um minuto.' }}</p>
           </div>
@@ -104,6 +106,7 @@ type Modo = 'login' | 'register';
   `,
 })
 export class LoginPage {
+  protected readonly vp = inject(Viewport);
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);

@@ -5,6 +5,7 @@ import { money, monthName, monthShortYY, monthShortYear } from '../fmt';
 import { Card, Movement } from '../models';
 import { Store } from '../store';
 import { Dialogs } from '../ui';
+import { AvatarMenu, Viewport } from '../mobile';
 
 interface Parcel { groupId: string; name: string; detail: string; value: number; remaining: number; }
 interface Sub { id: string; name: string; detail: string; value: number; }
@@ -14,7 +15,7 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
 
 @Component({
   selector: 'app-cartoes',
-  imports: [CardDialog],
+  imports: [CardDialog, AvatarMenu],
   template: `
     <div class="pagina">
       <div class="cabecalho">
@@ -22,8 +23,13 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
           <h1>Cartões</h1>
           <p class="sub">Seus cartões, o que já está comprometido e o que se repete todo mês</p>
         </div>
+        @if (vp.mobile()) { <app-avatar-menu /> }
         <span class="spacer"></span>
-        <button class="btn" (click)="editing.set('new')">+ Novo cartão</button>
+        @if (vp.mobile()) {
+          <button class="btn acao-mais" (click)="editing.set('new')" aria-label="Novo cartão">+</button>
+        } @else {
+          <button class="btn" (click)="editing.set('new')">+ Novo cartão</button>
+        }
       </div>
 
       <div class="kpis">
@@ -156,9 +162,24 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
     .nada { padding: 14px 16px; border-top: 1px solid var(--borda); font-size: 13px; color: var(--texto-apagado); }
     .rodape { display: flex; align-items: center; padding: 12px 16px 14px; border-top: 1px solid var(--borda); }
     .rodape .link.suave { font-size: 13px; }
+    @media (max-width: 760px) {
+      .colunas { gap: 14px; }
+      .coluna { flex: 1 1 100%; max-width: none; }
+      .topo { padding: 14px 14px 12px; gap: 14px; }
+      .plastico { height: auto; aspect-ratio: 1.586; max-height: 220px; padding: 18px 20px; }
+      .brilho { left: 55%; }
+      .grupo { padding: 12px 14px 8px; }
+      .item { padding: 10px 14px; gap: 10px; }
+      .excluir { opacity: 1; }
+      .item .txt small { overflow: hidden; text-overflow: ellipsis; }
+      .item .v small { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+      .nada { padding: 14px; }
+      .rodape { padding: 12px 14px 14px; flex-wrap: wrap; gap: 8px; }
+    }
   `,
 })
 export class CartoesPage {
+  protected readonly vp = inject(Viewport);
   protected readonly store = inject(Store);
   protected readonly dialogs = inject(Dialogs);
   protected readonly money = money;

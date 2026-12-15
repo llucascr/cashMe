@@ -5,12 +5,13 @@ import { dayMonthSpace, lastDay, money, monthName } from '../fmt';
 import { Tag } from '../models';
 import { Store } from '../store';
 import { TagChip } from '../ui';
+import { AvatarMenu, Viewport } from '../mobile';
 
 interface TagRow { tag: Tag; count: number; month: number; total: number; last: string; }
 
 @Component({
   selector: 'app-tags',
-  imports: [FormsModule, TagChip, TagDialog],
+  imports: [FormsModule, TagChip, TagDialog, AvatarMenu],
   template: `
     <div class="pagina">
       <div class="cabecalho">
@@ -18,12 +19,17 @@ interface TagRow { tag: Tag; count: number; month: number; total: number; last: 
           <h1>Tags</h1>
           <p class="sub">Quanto cada tag acumula somando todos os lançamentos com ela</p>
         </div>
+        @if (vp.mobile()) { <app-avatar-menu /> }
         <span class="spacer"></span>
         <label class="campo-busca" style="width:240px">
           <span class="lupa">⌕</span>
           <input [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Buscar tag" />
         </label>
-        <button class="btn primario" (click)="editing.set('new')">+ Nova tag</button>
+        @if (vp.mobile()) {
+          <button class="btn acao-mais" (click)="editing.set('new')" aria-label="Nova tag">+</button>
+        } @else {
+          <button class="btn primario" (click)="editing.set('new')">+ Nova tag</button>
+        }
       </div>
 
       <div class="painel">
@@ -69,9 +75,19 @@ interface TagRow { tag: Tag; count: number; month: number; total: number; last: 
     .mono { font-family: var(--num); font-size: 14px; }
     .c-mes.mono { font-weight: 500; } .c-acc.mono { font-weight: 600; } .c-n.mono { font-weight: 400; }
     .rodape { display: flex; align-items: center; gap: 10px; padding: 14px 20px; background: var(--superficie-sutil); }
+    @media (max-width: 760px) {
+      .cabecalho > .campo-busca { width: 100% !important; }
+      .linha { padding: 12px 14px; gap: 8px; }
+      .c-n, .c-mes { display: none !important; }
+      .c-acc { width: auto; }
+      .c-uso { width: auto; }
+      .c-mais { width: 28px; }
+      .rodape { padding: 12px 14px; flex-wrap: wrap; }
+    }
   `,
 })
 export class TagsPage {
+  protected readonly vp = inject(Viewport);
   protected readonly store = inject(Store);
   protected readonly money = money;
   protected readonly monthName = monthName;

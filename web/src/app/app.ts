@@ -1,16 +1,18 @@
 import { Component, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { MovementDialog } from './dialogs/movement-dialog';
 import { InvoiceDialog } from './dialogs/simple-dialogs';
+import { TabBar, Viewport } from './mobile';
 import { Dialogs } from './ui';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, MovementDialog, InvoiceDialog],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, MovementDialog, InvoiceDialog, TabBar],
   template: `
-    @if (auth.loggedIn()) {
+    @if (auth.loggedIn() && !vp.mobile()) {
       <header class="topbar">
         <a class="logo" routerLink="/saldos"><img class="marca" src="logo.svg" alt="" width="28" height="28" /><span class="nome">CashMe</span></a>
         <nav class="nav">
@@ -38,7 +40,10 @@ import { Dialogs } from './ui';
         </div>
       </header>
     }
-    <main><router-outlet /></main>
+    <main [class.com-abas]="auth.loggedIn() && vp.mobile()"><router-outlet /></main>
+    @if (auth.loggedIn() && vp.mobile()) {
+      <app-tab-bar (novo)="dialogs.newMovement()" />
+    }
     @if (dialogs.movement(); as d) {
       <app-movement-dialog [preset]="d.preset" [editing]="d.editing" (close)="dialogs.movement.set(null)" />
     }
@@ -51,6 +56,9 @@ import { Dialogs } from './ui';
     .aviso-global { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60; padding: 10px 16px; border-radius: 10px;
       background: var(--texto); color: #fff; font-size: 13px; box-shadow: 0 12px 32px rgba(0,0,0,.18); }
     .aviso-global.erro { background: var(--negativo); }
+    @media (max-width: 760px) {
+      .aviso-global { bottom: calc(96px + env(safe-area-inset-bottom)); max-width: calc(100% - 32px); }
+    }
   `,
 })
 export class App {
@@ -58,7 +66,15 @@ export class App {
   protected readonly dialogs = inject(Dialogs);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
+  protected readonly vp = inject(Viewport);
   protected readonly menu = signal(false);
+
+  constructor() {
+    // No celular a página rola na janela: cada aba nova começa do topo, como no app.
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => {
+      if (this.vp.mobile()) window.scrollTo(0, 0);
+    });
+  }
 
   async logout() {
     const refresh = this.auth.refreshToken;
