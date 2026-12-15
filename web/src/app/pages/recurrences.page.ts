@@ -3,13 +3,14 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../api.service';
 import { Account, Card, Frequency, FREQUENCY_LABEL, KIND_LABEL, MovementKind, Recurrence, Tag } from '../models';
 import { brl, dateBr, fromCents, toCents, todayIso } from '../money';
+import { AvatarMenu, Viewport } from '../mobile';
 
 @Component({
   selector: 'app-recurrences',
-  imports: [FormsModule],
+  imports: [FormsModule, AvatarMenu],
   template: `
     <div class="apoio">
-    <h1>Recorrências</h1>
+    @if (vp.mobile()) { <div class="cabecalho-apoio"><h1>Recorrências</h1><app-avatar-menu /></div> } @else { <h1>Recorrências</h1> }
     @if (error()) { <div class="error">{{ error() }}</div> }
     <div class="card">
       <h2>{{ editingId ? 'Editar (vale desta ocorrência em diante)' : 'Nova recorrência' }}</h2>
@@ -78,6 +79,7 @@ import { brl, dateBr, fromCents, toCents, todayIso } from '../money';
   `,
 })
 export class RecurrencesPage implements OnInit {
+  protected readonly vp = inject(Viewport);
   private readonly api = inject(ApiService);
   protected readonly brl = brl;
   protected readonly dateBr = dateBr;

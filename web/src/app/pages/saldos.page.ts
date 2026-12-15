@@ -4,20 +4,21 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ApiService, errorMessage } from '../api.service';
 import {
   addMonths, compact, daysInMonth, firstDay, isWeekend, lastDay, longDate, money, monthShort, monthShortYear, monthTitle,
-  dayMonth, monthName, MONTHS, parseCents, weekdayShort,
+  dayMonth, monthName, monthShortYY, MONTHS, parseCents, weekdayShort,
 } from '../fmt';
 import { Card, Movement, MovementRequest, Projection } from '../models';
 import { Category, Entry, MovementChange, Store } from '../store';
 import { Dialogs } from '../ui';
+import { AvatarMenu, Viewport } from '../mobile';
 import { Tom, tomDoSaldo, tonsPorDia } from '../tom';
 
 type Mode = 'dia' | 'movimento' | 'mensal';
-const COLS: { key: Category; label: string; color: string }[] = [
-  { key: 'entrada', label: 'entradas', color: 'var(--entradas)' },
-  { key: 'saida', label: 'saídas', color: 'var(--saidas)' },
-  { key: 'diario', label: 'diários', color: 'var(--diarios)' },
-  { key: 'economia', label: 'economias', color: 'var(--economias)' },
-  { key: 'cartao', label: 'cartão', color: 'var(--cartao)' },
+const COLS: { key: Category; label: string; nome: string; color: string }[] = [
+  { key: 'entrada', label: 'entradas', nome: 'Entradas', color: 'var(--entradas)' },
+  { key: 'saida', label: 'saídas', nome: 'Saídas', color: 'var(--saidas)' },
+  { key: 'diario', label: 'diários', nome: 'Diários', color: 'var(--diarios)' },
+  { key: 'economia', label: 'economias', nome: 'Economias', color: 'var(--economias)' },
+  { key: 'cartao', label: 'cartão', nome: 'Cartão', color: 'var(--cartao)' },
 ];
 
 interface Row {
@@ -43,8 +44,104 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
 
 @Component({
   selector: 'app-saldos',
-  imports: [NgTemplateOutlet, FormsModule],
+  styleUrl: './saldos.mobile.css',
+  imports: [NgTemplateOutlet, FormsModule, AvatarMenu],
   template: `
+    @if (vp.mobile()) {
+      <!-- Celular: a tela de Saldos do app iOS (issue #20). Topo fixo com o mês, cartão verde e a tabela de dias. -->
+      <div class="m-saldos">
+        <div class="m-topo">
+          <button class="m-seta" (click)="mStep(-1)" [disabled]="selected() <= mPrimeiro()" aria-label="Mês anterior">
+            <svg viewBox="0 0 12 20" aria-hidden="true"><path d="M9 3 2.5 10 9 17" /></svg>
+          </button>
+          <label class="m-mes">
+            <span>{{ monthShortYY(selected() || store.currentMonth()) }}</span>
+            <select [ngModel]="selected()" (ngModelChange)="mIr($event)" aria-label="Escolher mês">
+              @for (m of mMeses(); track m) { <option [value]="m">{{ monthTitle(m) }}</option> }
+            </select>
+          </label>
+          <button class="m-seta" (click)="mStep(1)" [disabled]="selected() >= mUltimo()" aria-label="Próximo mês">
+            <svg viewBox="0 0 12 20" aria-hidden="true"><path d="M3 3 9.5 10 3 17" /></svg>
+          </button>
+          <span class="spacer"></span>
+          <button class="m-hoje" (click)="mIrParaHoje(true)" aria-label="Voltar para hoje"><i></i><b>{{ mDiaHoje() }}</b></button>
+          <app-avatar-menu />
+        </div>
+
+        @if (store.today(); as t) {
+          <div class="m-diario">
+            <p class="r">Diário disponível</p>
+            <p class="v"><b>{{ money(t.dailyAvailableCents) }}</b><span>/dia</span></p>
+            <div class="m-stats">
+              <div><small>Saldo hoje</small><b>{{ money(t.balanceTodayCents) }}</b></div>
+              <div><small>Fim do mês</small><b>{{ money(t.endOfMonthBalanceCents) }}</b></div>
+              <div><small>Meta de sobra</small><b>{{ money(t.savingsGoalCents) }}</b></div>
+            </div>
+          </div>
+        } @else if (store.loaded()) {
+          <div class="erro">Não consegui carregar o saldo de hoje.</div>
+        } @else {
+          <div class="carregando">Carregando…</div>
+        }
+
+        <div class="m-tabela">
+          <div class="m-cab">
+            <span class="m-cab-dia">dia</span>
+            <label class="m-filtro">
+              @if (mFiltroCol(); as c) {
+                <span class="glifo ativo pequeno" [style.--cor]="c.color">
+                  <ng-container [ngTemplateOutlet]="glifo" [ngTemplateOutletContext]="{ $implicit: c.key }" />
+                </span>
+                <span>{{ c.label }}</span>
+              } @else {
+                <svg class="todas" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="1.8" r="1.8"/><circle cx="1.8" cy="5" r="1.8"/><circle cx="8.2" cy="5" r="1.8"/><circle cx="5" cy="8.2" r="1.8"/></svg>
+                <span>todas</span>
+              }
+              <svg class="chev" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" /></svg>
+              <select [ngModel]="mFiltro()" (ngModelChange)="mFiltro.set($event)" aria-label="Filtrar categoria">
+                <option value="">Todas</option>
+                @for (c of cols; track c.key) { <option [value]="c.key">{{ c.nome }}</option> }
+              </select>
+            </label>
+            <span class="spacer"></span>
+            <b class="m-cab-saldo">saldo previsto</b>
+          </div>
+          @for (r of rows(); track r.key) {
+            <div class="m-dia" [attr.data-dia]="r.key">
+              <div class="m-num" [class.hoje]="r.today">
+                <b>{{ r.label }}</b><small>{{ weekdayShort(r.key) }}</small>
+              </div>
+              <div class="m-cats">
+                @for (c of mCols(); track c.key) {
+                  <button class="m-cat" (click)="mTocar(r.key, c.key, r.values[c.key])"
+                    [attr.aria-label]="c.nome + ', ' + money(r.values[c.key] || 0)">
+                    <span class="glifo" [class.ativo]="!!r.values[c.key]" [style.--cor]="c.color">
+                      <ng-container [ngTemplateOutlet]="glifo" [ngTemplateOutletContext]="{ $implicit: c.key }" />
+                    </span>
+                    <span class="spacer"></span>
+                    @if (r.notas?.[c.key]?.tem) {
+                      <svg class="m-nota" viewBox="0 0 16 16" aria-label="tem descrição"><path d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6A1.5 1.5 0 0 1 13 11.5H7.2L4.3 13.8a.5.5 0 0 1-.8-.4v-1.9H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5Z"/><path d="M4.8 5.8h6.4M4.8 8.2h4.2"/></svg>
+                    }
+                    <span class="v" [class.zero]="!r.values[c.key]" [class.verde]="c.key === 'entrada' && r.values[c.key] > 0">{{ money(r.values[c.key] || 0) }}</span>
+                  </button>
+                }
+              </div>
+              <div class="m-saldo" [class]="r.tom ? 'tom-' + r.tom : ''" [attr.data-tom]="r.tom">{{ r.balance === null ? '' : money(r.balance) }}</div>
+            </div>
+          }
+        </div>
+      </div>
+
+      <ng-template #glifo let-k>
+        @switch (k) {
+          @case ('entrada') { <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M7.5 2.5 2.5 7.5M2.5 3.5v4h4" /></svg> }
+          @case ('saida') { <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 7.5l5-5M3.5 2.5h4v4" /></svg> }
+          @case ('diario') { D }
+          @case ('economia') { E }
+          @default { C }
+        }
+      </ng-template>
+    } @else {
     <div class="pagina saldos">
       <div class="cabecalho">
         <div>
@@ -219,6 +316,7 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
         </div>
       </div>
     </div>
+    }
     @if (celula(); as d) {
       <div class="fundo-dialogo" (click)="fecharCelula()">
         <form class="dialogo largo celula-pop" (click)="$event.stopPropagation()" (keydown.escape)="fecharCelula()" (ngSubmit)="salvarCelula()"
@@ -392,6 +490,12 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
     .aviso { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 40; padding: 10px 16px; border-radius: 10px;
       background: var(--texto); color: #fff; font-size: 13px; box-shadow: 0 12px 32px rgba(0,0,0,.18); }
     .aviso.erro { background: var(--negativo); }
+    @media (max-width: 760px) {
+      .aviso { bottom: calc(96px + env(safe-area-inset-bottom)); max-width: calc(100% - 32px); }
+      .celula-pop .dia-item { flex-wrap: wrap; }
+      .dia-valor { width: 104px; }
+      .dia-lista { max-height: none; }
+    }
   `,
 })
 export class SaldosPage {
@@ -411,6 +515,15 @@ export class SaldosPage {
 
   constructor() {
     this.store.reload();
+    // No celular só existe a visão dia a dia (como no iOS), e a tabela abre já no dia de hoje.
+    effect(() => {
+      if (!this.vp.mobile()) { this.mRolou = false; return; }
+      if (this.mode() !== 'dia') this.mode.set('dia');
+      if (!this.mRolou && this.selected() && this.rows().some((r) => r.today) && this.proj()) {
+        this.mRolou = true;
+        this.mIrParaHoje(false);
+      }
+    });
     effect(() => {
       const current = this.store.currentMonth();
       if (!this.store.loaded() || this.start()) return;
@@ -429,6 +542,55 @@ export class SaldosPage {
       if (from === base.from && to <= base.to) { this.proj.set(base); return; }
       this.api.projection(from, to).then((p) => this.proj.set(p));
     });
+  }
+
+  // ---------- Celular (layout do app iOS) ----------
+  protected readonly vp = inject(Viewport);
+  protected readonly monthShortYY = monthShortYY;
+  protected readonly weekdayShort = weekdayShort;
+  /** Filtro de categoria do cabeçalho da tabela: vazio mostra as cinco. */
+  protected readonly mFiltro = signal<Category | ''>('');
+  protected readonly mFiltroCol = computed(() => COLS.find((c) => c.key === this.mFiltro()) ?? null);
+  protected readonly mCols = computed(() => (this.mFiltro() ? COLS.filter((c) => c.key === this.mFiltro()) : COLS));
+  /** Como no iOS: os 12 meses anteriores ao atual e os 12 da projeção. */
+  protected readonly mPrimeiro = computed(() => addMonths(this.store.currentMonth(), -12));
+  protected readonly mUltimo = computed(() => addMonths(this.store.currentMonth(), 11));
+  protected readonly mMeses = computed(() => {
+    const out: string[] = [];
+    for (let m = this.mPrimeiro(); m <= this.mUltimo(); m = addMonths(m, 1)) out.push(m);
+    return out;
+  });
+  protected readonly mDiaHoje = computed(() => Number(this.store.todayIso().slice(8, 10)) || '');
+  private mRolou = false;
+
+  mStep(n: number) {
+    const m = addMonths(this.selected(), n);
+    if (m < this.mPrimeiro() || m > this.mUltimo()) return;
+    this.step(n);
+  }
+
+  mIr(month: string) {
+    this.step(this.diffMonths(this.selected(), month));
+  }
+
+  private diffMonths(a: string, b: string): number {
+    return (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+  }
+
+  /** O calendário do topo: volta para o mês atual e para o dia de hoje logo abaixo do cabeçalho preso. */
+  mIrParaHoje(animado: boolean) {
+    const cur = this.store.currentMonth();
+    if (this.selected() !== cur) this.mIr(cur);
+    setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(`.m-dia[data-dia="${this.store.todayIso()}"]`);
+      el?.scrollIntoView({ block: 'start', behavior: animado ? 'smooth' : 'auto' });
+    });
+  }
+
+  /** Categoria com lançamentos abre a lista dela (ou a fatura); vazia abre o novo lançamento já nela e no dia. */
+  mTocar(day: string, cat: Category, valor: number | undefined) {
+    if (valor || this.cellItems(day, cat).length) return this.edit(day, cat);
+    this.dialogs.newMovement({ category: cat, date: day });
   }
 
   protected readonly hoje = computed(() => longDate(this.store.todayIso()));

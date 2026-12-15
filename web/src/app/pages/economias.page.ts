@@ -4,13 +4,14 @@ import { addMonths, lastDay, money, monthName, monthShort, weekdayShort } from '
 import { Account } from '../models';
 import { Entry, Store } from '../store';
 import { Dialogs, TagChip } from '../ui';
+import { AvatarMenu, Viewport } from '../mobile';
 
 type Range = '12' | 'ano' | 'tudo';
 const NUM0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
 
 @Component({
   selector: 'app-economias',
-  imports: [TagChip, ReserveDialog],
+  imports: [TagChip, ReserveDialog, AvatarMenu],
   template: `
     <div class="pagina">
       <div class="cabecalho">
@@ -18,8 +19,13 @@ const NUM0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
           <h1>Economias</h1>
           <p class="sub">Tudo que você guardou ou investiu, vindo da coluna economias da tela de Saldos</p>
         </div>
+        @if (vp.mobile()) { <app-avatar-menu /> }
         <span class="spacer"></span>
-        <button class="btn primario" (click)="guardar()">+ Guardar dinheiro</button>
+        @if (vp.mobile()) {
+          <button class="btn acao-mais" (click)="guardar()" aria-label="Guardar dinheiro">+</button>
+        } @else {
+          <button class="btn primario" (click)="guardar()">+ Guardar dinheiro</button>
+        }
       </div>
 
       <div class="kpis">
@@ -163,9 +169,28 @@ const NUM0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
     .mes-cab b { font-family: var(--num); font-weight: 600; }
     .lanc .valor.suave { color: var(--texto-suave); }
     .mais { padding: 12px 20px 14px; border-top: 1px solid var(--borda); }
+    @media (max-width: 760px) {
+      .grafico { padding: 14px; gap: 10px; }
+      .g-topo { flex-wrap: wrap; gap: 8px 12px; }
+      .g-topo .titulo { flex-basis: 100%; }
+      .g-topo .spacer { display: none; }
+      .g-topo .segmento { margin-left: auto; }
+      /* O gráfico mantém as 12 colunas e rola de lado. */
+      .plot { height: 220px; min-width: 560px; }
+      .grafico { overflow-x: auto; }
+      .col .b { width: 24px; }
+      .baixo { flex-direction: column; gap: 14px; }
+      .destinos { width: 100%; }
+      .aportes { width: 100%; }
+      .p-topo { padding: 14px 14px 10px; flex-wrap: wrap; gap: 4px; }
+      .destino { padding: 12px 14px; }
+      .total, .mais { padding: 12px 14px; }
+      .mes-cab { padding: 8px 14px; }
+    }
   `,
 })
 export class EconomiasPage {
+  protected readonly vp = inject(Viewport);
   protected readonly store = inject(Store);
   private readonly dialogs = inject(Dialogs);
   protected readonly money = money;

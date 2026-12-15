@@ -80,3 +80,16 @@
 .troca { font-size: 13px; color: var(--texto-suave); text-align: center; }
 .troca button { border: 0; background: none; padding: 0; font-size: 13px; font-weight: 600; color: var(--marca); }
 .input input::placeholder { color: var(--texto-apagado); }
+
+/* Celular: como a tela de login do app iOS, só o formulário com a marca em cima. */
+@media (max-width: 760px) {
+  .entrada { min-height: 100dvh; }
+  .lado { display: none; }
+  .area { align-items: flex-start; padding: calc(40px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom)); }
+  .form { width: 100%; gap: 20px; }
+  .logo-m { display: block; width: 52px; height: 52px; border-radius: 12px; margin-bottom: 18px; }
+  .titulo h1 { font-size: 32px; }
+  .segmento button { padding: 10px 12px; font-size: 14px; }
+  .input { height: 50px; border-radius: 12px; }
+  .botao { height: 52px; border-radius: 14px; font-size: 16px; }
+}

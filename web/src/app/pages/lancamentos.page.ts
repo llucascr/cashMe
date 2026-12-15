@@ -5,6 +5,7 @@ import { ApiService } from '../api.service';
 import { addMonths, money, monthName, monthTitle, num, weekdayShort } from '../fmt';
 import { Category, Entry, Store } from '../store';
 import { Dialogs, TagChip } from '../ui';
+import { AvatarMenu, Viewport } from '../mobile';
 
 type Kind = 'todos' | 'entradas' | 'saidas' | 'cartao' | 'economias';
 const ICON: Record<Category, string> = { entrada: '+', saida: '−', diario: 'd', economia: 'r', cartao: 'c', neutro: '⇄' };
@@ -17,7 +18,7 @@ interface MonthBlock {
 
 @Component({
   selector: 'app-lancamentos',
-  imports: [FormsModule, NgTemplateOutlet, TagChip],
+  imports: [FormsModule, NgTemplateOutlet, TagChip, AvatarMenu],
   template: `
     <div class="pagina">
       <div class="cabecalho">
@@ -25,6 +26,7 @@ interface MonthBlock {
           <h1>Lançamentos</h1>
           <p class="sub">Tudo que entrou, saiu e ainda vai entrar ou sair, mês a mês</p>
         </div>
+        @if (vp.mobile()) { <app-avatar-menu /> }
         <span class="spacer"></span>
         <div class="segmento">
           <button (click)="shift(-1)" aria-label="Mês anterior">‹</button>
@@ -156,9 +158,32 @@ interface MonthBlock {
     .tag-linha { display: flex; flex-direction: column; gap: 6px; }
     .tag-linha .l { display: flex; align-items: center; }
     .tag-linha .mono { font-weight: 500; font-size: 13px; }
+    @media (max-width: 760px) {
+      /* Busca em largura toda e filtros em pílulas que rolam de lado, como no iOS. */
+      .filtros { flex-wrap: wrap; gap: 8px; }
+      .filtros > .campo-busca { width: 100% !important; padding: 10px 12px; border-radius: 12px; }
+      .filtros > .segmento { width: 100%; padding: 0; gap: 8px; border: 0; background: none; border-radius: 0; }
+      .filtros > .segmento button { padding: 6px 12px; border-radius: 16px; border: 1px solid var(--borda); background: var(--superficie);
+        font-size: 13px; font-weight: 600; color: var(--texto); }
+      .filtros > .segmento button.ativo { background: var(--texto); border-color: var(--texto); color: var(--superficie); }
+      .filtros > .seletor { flex: 1 1 0; min-width: 0; padding: 7px 12px; border-radius: 16px; font-weight: 600; }
+      .filtros > .seletor > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .filtros > .spacer, .filtros > .suave { display: none; }
+      .conteudo { flex-direction: column; gap: 14px; }
+      .lista { width: 100%; gap: 14px; }
+      .lateral { width: 100%; }
+      .mes-topo { flex-wrap: wrap; padding: 12px 14px; gap: 6px 8px; }
+      .mes-topo .spacer { flex-basis: 100%; height: 0; }
+      .mes-topo .chev { width: 10px; }
+      .tot { gap: 4px; }
+      .divisor { padding: 8px 14px; }
+      .divisor small { display: none; }
+      .bloco { padding: 14px; }
+    }
   `,
 })
 export class LancamentosPage {
+  protected readonly vp = inject(Viewport);
   protected readonly store = inject(Store);
   private readonly dialogs = inject(Dialogs);
   private readonly api = inject(ApiService);
