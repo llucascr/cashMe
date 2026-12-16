@@ -2,7 +2,7 @@ import { Component, OnInit, OutputEmitterRef, computed, inject, input, output, s
 import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../api.service';
 import { money, monthName, parseCents, dayMonthSpace } from '../fmt';
-import { Account, Card, CardColor, Invoice, Movement, Tag } from '../models';
+import { Account, Card, CardColor, Frequency, Invoice, Movement, Recurrence, Tag } from '../models';
 import { Store, TAG_PALETTE, tagStyle } from '../store';
 
 abstract class Base {
@@ -323,5 +323,136 @@ export class InvoiceDialog extends Base implements OnInit {
     } finally {
       this.busy.set(false);
     }
+  }
+}
+
+/**
+ * Nova assinatura / editar assinatura, aberto na tela de Cartões: a assinatura já nasce vinculada ao cartão
+ * (uma recorrência de saída no cartão). A API gera os lançamentos previstos dela nas próximas faturas.
+ */
+@Component({
+  selector: 'app-subscription-dialog',
+  imports: [FormsModule],
+  template: `
+    <div class="fundo-dialogo" (click)="close.emit()">
+      <form class="dialogo largo" (click)="$event.stopPropagation()" (ngSubmit)="save()">
+        <div class="topo">
+          <h2>{{ subscription() ? 'Editar assinatura' : 'Nova assinatura' }}</h2><span class="spacer"></span>
+          <button type="button" class="fechar" (click)="close.emit()" aria-label="Fechar">✕</button>
+        </div>
+        @if (error()) { <div class="erro">{{ error() }}</div> }
+        <p class="cartao-alvo">no cartão <b>{{ cardName() }}</b></p>
+
+        <input class="valor-grande" [(ngModel)]="amount" name="amount" placeholder="R$ 0,00" inputmode="decimal" autofocus />
+
+        <label class="campo"><span>Nome</span><input [(ngModel)]="name" name="name" maxlength="120" placeholder="Netflix" /></label>
+
+        <div class="campo">
+          <span>Cobrança</span>
+          <div class="segmento frequencias" role="radiogroup" aria-label="Frequência">
+            @for (f of frequencies; track f.v) {
+              <button type="button" role="radio" [attr.aria-checked]="frequency === f.v" [class.ativo]="frequency === f.v" (click)="frequency = f.v">{{ f.l }}</button>
+            }
+          </div>
+        </div>
+
+        <div class="linha-campos">
+          <label class="campo"><span>Primeira cobrança</span>
+            <input type="date" [(ngModel)]="startDate" name="startDate" required />
+          </label>
+          <label class="campo"><span>Termina em (opcional)</span><input type="date" [(ngModel)]="endDate" name="endDate" /></label>
+        </div>
+
+        @if (store.tags().length) {
+          <div class="campo">
+            <span>Tags</span>
+            <div class="chips">
+              @for (t of store.tags(); track t.id) {
+                <button type="button" class="tag" [class.ativo]="tagIds().includes(t.id)" [style.color]="style(t.color).color"
+                  [style.background]="style(t.color).background" (click)="toggleTag(t.id)">
+                  <span class="h">#</span><span class="n">{{ t.name }}</span>
+                </button>
+              }
+            </div>
+          </div>
+        }
+
+        <p class="nota">
+          {{ subscription()
+            ? 'A mudança vale de hoje em diante: as cobranças previstas a partir de hoje são refeitas. O que já passou fica como está.'
+            : 'As cobranças entram como previstas nas faturas deste cartão pelos próximos 12 meses.' }}
+        </p>
+
+        <div class="acoes">
+          @if (subscription(); as s) {
+            <button type="button" class="btn perigo" (click)="end(s)" [disabled]="busy()">Encerrar</button><span class="spacer"></span>
+          }
+          <button type="button" class="btn secundario" (click)="close.emit()">Cancelar</button>
+          <button type="submit" class="btn primario" [disabled]="busy()">{{ subscription() ? 'Salvar' : 'Adicionar' }}</button>
+        </div>
+      </form>
+    </div>
+  `,
+  styles: `
+    .cartao-alvo { margin: -6px 0 0; font-size: 13px; color: var(--texto-suave); }
+    .cartao-alvo b { color: var(--texto); font-weight: 600; }
+    .frequencias { justify-content: stretch; padding: 4px; background: var(--superficie-sutil); border: 0; }
+    .frequencias button { flex: 1; padding: 8px 6px; border-radius: 8px; font-size: 14px; }
+    .frequencias button.ativo { background: var(--marca); color: #fff; font-weight: 600; }
+    .nota { margin: 0; font-size: 12px; color: var(--texto-suave); }
+  `,
+})
+export class SubscriptionDialog extends Base implements OnInit {
+  readonly close = output<void>();
+  readonly cardId = input.required<string>();
+  readonly subscription = input<Recurrence | null>(null);
+  protected readonly cardName = computed(() => this.store.cards().find((c) => c.id === this.cardId())?.name ?? 'cartão');
+  protected readonly frequencies: { v: Frequency; l: string }[] = [
+    { v: 'MONTHLY', l: 'Mensal' }, { v: 'YEARLY', l: 'Anual' }, { v: 'WEEKLY', l: 'Semanal' },
+  ];
+  protected readonly tagIds = signal<string[]>([]);
+  protected style = tagStyle;
+  amount = '';
+  name = '';
+  frequency: Frequency = 'MONTHLY';
+  startDate = '';
+  endDate = '';
+  private interval = 1;
+
+  ngOnInit() {
+    this.startDate = this.store.todayIso();
+    const s = this.subscription();
+    if (!s) return;
+    this.amount = (s.amountCents / 100).toFixed(2).replace('.', ',');
+    this.name = s.description;
+    this.frequency = s.frequency;
+    this.interval = s.intervalCount;
+    this.startDate = s.startDate;
+    this.endDate = s.endDate ?? '';
+    this.tagIds.set([...s.tagIds]);
+  }
+
+  toggleTag(id: string) {
+    this.tagIds.update((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  }
+
+  save() {
+    return this.run(async () => {
+      const cents = parseCents(this.amount);
+      if (!cents || cents <= 0 || Number.isNaN(cents)) throw new Error('Informe um valor maior que zero');
+      if (!this.name.trim()) throw new Error('Dê um nome para a assinatura');
+      if (!this.startDate) throw new Error('Escolha a data da primeira cobrança');
+      if (this.endDate && this.endDate < this.startDate) throw new Error('A data final é anterior à inicial');
+      await this.api.saveRecurrence({
+        kind: 'EXPENSE', amountCents: cents, description: this.name.trim(), accountId: null, cardId: this.cardId(),
+        destinationAccountId: null, frequency: this.frequency, intervalCount: this.interval,
+        startDate: this.startDate, endDate: this.endDate || null, tagIds: this.tagIds(),
+      }, this.subscription()?.id);
+    });
+  }
+
+  end(s: Recurrence) {
+    if (!confirm(`Encerrar a assinatura "${s.description}"?\n\nOs lançamentos previstos dela daqui para frente serão apagados.`)) return;
+    return this.run(() => this.api.deleteRecurrence(s.id));
   }
 }

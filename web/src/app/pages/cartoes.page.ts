@@ -1,21 +1,21 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ApiService, errorMessage } from '../api.service';
-import { CardDialog } from '../dialogs/simple-dialogs';
+import { CardDialog, SubscriptionDialog } from '../dialogs/simple-dialogs';
 import { money, monthName, monthShortYY, monthShortYear } from '../fmt';
-import { Card, Movement } from '../models';
+import { Card, Movement, Recurrence } from '../models';
 import { Store } from '../store';
 import { Dialogs } from '../ui';
 import { AvatarMenu, Viewport } from '../mobile';
 
 interface Parcel { groupId: string; name: string; detail: string; value: number; remaining: number; }
-interface Sub { id: string; name: string; detail: string; value: number; }
+interface Sub { id: string; name: string; detail: string; value: number; recurrence: Recurrence; }
 
 const COLOR: Record<string, string> = { VIOLET: 'var(--cartao-violeta)', GREEN: 'var(--cartao-verde)', GRAPHITE: 'var(--cartao-grafite)' };
 const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\/\d+\)$/, '');
 
 @Component({
   selector: 'app-cartoes',
-  imports: [CardDialog, AvatarMenu],
+  imports: [CardDialog, SubscriptionDialog, AvatarMenu],
   template: `
     <div class="pagina">
       <div class="cabecalho">
@@ -81,15 +81,23 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
               </div>
             </div>
 
-            <div class="grupo"><b>Assinaturas</b><span class="suave">{{ c.subs.length }}</span><span class="spacer"></span><span class="mono">{{ c.subs.length ? money(c.subsTotal) + '/mês' : '—' }}</span></div>
+            <div class="grupo">
+              <b>Assinaturas</b><span class="suave">{{ c.subs.length }}</span><span class="spacer"></span>
+              <span class="mono">{{ c.subs.length ? money(c.subsTotal) + '/mês' : '—' }}</span>
+              <button class="mais" (click)="newSub(c.card)" [attr.aria-label]="'Nova assinatura no ' + c.card.name" title="Nova assinatura">+</button>
+            </div>
             @for (s of c.subs; track s.id) {
               <div class="item">
-                <span class="icone cartao sans">↻</span>
-                <span class="txt"><b>{{ s.name }}</b><small>{{ s.detail }}</small></span>
-                <span class="v"><b>{{ money(s.value) }}</b><small>por mês</small></span>
+                <button class="abrir" (click)="subEditing.set({ cardId: c.card.id, sub: s.recurrence })" [attr.aria-label]="'Editar ' + s.name" title="Editar assinatura">
+                  <span class="icone cartao sans">↻</span>
+                  <span class="txt"><b>{{ s.name }}</b><small>{{ s.detail }}</small></span>
+                  <span class="v"><b>{{ money(s.value) }}</b><small>por mês</small></span>
+                </button>
                 <button class="excluir" (click)="removeSub(s)" [disabled]="busy()" [attr.aria-label]="'Excluir ' + s.name" title="Excluir assinatura">✕</button>
               </div>
-            } @empty { <div class="nada">Nenhuma assinatura neste cartão</div> }
+            } @empty {
+              <button class="nada nada-acao" (click)="newSub(c.card)">Nenhuma assinatura neste cartão · <span class="marca">adicionar</span></button>
+            }
 
             <div class="grupo"><b>Parcelas</b><span class="suave">{{ c.parcels.length }}</span><span class="spacer"></span><span class="mono">{{ c.parcels.length ? money(c.parcelsTotal) + '/mês' : '—' }}</span></div>
             @for (p of c.parcels; track p.groupId) {
@@ -104,7 +112,8 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
             <div class="rodape">
               <button class="link" (click)="dialogs.invoice.set(c.card.id)">Ver fatura completa ›</button>
               <span class="spacer"></span>
-              <button class="link suave" (click)="dialogs.newMovement({ kind: 'EXPENSE', cardId: c.card.id })">+ assinatura ou parcela</button>
+              <button class="link suave" (click)="newSub(c.card)">+ assinatura</button>
+              <button class="link suave" (click)="dialogs.newMovement({ kind: 'EXPENSE', cardId: c.card.id })">+ compra</button>
             </div>
           </div>
         } @empty {
@@ -114,6 +123,9 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
     </div>
     @if (editing(); as e) {
       <app-card-dialog [card]="e === 'new' ? null : e" (close)="editing.set(null)" />
+    }
+    @if (subEditing(); as se) {
+      <app-subscription-dialog [cardId]="se.cardId" [subscription]="se.sub" (close)="subEditing.set(null)" />
     }
   `,
   styles: `
@@ -160,7 +172,20 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
     .excluir:hover { background: color-mix(in srgb, var(--negativo) 10%, transparent); border-color: color-mix(in srgb, var(--negativo) 30%, transparent); }
     .excluir:disabled { opacity: .3; cursor: default; }
     .nada { padding: 14px 16px; border-top: 1px solid var(--borda); font-size: 13px; color: var(--texto-apagado); }
-    .rodape { display: flex; align-items: center; padding: 12px 16px 14px; border-top: 1px solid var(--borda); }
+    .nada-acao { display: block; width: 100%; border-left: 0; border-right: 0; border-bottom: 0; background: none; text-align: left; cursor: pointer; font: inherit; font-size: 13px; }
+    .nada-acao:hover { background: var(--superficie-sutil); }
+    .nada-acao .marca { color: var(--marca); font-weight: 500; }
+    .mais {
+      flex: none; width: 24px; height: 24px; margin-right: -4px; border: 1px solid var(--borda); border-radius: 7px; background: var(--superficie);
+      color: var(--marca); font-size: 16px; line-height: 1; cursor: pointer;
+    }
+    .mais:hover { border-color: var(--marca); }
+    .abrir {
+      flex: 1 0 0; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none;
+      color: inherit; font: inherit; text-align: left; cursor: pointer;
+    }
+    .abrir:hover .txt b { text-decoration: underline; text-underline-offset: 2px; }
+    .rodape { display: flex; align-items: center; gap: 12px; padding: 12px 16px 14px; border-top: 1px solid var(--borda); }
     .rodape .link.suave { font-size: 13px; }
     @media (max-width: 760px) {
       .colunas { gap: 14px; }
@@ -174,6 +199,7 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
       .item .txt small { overflow: hidden; text-overflow: ellipsis; }
       .item .v small { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
       .nada { padding: 14px; }
+      .abrir { gap: 10px; }
       .rodape { padding: 12px 14px 14px; flex-wrap: wrap; gap: 8px; }
     }
   `,
@@ -185,6 +211,8 @@ export class CartoesPage {
   protected readonly money = money;
   protected readonly editing = signal<Card | 'new' | null>(null);
   protected readonly busy = signal(false);
+  /** Assinatura aberta no diálogo: nova (sub null) ou editando, sempre já vinculada ao cartão. */
+  protected readonly subEditing = signal<{ cardId: string; sub: Recurrence | null } | null>(null);
   private readonly api = inject(ApiService);
 
   constructor() {
@@ -202,7 +230,7 @@ export class CartoesPage {
       const usado = card.limitCents - card.availableLimitCents;
       const subs: Sub[] = this.store.recurrences()
         .filter((r) => r.cardId === card.id && r.active && r.kind === 'EXPENSE')
-        .map((r) => ({ id: r.id, name: r.description, detail: this.freq(r.frequency, r.startDate, r.intervalCount), value: this.monthly(r.amountCents, r.frequency, r.intervalCount) }));
+        .map((r) => ({ id: r.id, name: r.description, detail: this.freq(r.frequency, r.startDate, r.intervalCount), value: this.monthly(r.amountCents, r.frequency, r.intervalCount), recurrence: r }));
       const parcels = this.parcels(movements.filter((m) => m.cardId === card.id && m.installmentGroupId), month);
       return {
         card, fatura: inv?.totalCents ?? 0, usado, pct: card.limitCents ? Math.min(100, (usado / card.limitCents) * 100) : 0,
@@ -231,6 +259,8 @@ export class CartoesPage {
       fim: last ? { quando: monthShortYear(last.occurredOn.slice(0, 7)), nome: `${baseName(last)}, parcela ${last.installmentNumber} de ${last.installmentsCount}` } : null,
     };
   });
+
+  protected newSub(card: Card) { this.subEditing.set({ cardId: card.id, sub: null }); }
 
   protected removeParcel(p: Parcel) {
     const msg = `Excluir a compra parcelada "${p.name}"?\n\nTodas as parcelas dela (pagas e futuras) serão apagadas das faturas. Não dá para desfazer.`;

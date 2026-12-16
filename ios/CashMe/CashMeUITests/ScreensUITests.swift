@@ -112,6 +112,15 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.buttons["detalhe.voltar"].waitForExistence(timeout: 10))
         settle()
         snap("04-cartao-detalhe")
+        // Nova assinatura direto no cartão (issue 15): abre já vinculada a ele e cancela sem gravar.
+        let novaAssinatura = app.buttons["detalhe.nova-assinatura"]
+        XCTAssertTrue(novaAssinatura.waitForExistence(timeout: 5), "Falta o + Nova assinatura no detalhe do cartão")
+        novaAssinatura.tap()
+        XCTAssertTrue(app.textFields["assinatura.nome"].waitForExistence(timeout: 5), "Nova assinatura não abriu")
+        settle()
+        snap("21-nova-assinatura")
+        app.buttons["acao.cancelar"].tap()
+        XCTAssertTrue(app.textFields["assinatura.nome"].waitForNonExistence(timeout: 5), "Cancelar não fechou a assinatura")
         app.buttons["detalhe.voltar"].tap()
 
         // Economias
