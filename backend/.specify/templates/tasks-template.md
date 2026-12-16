@@ -3,12 +3,12 @@
 **ID:** [###-nome-da-feature]
 **Spec:** [./spec.md](./spec.md)
 **Plano:** [./plan.md](./plan.md)
-**Data:** [AAAA-MM-DD]
 **Status:** Rascunho | Aprovado
 
 > **Regra de ouro:** cada tarefa é pequena (cabe em uma sessão de trabalho),
 > cita os arquivos que altera e aponta para o requisito ou a história que atende.
 > As tarefas vêm do plano aprovado; não invente escopo aqui.
+> O código segue `.specify/memory/code-standards.md` (CS-xx) e `.specify/memory/architecture/design-principles.md` (PD-xx).
 
 ## Legenda
 
@@ -20,68 +20,56 @@
 
 ---
 
-## Fase 1: Preparação
-
-<!-- Dependências, configuração, ajustes na constitution aprovados na spec. -->
-
-- [ ] T001 [Ex.: Adicionar a dependência aprovada no plano] — `pom.xml`
+## Fase 1 — Preparação
+<!-- Dependências e configuração aprovadas no plano. -->
+- [ ] T001 [Ex.: Adicionar a dependência aprovada em D-xx do plano] — `pom.xml`
 - [ ] T002 [P] [Ex.: Nova propriedade de configuração] — `src/main/resources/application.yml`
 
-## Fase 2: Fundação
-
+## Fase 2 — Fundação
 <!-- O que TODAS as histórias precisam: migração, entidades base, repositórios. -->
-<!-- ⚠️ Nenhuma história começa antes desta fase terminar. -->
-
+<!-- Nenhuma história começa antes desta fase terminar. -->
 - [ ] T003 Criar a migração das tabelas novas — `src/main/resources/db/migration/V[n]__[descricao].sql`
-- [ ] T004 [P] Criar a entidade e o repositório — `src/main/java/com/cashme/[dominio]/domain/entity/[Nome].java`, `.../repository/[Nome]Repository.java`
+- [ ] T004 [P] Criar a entidade e o repositório — `src/main/java/com/cashme/[dominio]/domain/entity/[Nome].java`, `src/main/java/com/cashme/[dominio]/repository/[Nome]Repository.java`
 
 **Checkpoint:** a fundação está pronta (`mvn test` passa, o Hibernate valida o esquema); as histórias podem começar.
 
-## Fase 3: US-01, [Título] (P1) 🎯 MVP
-
+## Fase 3 — US-01: [Título] (P1)
 **Objetivo:** [o que esta história entrega]
 **Teste independente:** [como validar só esta história]
 
 ### Conta à mão e testes primeiro (devem FALHAR antes da implementação)
-
-- [ ] T005 [US-01] Registrar os valores esperados, calculados à mão, na seção 9 do plano — `specs/[###-nome]/plan.md`
+- [ ] T005 [US-01] Registrar os valores esperados, calculados à mão, na seção 8.1 do plano — `specs/[###-nome]/plan.md`
 - [ ] T006 [P] [US-01] Teste unitário de [regra] — `src/test/java/com/cashme/[dominio]/service/[Nome]Test.java`
 - [ ] T007 [P] [US-01] Teste de integração do fluxo [nome] — `src/test/java/com/cashme/[Fluxo]Test.java`
 
 ### Implementação
-
 - [ ] T008 [P] [US-01] Criar os DTOs — `src/main/java/com/cashme/[dominio]/dtos/[Nome]Dtos.java`
 - [ ] T009 [US-01] Implementar a regra no serviço (depende de T008) — `src/main/java/com/cashme/[dominio]/service/[Nome]Service.java`
-- [ ] T010 [US-01] Expor o endpoint — `src/main/java/com/cashme/[dominio]/controller/[Nome]Controller.java`
-- [ ] T011 [US-01] Validações e mensagens de erro — `src/main/java/com/cashme/[dominio]/...`
+- [ ] T010 [US-01] Expor o endpoint (depende de T009) — `src/main/java/com/cashme/[dominio]/controller/[Nome]Controller.java`
+- [ ] T011 [US-01] Validações e mensagens de erro — `src/main/java/com/cashme/[dominio]/[camada]/[Nome].java`
 - [ ] T012 [US-01] Rodar `mvn test` e conferir que T006–T007 e os testes antigos passam
 
 **Checkpoint:** a US-01 funciona sozinha e os testes T006–T007 passam. ✅ Dá para entregar como MVP.
 
-## Fase 4: US-02, [Título] (P2)
-
+## Fase 4 — US-02: [Título] (P2)
 **Objetivo:** [...]
 **Teste independente:** [...]
 
 ### Conta à mão e testes primeiro
-
-- [ ] T013 [US-02] Registrar os valores esperados na seção 9 do plano — `specs/[###-nome]/plan.md`
-- [ ] T014 [P] [US-02] [...] — `src/test/java/[...]`
+- [ ] T013 [US-02] Registrar os valores esperados na seção 8.1 do plano — `specs/[###-nome]/plan.md`
+- [ ] T014 [P] [US-02] [...] — `src/test/java/com/cashme/[...]Test.java`
 
 ### Implementação
-
-- [ ] T015 [US-02] [...] — `src/main/java/[...]`
+- [ ] T015 [US-02] [...] — `src/main/java/com/cashme/[dominio]/[camada]/[Nome].java`
 - [ ] T016 [US-02] Rodar `mvn test`
 
 **Checkpoint:** as US-01 e US-02 funcionam, cada uma de forma independente.
 
-## Fase N: Acabamento
-
-<!-- O que atravessa várias histórias. -->
-
-- [ ] T0XX [P] Atualizar as regras de cálculo e os endpoints, se mudaram — `../README.md`
+## Fase N — Acabamento
+<!-- O que atravessa várias histórias (RP-08). -->
+- [ ] T0XX [P] Atualizar as regras de cálculo e os endpoints, se mudaram — `../README.md`, `.specify/memory/business-rules.md`
 - [ ] T0XX [P] Atualizar a seção "Arquitetura", se mudou — `CLAUDE.md`
-- [ ] T0XX Rodar a validação manual do quickstart do plano
+- [ ] T0XX Rodar a validação manual da seção 11 do plano
 - [ ] T0XX Conferir os critérios de aceite da spec, um por um, e mudar o Status para "Implementada" — `specs/[###-nome]/spec.md`
 
 ---
@@ -93,7 +81,7 @@ Preparação → Fundação → US-01 (MVP) → US-02 → ... → Acabamento
                          └─ as histórias podem andar em paralelo depois da Fundação
 ```
 
-- Dentro de cada história: **conta à mão → testes → entidades → serviços → endpoints**
+- Dentro de cada história: **conta à mão → testes → entidades/DTOs → services → controllers**
 - Tarefas `[P]` da mesma fase podem ser feitas ao mesmo tempo
 
 ## Rastreabilidade
@@ -104,14 +92,3 @@ Preparação → Fundação → US-01 (MVP) → US-02 → ... → Acabamento
 | US-02 | T013–T016 |
 | RF-01 | [T0XX] |
 | RNF-01 | [T0XX] |
-
----
-
-## Checklist de revisão
-
-- [ ] Toda história da spec tem uma fase com conta à mão, testes e implementação
-- [ ] Todo RF e RNF aparece na tabela de rastreabilidade
-- [ ] Toda tarefa cita o arquivo que altera (verificações dizem que não alteram arquivos)
-- [ ] Nenhuma tarefa `[P]` mexe no mesmo arquivo que outra `[P]` da mesma fase
-- [ ] Os testes vêm antes da implementação em cada história
-- [ ] Existe um checkpoint de MVP claro
