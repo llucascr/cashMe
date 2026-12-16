@@ -1,5 +1,6 @@
 package com.cashme.movement.repository;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -50,4 +51,44 @@ public interface MovementRepository extends JpaRepository<Movement, UUID>, JpaSp
     List<Movement> findUpcoming(UUID userId, LocalDate after, LocalDate until);
 
     boolean existsByAccountIdOrDestinationAccountId(UUID accountId, UUID destinationAccountId);
+
+    /**
+     * Saídas da conta (e transferências que saem dela) com o valor exato numa faixa de datas: candidatos do Open
+     * Finance para um débito na conta (RF-11).
+     */
+    @Query("""
+            select m from Movement m
+            where m.userId = ?1 and m.accountId = ?2 and m.amount = ?3 and m.occurredOn between ?4 and ?5
+              and (m.kind = com.cashme.movement.domain.enums.MovementKind.EXPENSE
+                   or m.kind = com.cashme.movement.domain.enums.MovementKind.TRANSFER)
+            """)
+    List<Movement> findOutgoingCandidates(UUID userId, UUID accountId, BigDecimal amount, LocalDate from,
+            LocalDate to);
+
+    /**
+     * Entradas na conta (e transferências que chegam nela) com o valor exato numa faixa de datas: candidatos do Open
+     * Finance para um crédito na conta (RF-11).
+     */
+    @Query("""
+            select m from Movement m
+            where m.userId = ?1 and m.amount = ?3 and m.occurredOn between ?4 and ?5
+              and ((m.kind = com.cashme.movement.domain.enums.MovementKind.INCOME and m.accountId = ?2)
+                   or (m.kind = com.cashme.movement.domain.enums.MovementKind.TRANSFER and m.destinationAccountId = ?2))
+            """)
+    List<Movement> findIncomingCandidates(UUID userId, UUID accountId, BigDecimal amount, LocalDate from,
+            LocalDate to);
+
+    /** Transferências de uma conta para outra com o valor exato numa faixa de datas (RF-11, RF-14). */
+    @Query("""
+            select m from Movement m
+            where m.userId = ?1 and m.kind = com.cashme.movement.domain.enums.MovementKind.TRANSFER
+              and m.accountId = ?2 and m.destinationAccountId = ?3 and m.amount = ?4
+              and m.occurredOn between ?5 and ?6
+            """)
+    List<Movement> findTransferCandidates(UUID userId, UUID fromAccountId, UUID toAccountId, BigDecimal amount,
+            LocalDate from, LocalDate to);
+
+    /** Compras do cartão numa fatura com o valor exato (RF-11). */
+    @Query("select m from Movement m where m.userId = ?1 and m.cardId = ?2 and m.invoiceId = ?3 and m.amount = ?4")
+    List<Movement> findCardCandidates(UUID userId, UUID cardId, UUID invoiceId, BigDecimal amount);
 }

@@ -12,7 +12,7 @@
 
     <groupId>com.cashme</groupId>
     <artifactId>cashme-api</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.2.0-SNAPSHOT</version>
     <name>cashme-api</name>
     <description>API do CashMe: finanças pessoais com saldo projetado e diário disponível</description>
 

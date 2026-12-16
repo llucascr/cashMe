@@ -78,3 +78,33 @@ export const ACCOUNT_TYPE_LABEL: Record<AccountType, string> = {
   CHECKING: 'Corrente', WALLET: 'Carteira', SAVINGS: 'Poupança', RESERVE: 'Reserva',
 };
 export const FREQUENCY_LABEL: Record<Frequency, string> = { WEEKLY: 'Semanal', MONTHLY: 'Mensal', YEARLY: 'Anual' };
+
+// Open Finance (Pluggy)
+export type ConnectionStatus = 'SYNCING' | 'UPDATED' | 'NEEDS_RECONNECT' | 'ERROR';
+export type PostingOutcome =
+  | 'POSTED' | 'MATCHED' | 'BEFORE_CUTOFF' | 'WAITING_BANK' | 'WAITING_LINK' | 'NEEDS_ATTENTION' | 'NOT_POSTABLE';
+
+export interface BankAccount {
+  id: string; type: 'BANK' | 'CREDIT'; subtype: string | null; name: string | null; numberEnding: string | null;
+  balanceCents: number | null; linkedAccountId: string | null; linkedCardId: string | null; needsAttentionCount: number;
+}
+
+export interface BankConnection {
+  id: string; connectorName: string | null; connectorImageUrl: string | null; status: ConnectionStatus;
+  statusMessage: string | null; cutoffDate: string; lastSyncedAt: string | null; accounts: BankAccount[];
+}
+
+export interface BankTransaction {
+  id: string; bankAccountId: string; occurredOn: string; description: string | null; amountCents: number;
+  direction: 'CREDIT' | 'DEBIT'; bankStatus: 'PENDING' | 'POSTED'; outcome: PostingOutcome | null;
+  movementId: string | null; installmentNumber: number | null; totalInstallments: number | null;
+}
+
+export const CONNECTION_STATUS_LABEL: Record<ConnectionStatus, string> = {
+  SYNCING: 'Sincronizando', UPDATED: 'Em dia', NEEDS_RECONNECT: 'Precisa reconectar', ERROR: 'Erro',
+};
+
+export const OUTCOME_LABEL: Record<PostingOutcome, string> = {
+  POSTED: 'Lançada', MATCHED: 'Já estava lançada', BEFORE_CUTOFF: 'Antes da conexão', WAITING_BANK: 'Aguardando o banco',
+  WAITING_LINK: 'Aguardando ligação', NEEDS_ATTENTION: 'Precisa de atenção', NOT_POSTABLE: 'Pagamento de fatura (não lançado)',
+};

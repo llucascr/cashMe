@@ -1,0 +1,59 @@
+package com.cashme.openfinance.client;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * As chamadas que o CashMe faz à API da Pluggy. A implementação real é {@link PluggyHttpClient}; os testes usam um
+ * fake, e nenhum teste chama a Pluggy de verdade.
+ */
+public interface PluggyClient {
+
+    /**
+     * Cria um connect token (válido por 30 min) para abrir o Pluggy Connect. {@code itemId} preenchido abre o Connect
+     * para reconectar aquele item.
+     */
+    String createConnectToken(String clientUserId, String itemId);
+
+    /** Item (conexão) com o status atual. */
+    PluggyItem getItem(String itemId);
+
+    /** Remove o item na Pluggy. Um item que não existe mais não é erro. */
+    void deleteItem(String itemId);
+
+    /** Contas e cartões do item. */
+    List<PluggyAccount> listAccounts(String itemId);
+
+    /** Todas as transações da conta, seguindo as páginas até o fim. */
+    List<PluggyTransaction> listTransactions(String accountId);
+
+    record PluggyItem(String id, String status, String executionStatus, String clientUserId, Connector connector,
+            ItemError error) {
+    }
+
+    record Connector(String name, String imageUrl) {
+    }
+
+    record ItemError(String code, String message) {
+    }
+
+    record PluggyAccount(String id, String type, String subtype, String name, String number, BigDecimal balance,
+            String currencyCode) {
+    }
+
+    record PluggyTransaction(String id, String accountId, Instant date, String description, BigDecimal amount,
+            String type, String status, CreditCardMetadata creditCardMetadata) {
+    }
+
+    record CreditCardMetadata(Integer installmentNumber, Integer totalInstallments, BigDecimal totalAmount,
+            Instant purchaseDate, String billId) {
+    }
+
+    /** Falha ao falar com a Pluggy. */
+    class PluggyException extends RuntimeException {
+        public PluggyException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+}

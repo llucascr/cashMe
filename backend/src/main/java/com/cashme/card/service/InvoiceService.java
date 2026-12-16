@@ -1,23 +1,74 @@
 package com.cashme.card.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import com.cashme.account.service.AccountService;
 import com.cashme.card.domain.entity.CreditCard;
 import com.cashme.card.domain.entity.Invoice;
 import com.cashme.card.domain.enums.InvoiceStatus;
+import com.cashme.card.repository.CreditCardRepository;
 import com.cashme.card.repository.InvoiceRepository;
 import com.cashme.common.BusinessException;
+import com.cashme.common.NotFoundException;
+import com.cashme.movement.domain.entity.Movement;
+import com.cashme.movement.domain.enums.MovementKind;
+import com.cashme.movement.domain.enums.MovementStatus;
+import com.cashme.movement.repository.MovementRepository;
 
 @Service
 public class InvoiceService {
 
     private final InvoiceRepository invoices;
+    private final CreditCardRepository cards;
+    private final MovementRepository movements;
+    private final AccountService accounts;
 
-    public InvoiceService(InvoiceRepository invoices) {
+    public InvoiceService(InvoiceRepository invoices, CreditCardRepository cards, MovementRepository movements,
+            AccountService accounts) {
         this.invoices = invoices;
+        this.cards = cards;
+        this.movements = movements;
+        this.accounts = accounts;
+    }
+
+    /**
+     * Paga a fatura inteira: cria uma saída realizada na conta (a de pagamento do cartão, se {@code accountId} for
+     * nulo) na data {@code paidOn} e marca a fatura como paga (RN-04). Usado pela tela e pelo lançamento automático do
+     * Open Finance. Devolve o lançamento do pagamento.
+     */
+    @Transactional
+    public Movement pay(UUID userId, UUID invoiceId, UUID accountId, LocalDate paidOn) {
+        Invoice invoice = invoices.findByIdAndUserId(invoiceId, userId)
+                .orElseThrow(() -> new NotFoundException("Fatura não encontrada"));
+        if (invoice.getStatus() == InvoiceStatus.PAID) {
+            throw new BusinessException("Essa fatura já está paga");
+        }
+        BigDecimal total = invoices.totalOf(invoice.getId());
+        if (total.signum() <= 0) {
+            throw new BusinessException("A fatura está vazia");
+        }
+        CreditCard card = cards.findById(invoice.getCardId()).orElseThrow();
+        UUID payFrom = accountId != null ? accountId : card.getPaymentAccountId();
+
+        Movement payment = new Movement();
+        payment.setUserId(userId);
+        payment.setKind(MovementKind.EXPENSE);
+        payment.setStatus(MovementStatus.DONE);
+        payment.setAmount(total);
+        payment.setOccurredOn(paidOn);
+        payment.setDescription("Fatura " + card.getName() + " " + YearMonth.from(invoice.getReferenceMonth()));
+        payment.setAccountId(accounts.get(userId, payFrom).getId());
+        payment.setPaidInvoiceId(invoice.getId());
+        movements.save(payment);
+        invoice.setStatus(InvoiceStatus.PAID);
+        invoices.flush();
+        return payment;
     }
 
     /** Fatura onde entra uma compra feita no cartão em {@code purchaseDate}; cria se ainda não existir. */

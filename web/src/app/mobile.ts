@@ -36,6 +36,7 @@ export class Viewport {
         <a routerLink="/tags">Tags</a>
         <a routerLink="/contas">Contas</a>
         <a routerLink="/recorrencias">Recorrências</a>
+        <a routerLink="/bancos">Bancos conectados</a>
         <a routerLink="/importar">Importar planilha</a>
         <button class="sair" (click)="logout()">Sair</button>
       </div>

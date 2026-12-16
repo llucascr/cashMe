@@ -20,6 +20,7 @@ export const routes: Routes = [
       { path: 'tags', loadComponent: () => import('./pages/tags.page').then((m) => m.TagsPage) },
       { path: 'contas', loadComponent: () => import('./pages/accounts.page').then((m) => m.AccountsPage) },
       { path: 'importar', loadComponent: () => import('./pages/importar.page').then((m) => m.ImportarPage) },
+      { path: 'bancos', loadComponent: () => import('./pages/open-finance.page').then((m) => m.OpenFinancePage) },
       { path: 'recorrencias', loadComponent: () => import('./pages/recurrences.page').then((m) => m.RecurrencesPage) },
     ],
   },
