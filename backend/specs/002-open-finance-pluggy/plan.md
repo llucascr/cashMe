@@ -7,13 +7,13 @@
 > **Regra de ouro:** este plano descreve **COMO** a spec será atendida.
 > Toda decisão aponta para um requisito da spec (RF-xx / RNF-xx / US-xx)
 > e respeita a constitution (`.specify/memory/constitution.md` e os documentos que ela indexa).
-> Este plano foi escrito junto com a spec, a pedido do usuário, usando as respostas propostas na seção 11 da spec. Ele só vale depois que a spec for aprovada (RP-03).
+> Escrito junto com a spec, a pedido do usuário, com as respostas de 2026-12-16 e as propostas que restam na seção 11 da spec. Só vale depois que a spec for aprovada (RP-03).
 
 ---
 
 ## 1. Resumo
 
-Um domínio novo, `openfinance`, segue o passo a passo da Pluggy: (1) a API troca `PLUGGY_CLIENT_ID`/`PLUGGY_CLIENT_SECRET` por uma API key (válida por 2 h, guardada em memória) e gera um **connect token** por conexão, com `options.clientUserId` = id do usuário do CashMe; (2) o web abre o **Pluggy Connect** com o `pluggy-connect-sdk` (o mesmo SDK que o `react-pluggy-connect` embrulha) e, no `onSuccess`, registra o `item.id` na API; (3) a Pluggy chama o **webhook** `POST /api/webhooks/pluggy`, que confere o segredo, grava o aviso e responde 200 em milissegundos; uma rotina `@Scheduled` processa os avisos gravados (RF-05, RNF-06); (4) o processamento busca o item, as **contas** (`GET /accounts?itemId=`) e as **transações** (`GET /v2/transactions`, paginado por cursor) e grava tudo em tabelas próprias, sem tocar no saldo (RF-19). A revisão (US-04) transforma transações confirmadas em lançamentos realizados chamando o `MovementService.create` de hoje, o que reaproveita RN-02 e RN-03 sem regra nova de cálculo. A chamada à Pluggy é HTTP direto com o `RestClient` do Spring, sem SDK novo (D-01).
+Um domínio novo, `openfinance`, segue o passo a passo da Pluggy: (1) a API troca `PLUGGY_CLIENT_ID`/`PLUGGY_CLIENT_SECRET` por uma API key (2 h, guardada em memória) e gera um **connect token** por conexão, com `options.clientUserId` = id do usuário; (2) o web abre o **Pluggy Connect** com o `pluggy-connect-sdk` e, no `onSuccess`, registra o `item.id`, o que grava a **data de corte**; (3) a Pluggy chama o **webhook** `POST /api/webhooks/pluggy`, que confere o segredo, grava o aviso e responde 200 na hora; uma rotina `@Scheduled` processa os avisos gravados; (4) o processamento sincroniza item, **contas** e **transações** em tabelas próprias e chama o **lançamento automático**: para cada transação elegível (definitiva, da data de corte em diante, de conta ligada), um `MovementMatcher` puro procura um lançamento existente que seja o mesmo; achou, só registra o vínculo; não achou, cria o lançamento realizado pelos caminhos que já existem (`MovementService.create` para entrada, saída, compra no cartão e transferência, e o pagamento de fatura extraído do `CardController` para o `InvoiceService`). Nada existente é alterado (RF-10). A Pluggy é chamada por HTTP direto com o `RestClient` do Spring, sem SDK novo (D-01).
 
 ## 2. Contexto técnico
 
@@ -25,7 +25,7 @@ Um domínio novo, `openfinance`, segue o passo a passo da Pluggy: (1) a API troc
 | Testes | JUnit 5 + AssertJ; integração com `@SpringBootTest` + MockMvc no banco `cashme_test`, com a Pluggy trocada por um `FakePluggyClient` `@Primary` |
 | Plataforma de execução | container Docker no Railway (`backend/Dockerfile`) |
 | Dependências novas | backend: nenhuma (PD-03, D-01). web: `pluggy-connect-sdk` (D-06) |
-| Restrições | credenciais só em variáveis de ambiente; o webhook responde em < 5 s; web e iOS atuais continuam funcionando |
+| Restrições | credenciais só em variáveis de ambiente; webhook responde em < 5 s; nenhum lançamento existente muda; web e iOS atuais continuam funcionando |
 
 **Variáveis de ambiente novas (Railway, definidas pelo Lucas):**
 
@@ -34,10 +34,10 @@ Um domínio novo, `openfinance`, segue o passo a passo da Pluggy: (1) a API troc
 | `PLUGGY_CLIENT_ID` | client id da aplicação na Pluggy | vazio (feature desligada) |
 | `PLUGGY_CLIENT_SECRET` | client secret | vazio |
 | `PLUGGY_WEBHOOK_SECRET` | segredo que a Pluggy manda no header `X-Webhook-Secret` | vazio (webhook recusa tudo) |
-| `PLUGGY_INCLUDE_SANDBOX` | mostra os bancos de teste no Connect | `true` |
+| `PLUGGY_INCLUDE_SANDBOX` | mostra o "Pluggy Bank" de teste no Connect | `false` (ligar só no ambiente local) |
 | `PLUGGY_BASE_URL` | URL da API | `https://api.pluggy.ai` |
 
-Os nomes têm o prefixo `PLUGGY_` (e não `CLIENT_ID`/`CLIENT_SECRET` do exemplo da Pluggy) para não colidir com outras credenciais no Railway. O `application.yml` só referencia as variáveis, sem valor real (RNF-03).
+O prefixo `PLUGGY_` (e não `CLIENT_ID`/`CLIENT_SECRET` do exemplo da Pluggy) evita colisão com outras credenciais no Railway. O `application.yml` só referencia as variáveis, sem valor real (RNF-03).
 
 ## 3. Checagem da constitution
 
@@ -51,20 +51,20 @@ Os nomes têm o prefixo `PLUGGY_` (e não `CLIENT_ID`/`CLIENT_SECRET` do exemplo
 ### 3.2 Atributos de qualidade afetados (`architecture/quality-attributes.md`)
 | Atributo de qualidade | Impacto da feature | Como a meta é mantida/verificada |
 |----------------|--------------------|----------------------------------|
-| AQ-01 Exatidão | valores da Pluggy viram lançamentos | valor lido como `BigDecimal` direto do JSON, `abs()` e `setScale(2)` sem arredondar; teste com R$ 152,37 e R$ 3.347,63 de saldo (8.1) |
-| AQ-02 Isolamento | 9 rotas novas com `id` | toda busca por `id` + `userId`; teste `usuarioNaoVeConexaoDeOutro`; item de outro `clientUserId` dá 404 |
-| AQ-03 Contrato | só rotas e schemas novos | nenhuma rota existente muda; comparar `/v3/api-docs` antes e depois |
-| AQ-04 Testabilidade | serviço externo e rotina agendada | `PluggyClient` é uma interface com fake nos testes; o relógio vem do `Clock`; o agendamento é desligado no perfil `test` e o teste chama o processador direto |
+| AQ-01 Exatidão | transações viram lançamentos que entram no saldo | valor lido como `BigDecimal` do JSON, sem arredondar; reconhecimento por `compareTo`; teste do saldo R$ 1.906,73 e das faturas (8.1) |
+| AQ-02 Isolamento | rotas novas e lançamentos criados sem usuário no token | rotas filtram por `userId`; o lançamento automático usa o `userId` da conexão e só procura candidatos e ligações desse usuário; teste `usuarioNaoVeConexaoDeOutro` |
+| AQ-03 Contrato | rotas e schemas novos; `CardController.pay` passa a chamar o service | nenhuma rota existente muda de forma; comparar `/v3/api-docs` antes e depois |
+| AQ-04 Testabilidade | serviço externo e rotina agendada | `PluggyClient` é interface com fake; relógio do `Clock`; agendamento desligado no perfil `test`, e o teste chama o processador direto; `MovementMatcher` puro |
 | AQ-05 Desempenho | webhook | o webhook só grava uma linha; meta p95 < 1 s, medida na validação manual |
 
 ### 3.3 ADRs que se aplicam (`architecture/decisions/`)
 | ADR | Atende? | Observação |
 |-----|---------|------------|
-| ADR-0001 Camadas por domínio | ✅ | pacote `com.cashme.openfinance` com `controller/`, `service/`, `repository/`, `domain/`, `dtos/`; o cliente HTTP fica em `openfinance/client/` (D-02) |
-| ADR-0002 Dinheiro em `BigDecimal` | ✅ | `balance` e `amount` `numeric(15,2)`; o JSON da Pluggy é lido em `BigDecimal`; respostas em `...Cents` via `Money`. Nenhuma divisão |
-| ADR-0003 Datas sem hora e um relógio só | ✅ | `date` da Pluggy (instante UTC) vira `LocalDate` no fuso do usuário (RF-10); expiração da API key e carimbos usam o `Clock` |
-| ADR-0004 Cálculos só na API | ✅ | a direção, a fatura e o saldo saem do backend; o web só mostra |
-| ADR-0005 Cada usuário só vê os próprios dados | ✅ | `findByIdAndUserId` em todo repositório; o webhook não tem usuário no token, então o usuário vem da conexão registrada (ou do `clientUserId` que a Pluggy devolve em `GET /items/{id}`, conferido) |
+| ADR-0001 Camadas por domínio | ✅ | pacote `com.cashme.openfinance`; cliente HTTP em `openfinance/client/` (D-02). O pagamento de fatura sai do `CardController` para o `InvoiceService` (D-10), o que deixa o código mais perto do ADR |
+| ADR-0002 Dinheiro em `BigDecimal` | ✅ | `balance` e `amount` `numeric(15,2)`; respostas em `...Cents` via `Money`; nenhuma divisão |
+| ADR-0003 Datas sem hora e um relógio só | ✅ | `date` da Pluggy (instante UTC) vira `LocalDate` no fuso do usuário; data de corte por `UserService.today(userId)`; expiração da API key pelo `Clock` |
+| ADR-0004 Cálculos só na API | ✅ | reconhecimento, fatura e saldo saem do backend; o web só mostra |
+| ADR-0005 Cada usuário só vê os próprios dados | ✅ | `findByIdAndUserId` em tudo; no webhook o usuário vem da conexão registrada (ou do `clientUserId` do `GET /items/{id}`) |
 | ADR-0006 Esquema só por Flyway | ✅ | `V5__open_finance.sql` |
 | ADR-0007 Contrato OpenAPI público | ✅ | só acréscimos (6.3); erros pelas exceções de `common/` |
 
@@ -76,18 +76,19 @@ Os nomes têm o prefixo `PLUGGY_` (e não `CLIENT_ID`/`CLIENT_SECRET` do exemplo
 ### 3.5 Princípios de design (`architecture/design-principles.md`)
 | Princípio | Seguido? | Motivo, se não |
 |-----------|----------|----------------|
-| PD-01 Regras puras em classes `final` | ✅ | `BankTransactionRules` (data no fuso, direção, se é importável) é `final` e sem estado |
-| PD-02 Simplicidade | ✅ | sincronização completa do item a cada aviso (sem sincronização incremental); fila de avisos numa tabela, sem broker |
-| PD-03 Dependências do `pom.xml` | ✅ | nenhuma dependência nova no backend (D-01) |
+| PD-01 Regras puras em classes `final` | ✅ | `BankTransactionRules` (data, direção, valor, elegibilidade) e `MovementMatcher` (reconhecimento) são `final` e sem estado |
+| PD-02 Simplicidade | ✅ | sincronização completa do item a cada aviso; fila de avisos numa tabela, sem broker |
+| PD-03 Dependências do `pom.xml` | ✅ | nenhuma dependência nova no backend |
 
 ### 3.6 Regras de negócio (`business-rules.md`)
 | Regra | Onde é garantida |
 |-------|------------------|
 | RN-01 | `BankTransactionRules.localDate(instant, zone)` com o fuso de `AppUser`; valores com duas casas |
-| RN-02 | a confirmação cria lançamento `DONE` via `MovementService.create`; transação antes de `initialBalanceDate` não é importável; transação sem confirmação não entra no saldo |
-| RN-03 | compra confirmada no cartão passa por `MovementService.create` com `cardId`, que usa `InvoiceCalendar` |
-| RN-04 | valor negativo em conta `CREDIT` (pagamento/estorno) fica `NOT_IMPORTABLE` |
-| RN-07 | ligar a uma conta do tipo reserva dá 422 |
+| RN-02 | lançamentos criados `DONE` via `MovementService.create`; transação não lançada não entra no saldo; previsto reconhecido continua contando como previsto |
+| RN-03 | compra no cartão via `MovementService.create` com `cardId` (usa `InvoiceCalendar`); reconhecimento no cartão compara a fatura calculada pelo mesmo `InvoiceService.invoiceFor` |
+| RN-04 | débito igual ao total da fatura aberta vira `InvoiceService.pay` (saída realizada + fatura paga); lado do cartão com valor negativo não lança |
+| RN-05 | parcelas do banco viram compras avulsas do valor da parcela; nenhum `Money.split` novo |
+| RN-07 | débito em conta + crédito em reserva no mesmo dia viram uma `TRANSFER` |
 
 ## 4. Arquitetura
 
@@ -97,78 +98,76 @@ sequenceDiagram
     participant A as API CashMe
     participant P as Pluggy
     W->>A: POST /api/open-finance/connect-token (JWT)
-    A->>P: POST /auth (clientId, clientSecret) [cache 2 h]
-    A->>P: POST /connect_token {options.clientUserId = userId}
+    A->>P: POST /auth [cache 2 h], POST /connect_token {options.clientUserId}
     A-->>W: {accessToken, includeSandbox}
     W->>P: Pluggy Connect (banco, login, consentimento)
     P-->>W: onSuccess {item.id}
     W->>A: POST /api/open-finance/connections {itemId}
-    A->>P: GET /items/{id} (confere clientUserId)
-    P->>A: POST /api/webhooks/pluggy (item/updated)
+    A->>P: GET /items/{id} (confere clientUserId); grava data de corte
+    P->>A: POST /api/webhooks/pluggy
     A-->>P: 200 {received: true} (só grava o aviso)
     Note over A: @Scheduled a cada 10 s
-    A->>P: GET /items/{id}, GET /accounts?itemId, GET /v2/transactions?accountId
+    A->>P: GET /items/{id}, /accounts?itemId, /v2/transactions?accountId
     A->>A: upsert contas e transações
-    W->>A: POST /api/open-finance/transactions/confirm
-    A->>A: MovementService.create (lançamento DONE)
+    A->>A: AutoPostingService: reconhece (MovementMatcher) ou cria lançamento
 ```
 
 | Componente | Responsabilidade | Requisitos atendidos |
 |------------|------------------|----------------------|
-| `PluggyProperties` | lê as variáveis `PLUGGY_*`; `enabled()` quando id e secret existem | RF-02, RNF-03 |
-| `PluggyClient` (interface) / `PluggyHttpClient` | chamadas HTTP à Pluggy; guarda a API key até 5 min antes de expirar | RF-01, RF-03, RF-08, RF-09, RF-13 |
-| `ConnectionService` | connect token, registro, lista, status e desconexão | US-01, US-03, RF-01, RF-03, RF-04, RF-11–RF-13 |
-| `WebhookService` | confere segredo e `clientId`, grava o aviso com `eventId` único | RF-05–RF-07, RNF-01 |
-| `WebhookProcessor` | `@Scheduled` que processa os avisos `PENDING` e reprocessa `FAILED` (até 5 tentativas) | RF-05, RNF-06 |
-| `SyncService` | sincroniza item, contas e transações (upsert por id da Pluggy) | US-02, RF-08–RF-10 |
-| `BankTransactionRules` | data no fuso, direção, valor positivo, motivo de não importável | RF-10, RF-17 |
-| `ReviewService` | ligar conta/cartão, listar, confirmar e ignorar transações | US-04, RF-14–RF-18 |
-| `OpenFinanceController` / `PluggyWebhookController` | rotas | todas |
-| Web: `OpenFinancePage`, `PluggyConnectService` | tela "Bancos conectados", abre o Connect, revisão | US-01, US-03, US-04 |
+| `PluggyProperties` | lê `PLUGGY_*`; `enabled()` quando id e secret existem | RF-02, RNF-03 |
+| `PluggyClient` / `PluggyHttpClient` | HTTP à Pluggy; API key em cache até 5 min antes de expirar | RF-01, RF-03, RF-07, RF-19 |
+| `ConnectionService` | connect token, registro com data de corte, lista, desconexão | US-01, US-05, RF-01, RF-03, RF-04, RF-17–RF-19 |
+| `WebhookService` / `PluggyWebhookController` | segredo, `clientId`, grava o aviso com `eventId` único, responde | RF-05, RF-06, RNF-01 |
+| `WebhookProcessor` | `@Scheduled`; processa `PENDING`/`FAILED` (até 5 tentativas) | RF-05, RNF-06 |
+| `SyncService` | item, contas e transações por upsert; chama o lançamento automático | US-02, RF-07 |
+| `BankTransactionRules` | data no fuso, direção, valor, resultado de elegibilidade | RF-07, RF-15 |
+| `MovementMatcher` | escolhe o lançamento existente que é o mesmo, ou nenhum | RF-11 |
+| `LinkService` | ligar conta/reserva/cartão; ao ligar, dispara o lançamento das que esperavam | US-03, RF-08 |
+| `AutoPostingService` | para cada transação elegível: reconhece ou cria (saída, entrada, compra, transferência, pagamento de fatura) | US-04, RF-09–RF-16 |
+| `InvoiceService.pay` (extraído) | paga a fatura (saída realizada + status pago), usado pelo `CardController` e pelo lançamento automático | RF-13 |
+| Web: `OpenFinancePage`, `PluggyConnectService` | "Bancos conectados", Connect, ligações, histórico | US-01, US-03, US-05 |
 
 ## 5. Estrutura de código
 
 ```
 backend/src/main/java/com/cashme/openfinance/            (novo)
-├── client/PluggyClient.java                  # interface + records da Pluggy (PluggyItem, PluggyAccount, PluggyTransaction, Page)
-├── client/PluggyHttpClient.java              # RestClient, cache da API key
-├── client/PluggyProperties.java              # @ConfigurationProperties("cashme.pluggy")
+├── client/PluggyClient.java, PluggyHttpClient.java, PluggyProperties.java
 ├── controller/OpenFinanceController.java
 ├── controller/PluggyWebhookController.java
 ├── service/ConnectionService.java
 ├── service/WebhookService.java
 ├── service/WebhookProcessor.java
 ├── service/SyncService.java
-├── service/ReviewService.java
-├── service/BankTransactionRules.java         # final, sem estado (PD-01)
-├── repository/BankConnectionRepository.java
-├── repository/BankAccountRepository.java
-├── repository/BankTransactionRepository.java
-├── repository/PluggyWebhookEventRepository.java
-├── domain/entity/BankConnection.java
-├── domain/entity/BankAccount.java
-├── domain/entity/BankTransaction.java
-├── domain/entity/PluggyWebhookEvent.java
-├── domain/enums/ConnectionStatus.java        # SYNCING, UPDATED, NEEDS_RECONNECT, ERROR
-├── domain/enums/BankAccountType.java         # BANK, CREDIT
-├── domain/enums/BankTxDirection.java         # CREDIT, DEBIT
-├── domain/enums/BankTxBankStatus.java        # PENDING, POSTED
-├── domain/enums/ReviewStatus.java            # PENDING_REVIEW, CONFIRMED, IGNORED, NOT_IMPORTABLE
-├── domain/enums/WebhookEventStatus.java      # PENDING, DONE, FAILED
+├── service/LinkService.java
+├── service/AutoPostingService.java
+├── service/BankTransactionRules.java      # final, sem estado
+├── service/MovementMatcher.java           # final, sem estado
+├── repository/BankConnectionRepository.java, BankAccountRepository.java,
+│   BankTransactionRepository.java, PluggyWebhookEventRepository.java
+├── domain/entity/BankConnection.java, BankAccount.java, BankTransaction.java, PluggyWebhookEvent.java
+├── domain/enums/ConnectionStatus.java     # SYNCING, UPDATED, NEEDS_RECONNECT, ERROR
+├── domain/enums/BankAccountType.java      # BANK, CREDIT
+├── domain/enums/BankTxDirection.java      # CREDIT, DEBIT
+├── domain/enums/BankTxBankStatus.java     # PENDING, POSTED
+├── domain/enums/PostingOutcome.java       # POSTED, MATCHED, BEFORE_CUTOFF, WAITING_BANK, WAITING_LINK, NEEDS_ATTENTION, NOT_POSTABLE
+├── domain/enums/WebhookEventStatus.java   # PENDING, DONE, FAILED
 └── dtos/OpenFinanceDtos.java
-backend/src/main/java/com/cashme/security/SecurityConfig.java    (alterado: permitAll em /api/webhooks/pluggy)
-backend/src/main/resources/application.yml                        (alterado: cashme.pluggy.*)
-backend/src/test/resources/application-test.yml                   (alterado: cron do processador desligado)
-backend/src/main/resources/db/migration/V5__open_finance.sql      (novo)
+backend/src/main/java/com/cashme/card/service/InvoiceService.java        (alterado: pay extraído)
+backend/src/main/java/com/cashme/card/controller/CardController.java     (alterado: chama InvoiceService.pay)
+backend/src/main/java/com/cashme/movement/repository/MovementRepository.java (alterado: busca de candidatos)
+backend/src/main/java/com/cashme/security/SecurityConfig.java            (alterado: /api/webhooks/pluggy público)
+backend/src/main/resources/application.yml                               (alterado: cashme.pluggy.*)
+backend/src/test/resources/application-test.yml                          (alterado)
+backend/src/main/resources/db/migration/V5__open_finance.sql             (novo)
 backend/src/test/java/com/cashme/
-├── openfinance/service/BankTransactionRulesTest.java   # unitário
-├── openfinance/FakePluggyClient.java                   # fake @Primary
-└── OpenFinanceFlowTest.java                            # integração
+├── openfinance/service/BankTransactionRulesTest.java
+├── openfinance/service/MovementMatcherTest.java
+├── openfinance/FakePluggyClient.java
+└── OpenFinanceFlowTest.java
 web/src/app/
-├── pages/open-finance.page.ts     (novo)
-├── pluggy-connect.service.ts      (novo)
-├── api.service.ts, models.ts, app.routes.ts, app.ts   (alterados: rotas, tipos e menu)
-└── package.json                   (alterado: pluggy-connect-sdk)
+├── pages/open-finance.page.ts, pluggy-connect.service.ts   (novos)
+├── api.service.ts, models.ts, app.routes.ts, app.ts        (alterados)
+└── package.json                                            (alterado)
 ```
 
 ## 6. Contratos / interfaces
@@ -178,9 +177,7 @@ web/src/app/
 Todos em `OpenFinanceDtos`. Dinheiro em `...Cents` (`long`), convertido por `Money.toCents` só na saída (ADR-0002).
 
 #### ConnectTokenRequest
-- connectionId: UUID (opcional; presente = reconectar, RF-12)
-
-Premissas: `connectionId` de outro usuário dá 404.
+- connectionId: UUID (opcional; presente = reconectar, RF-18)
 
 #### ConnectTokenResponse
 - accessToken: String
@@ -192,193 +189,219 @@ Premissas: o token nunca é logado nem gravado (RF-02).
 - itemId: String (`@NotBlank`, `@Size(max = 64)`)
 
 #### ConnectionResponse
-- id: UUID
-- connectorName: String
-- connectorImageUrl: String
-- status: ConnectionStatus
-- statusMessage: String (null quando em dia)
+- id: UUID, connectorName: String, connectorImageUrl: String
+- status: ConnectionStatus, statusMessage: String
+- cutoffDate: LocalDate
 - lastSyncedAt: Instant
 - accounts: List\<BankAccountResponse\>
 
 #### BankAccountResponse
-- id: UUID
-- type: BankAccountType
-- subtype: String
-- name: String
-- numberEnding: String (últimos 4)
+- id: UUID, type: BankAccountType, subtype: String, name: String, numberEnding: String
 - balanceCents: long
-- linkedAccountId: UUID
-- linkedCardId: UUID
-- pendingReviewCount: int
+- linkedAccountId: UUID, linkedCardId: UUID
+- needsAttentionCount: int
 
 #### LinkRequest
-- accountId: UUID
+- accountId: UUID (conta ou reserva)
 - cardId: UUID
 
-Premissas: no máximo um dos dois; os dois nulos desfazem a ligação. Conta `BANK` só liga a `accountId` e `CREDIT` só a `cardId` (422 caso contrário). Conta reserva dá 422 (RN-07).
+Premissas: no máximo um dos dois; os dois nulos desfazem a ligação. `BANK` só liga a `accountId`; `CREDIT` só a `cardId`; senão 422 "Ligue cartões a cartões e contas a contas.". Conta arquivada dá 422 "Esta conta do CashMe não pode receber lançamentos do banco.".
 
 #### BankTransactionResponse
-- id: UUID
-- bankAccountId: UUID
-- occurredOn: LocalDate
-- description: String
-- amountCents: long (sempre positivo)
-- direction: BankTxDirection
+- id: UUID, bankAccountId: UUID
+- occurredOn: LocalDate, description: String
+- amountCents: long (sempre positivo), direction: BankTxDirection
 - bankStatus: BankTxBankStatus
-- reviewStatus: ReviewStatus
-- blockedReason: String (mensagem do RF-17, null quando confirmável)
-- movementId: UUID
+- outcome: PostingOutcome
+- movementId: UUID (lançamento criado ou reconhecido)
 - installmentNumber: Integer, totalInstallments: Integer
 
-#### TransactionIdsRequest
-- ids: List\<UUID\> (`@NotEmpty`, `@Size(max = 500)`)
-
-#### ConfirmResult
-- created: int
-- skipped: List\<SkippedItem\> (`id`, `reason`)
-
-Premissas: confirmação em lote não falha inteira por um item bloqueado; os bloqueados voltam em `skipped` (US-04 AC 4).
-
 #### PluggyWebhookPayload (entrada do webhook)
-- event: String, eventId: String, clientId: String, itemId: String, triggeredBy: String, clientUserId: String, transactionIds: List\<String\>, accountId: String
+- event, eventId, clientId, itemId, triggeredBy, clientUserId: String; transactionIds: List\<String\>; accountId: String
 
-Premissas: campos desconhecidos são ignorados; o corpo cru também é gravado para auditoria.
+Premissas: campos desconhecidos são ignorados; o corpo cru é gravado para auditoria (sem logar).
 
 ### 6.2 Services
 
 #### ConnectionService
-- `ConnectTokenResponse createConnectToken(UUID userId, UUID connectionId)` — 422 "Open Finance indisponível no momento." se `!properties.enabled()` ou a Pluggy falhar; com `connectionId`, manda `itemId` da conexão para reconectar.
-- `ConnectionResponse register(UUID userId, String itemId)` — `GET /items/{id}`; se `clientUserId` ≠ `userId`, 404; se a conexão já existe para o usuário (criada pelo webhook, RF-04), devolve a mesma; senão cria com status `SYNCING`.
+- `ConnectTokenResponse createConnectToken(UUID userId, UUID connectionId)` — 422 "Open Finance indisponível no momento." sem credenciais ou com falha da Pluggy; com `connectionId`, manda o `itemId` para reconectar.
+- `ConnectionResponse register(UUID userId, String itemId)` — `GET /items/{id}`; `clientUserId` ≠ `userId` dá 404; se já existe (criada pelo webhook), devolve a mesma; senão cria `SYNCING` com `cutoffDate = users.today(userId)` (RF-04).
 - `List<ConnectionResponse> list(UUID userId)`
-- `void disconnect(UUID userId, UUID id)` — `DELETE /items/{id}` na Pluggy (404 dela é ignorado), depois apaga a conexão (contas e transações vão junto por `on delete cascade`); os lançamentos ficam, porque a FK aponta de `bank_transaction` para `movement` e não o contrário.
+- `void disconnect(UUID userId, UUID id)` — `DELETE /items/{id}` (404 da Pluggy ignorado); apaga a conexão (contas e transações por `on delete cascade`); lançamentos ficam.
 
 #### WebhookService
-- `void receive(String secretHeader, String rawBody)` — compara o segredo com `MessageDigest.isEqual` (401 se diferente ou não configurado); confere `clientId` (ignora com 200 se de outra aplicação); `insert ... on conflict (event_id) do nothing`. Sem chamada externa.
+- `void receive(String secretHeader, String rawBody)` — segredo com `MessageDigest.isEqual` (401 se diferente ou não configurado); `clientId` de outra aplicação é ignorado com 200; `insert ... on conflict (event_id) do nothing`.
 
 #### WebhookProcessor
-- `@Scheduled(fixedDelayString = "${cashme.pluggy.process-delay:10s}") void processPending()` — pega até 50 avisos `PENDING` ou `FAILED` com `attempts < 5` (`for update skip locked`), processa cada um numa transação própria, marca `DONE` ou `FAILED` com o erro.
-- Despacho: `item/created`, `item/updated`, `item/login_succeeded`, `transactions/created`, `transactions/updated` → `SyncService.syncItem`; `item/error`, `item/waiting_user_action`, `item/waiting_user_input` → atualiza status; `item/deleted` → apaga a conexão; `transactions/deleted` → `SyncService.removeTransactions`; outros → `DONE` sem ação.
+- `@Scheduled(fixedDelayString = "${cashme.pluggy.process-delay:10s}") void processPending()` — até 50 avisos `PENDING`/`FAILED` com `attempts < 5`, `for update skip locked`, uma transação por aviso.
+- Despacho: `item/created`, `item/updated`, `item/login_succeeded`, `transactions/*` → `SyncService.syncItem`; `item/error`, `item/waiting_user_action`, `item/waiting_user_input` → status; `item/deleted` → apaga a conexão; outros → `DONE` sem ação.
 
 #### SyncService
-- `void syncItem(String itemId)` — `GET /items/{id}`; acha a conexão pelo `pluggy_item_id` ou cria a partir do `clientUserId` (se o usuário existir; senão `FAILED` "usuário desconhecido"); mapeia status; upsert das contas; para cada conta, percorre `GET /v2/transactions?accountId=` até `next == null` e faz upsert das transações, sem mexer nas já `CONFIRMED` ou `IGNORED` além de descrição e status no banco; recalcula `reviewStatus` das demais com `BankTransactionRules`; grava `lastSyncedAt` pelo `Clock`.
-- `void removeTransactions(String itemId, List<String> pluggyIds)` — apaga só as que não estão `CONFIRMED`.
-
-Mapeamento de status do item (RF-11): `UPDATED` → `UPDATED`; `UPDATING` → `SYNCING`; `LOGIN_ERROR`, `OUTDATED`, `WAITING_USER_INPUT`, `WAITING_USER_ACTION` → `NEEDS_RECONNECT`; outros/erro de execução → `ERROR`.
+- `void syncItem(String itemId)` — `GET /items/{id}`; acha a conexão por `pluggy_item_id` ou cria pelo `clientUserId` (com data de corte do dia); mapeia o status (`UPDATED` → `UPDATED`; `UPDATING` → `SYNCING`; `LOGIN_ERROR`, `OUTDATED`, `WAITING_USER_INPUT`, `WAITING_USER_ACTION` → `NEEDS_RECONNECT`; resto → `ERROR`); upsert das contas; para cada conta, `GET /v2/transactions?accountId=` até `next == null`, upsert por `pluggy_transaction_id`. Uma transação com `outcome` `POSTED` ou `MATCHED` nunca é alterada (RF-16, US-04 AC 17); as outras têm data, valor, descrição e `bankStatus` atualizados. `transactions/deleted` apaga só as que não têm `outcome` `POSTED`/`MATCHED`. No fim, `AutoPostingService.postPending(connectionId)`.
 
 #### BankTransactionRules (final, sem estado)
 - `static LocalDate localDate(Instant date, ZoneId zone)`
-- `static BankTxDirection direction(BankAccountType type, String pluggyType, BigDecimal amount)` — `BANK`: do `type` (`CREDIT` = entrada, `DEBIT` = saída); `CREDIT` (cartão): `amount > 0` = compra (DEBIT), `amount < 0` = pagamento/estorno (CREDIT).
-- `static BigDecimal amount(BigDecimal pluggyAmount)` — `abs().setScale(2, RoundingMode.UNNECESSARY)` (falha se vier com mais de 2 casas, que vira `FAILED` no aviso e é investigado).
-- `static String blockedReason(BankTransaction t, BankAccount a, Account linked, CreditCard linkedCard)` — devolve a mensagem do RF-17 ou null.
+- `static BankTxDirection direction(BankAccountType type, String pluggyType, BigDecimal amount)` — `BANK`: do `type`; `CREDIT`: `amount > 0` = DEBIT (compra), `< 0` = CREDIT (pagamento/estorno).
+- `static BigDecimal amount(BigDecimal pluggyAmount)` — `abs().setScale(2, RoundingMode.UNNECESSARY)`; mais de 2 casas faz o aviso falhar com o erro, para investigar.
+- `static PostingOutcome eligibility(BankTransaction t, BankAccount a, LocalDate cutoff, boolean linkUsable)` — na ordem: `occurredOn < cutoff` → `BEFORE_CUTOFF`; parcela > 1 de compra cuja 1ª parcela é anterior ao corte → `BEFORE_CUTOFF`; `CREDIT` com direção CREDIT → `NOT_POSTABLE` (pagamento, quando o valor bate com uma fatura) ou `NEEDS_ATTENTION` (estorno); `PENDING` → `WAITING_BANK`; sem ligação usável → `WAITING_LINK`; senão null (elegível).
 
-#### ReviewService
-- `BankAccountResponse link(UUID userId, UUID bankAccountId, LinkRequest req)`
-- `List<BankTransactionResponse> list(UUID userId, UUID bankAccountId, ReviewStatus status)`
-- `ConfirmResult confirm(UUID userId, List<UUID> ids)` — trava as linhas (`for update`), pula as `CONFIRMED` e as bloqueadas, e para cada uma chama `MovementService.create(userId, new MovementRequest(kind, DONE, Money.toCents(amount), occurredOn, description, accountId, cardId, null, null, 1, null))` (kind `INCOME` se entrada, `EXPENSE` se saída ou compra); grava `movement_id` e `CONFIRMED`.
-- `void ignore(UUID userId, List<UUID> ids)` — só `PENDING_REVIEW`/`NOT_IMPORTABLE` viram `IGNORED`.
+  Pagamento × estorno no cartão: valor negativo igual ao total de uma fatura do cartão ligado com vencimento a até 5 dias → `NOT_POSTABLE`; qualquer outro negativo → `NEEDS_ATTENTION`.
+
+#### MovementMatcher (final, sem estado)
+- `static Optional<Candidate> match(Target target, List<Candidate> candidates)` — `Target` e `Candidate` são records simples (id, kind, amount, occurredOn, invoiceId, paidInvoiceId). Regras (RF-11):
+  - conta: mesmo `kind`, `amount.compareTo == 0`, `|dias| ≤ 3`; status previsto ou realizado.
+  - cartão: mesmo `amount`, mesmo `invoiceId` (a fatura que a compra do banco teria, por `InvoiceService.invoiceFor`).
+  - pagamento de fatura: candidato com `paidInvoiceId` igual à fatura.
+  - transferência: `kind TRANSFER`, mesma origem e destino, mesmo valor, `|dias| ≤ 3`.
+  - Desempate: menor distância em dias, depois o lançamento mais antigo (`createdAt`), depois o menor `id`. Os candidatos já reconhecidos por outra transação são tirados antes pelo service.
+
+#### LinkService
+- `BankAccountResponse link(UUID userId, UUID bankAccountId, LinkRequest req)` — valida tipos e dono; grava; chama `AutoPostingService.postPending(connectionId)` para as que estavam `WAITING_LINK`.
+
+#### AutoPostingService
+- `void postPending(UUID connectionId)` — numa transação, com `select ... for update` nas transações sem `movement_id` da conexão, em ordem de data:
+  1. calcula `eligibility`; se não elegível, grava o `outcome` e segue;
+  2. monta o alvo: se é débito em conta e existe crédito elegível de mesmo valor e mesma data numa reserva ligada do mesmo usuário → transferência (as duas transações apontam para o mesmo lançamento); se é débito na conta de pagamento de um cartão ligado e o valor é igual ao total de uma fatura `OPEN` dele com vencimento a até 5 dias → pagamento de fatura; senão entrada, saída ou compra no cartão;
+  3. busca candidatos (`MovementRepository.findCandidates(userId, accountId|cardId, amount, from, to)` sem os já vinculados a uma `bank_transaction`) e chama `MovementMatcher.match`;
+  4. achou → `movement_id` = candidato, `outcome = MATCHED`; não achou → cria pelo caminho existente (`MovementService.create` com status `DONE` e a descrição do banco; ou `InvoiceService.pay(userId, invoiceId, accountId, occurredOn)`) e grava `outcome = POSTED`.
+- Uma transação com `outcome` `POSTED`/`MATCHED` nunca volta a ser processada, mesmo com `movement_id` nulo depois de o usuário excluir o lançamento (RF-16).
+
+#### InvoiceService (alterado)
+- `Invoice pay(UUID userId, UUID invoiceId, UUID accountId, LocalDate paidOn)` — o corpo atual de `CardController.pay`, sem mudar o comportamento; o controller passa a chamá-lo (D-10).
 
 ### 6.3 Controllers
 
 #### OpenFinanceController (`/api/open-finance`, autenticado)
 
-- `POST /connect-token` → `ConnectTokenResponse createConnectToken(ConnectTokenRequest)` — RF-01, RF-12. 200; 422 sem credenciais; 404 `connectionId` alheio.
-- `POST /connections` → `ConnectionResponse register(RegisterConnectionRequest)` — RF-03. 201; item de outro usuário dá 404.
-- `GET /connections` → `List<ConnectionResponse>` — RF-11.
-- `DELETE /connections/{id}` → 204 — RF-13.
-- `PUT /accounts/{id}/link` → `BankAccountResponse link(LinkRequest)` — RF-14. 422 tipo/reserva errados; 404 alheio.
-- `GET /transactions?bankAccountId=&status=` → `List<BankTransactionResponse>` — US-04.
-- `POST /transactions/confirm` → `ConfirmResult confirm(TransactionIdsRequest)` — RF-15–RF-17.
-- `POST /transactions/ignore` → 204 — RF-18.
+- `POST /connect-token` → `ConnectTokenResponse` — RF-01, RF-18. 422 sem credenciais; 404 `connectionId` alheio.
+- `POST /connections` → 201 `ConnectionResponse` — RF-03, RF-04. Item de outro usuário dá 404.
+- `GET /connections` → `List<ConnectionResponse>` — RF-17.
+- `DELETE /connections/{id}` → 204 — RF-19.
+- `PUT /accounts/{id}/link` → `BankAccountResponse` — RF-08.
+- `GET /transactions?bankAccountId=&outcome=` → `List<BankTransactionResponse>` — RF-17 (histórico e "Precisa de atenção").
 
 #### PluggyWebhookController (público)
 
-- `POST /api/webhooks/pluggy` (header `X-Webhook-Secret`, corpo cru) → 200 `{"received": true}` — RF-05–RF-07. 401 sem o segredo (a Pluggy não reenvia 401, o que é desejado). Um erro de banco devolve 500 para a Pluggy tentar de novo (a doc dela diz para usar 5XX em erro temporário).
-- Escondido do OpenAPI (`@Hidden`), porque não é contrato do web nem do iOS.
+- `POST /api/webhooks/pluggy` (header `X-Webhook-Secret`, corpo cru) → 200 `{"received": true}` — RF-05, RF-06. 401 sem o segredo; 500 em erro de banco para a Pluggy tentar de novo. `@Hidden` no OpenAPI.
 
-**Quebra de contrato (ADR-0007):** nenhuma. Só rotas e schemas novos; o cliente gerado do iOS ganha tipos novos que ele não usa.
+#### CardController (alterado)
+- `POST /api/cards/invoices/{id}/payment` — mesma rota, mesmo contrato e mesmas respostas; só delega ao `InvoiceService.pay`.
+
+**Quebra de contrato (ADR-0007):** nenhuma. Só rotas e schemas novos.
 
 ### 6.4 Modelo de dados e migração
 
 | Entidade / tabela | Campos principais | Regras / validações |
 |-------------------|-------------------|---------------------|
-| `bank_connection` | id, user_id → app_user, pluggy_item_id (unique), connector_name, connector_image_url, status, status_message, last_synced_at, created_at, updated_at | filtrada por user_id |
-| `bank_account` | id, user_id, connection_id → bank_connection on delete cascade, pluggy_account_id (unique), type, subtype, name, number_ending, balance `numeric(15,2)`, currency_code, linked_account_id → account on delete set null, linked_card_id → credit_card on delete set null | check: não ter as duas ligações |
-| `bank_transaction` | id, user_id, bank_account_id → bank_account on delete cascade, pluggy_transaction_id (unique), occurred_on date, description, amount `numeric(15,2)` check ≥ 0, direction, bank_status, review_status, movement_id → movement on delete set null (unique), installment_number, total_installments, created_at, updated_at | índice (user_id, bank_account_id, review_status) |
+| `bank_connection` | id, user_id → app_user, pluggy_item_id (unique), connector_name, connector_image_url, status, status_message, cutoff_date date not null, last_synced_at, created_at, updated_at | filtrada por user_id |
+| `bank_account` | id, user_id, connection_id → bank_connection on delete cascade, pluggy_account_id (unique), type, subtype, name, number_ending, balance `numeric(15,2)`, currency_code, linked_account_id → account on delete set null, linked_card_id → credit_card on delete set null | check: no máximo uma ligação |
+| `bank_transaction` | id, user_id, bank_account_id → bank_account on delete cascade, pluggy_transaction_id (unique), occurred_on date, description, amount `numeric(15,2)` check ≥ 0, direction, bank_status, outcome, movement_id → movement on delete set null, installment_number, total_installments, created_at, updated_at | unique (movement_id, direction) quando movement_id não é nulo: um lançamento é reconhecido por uma transação de cada lado; índice (bank_account_id, outcome) |
 | `pluggy_webhook_event` | id, event_id (unique), event, item_id, payload text, status, attempts, last_error, received_at, processed_at | índice (status, received_at) |
 
-**Migração:** `V5__open_finance.sql` — só cria as quatro tabelas; nenhum dado existente muda. Excluir um lançamento solta a transação (`movement_id` vira null); o `SyncService` a devolve para `PENDING_REVIEW` na próxima sincronização se ela ainda vier.
+**Migração:** `V5__open_finance.sql` — só cria as quatro tabelas; nenhum dado existente muda.
 
 ## 7. Decisões técnicas
 
 ### D-01 — HTTP direto com `RestClient`, sem o SDK Java da Pluggy
-- **Decisão:** `PluggyHttpClient` com o `RestClient` do Spring (já no `spring-boot-starter-webmvc`).
-- **Motivo:** o `ai.pluggy:pluggy-java` (1.5.0) é publicado no GitHub Packages, que exige um token pessoal do GitHub no `settings.xml` para baixar; isso complicaria o build do Docker no Railway e poria mais um segredo no deploy. Usamos só 7 rotas (`/auth`, `/connect_token`, `/items/{id}` GET e DELETE, `/accounts`, `/v2/transactions`). O exemplo do Lucas usava `new PluggyClient(...)` direto no controller, o que também quebraria ADR-0001 (regra e chamada externa no controller).
-- **Alternativas consideradas:** SDK `pluggy-java` (rejeitado acima); gerar cliente do `oas.json` da Pluggy (plugin novo e código gerado demais para 7 rotas).
+- **Decisão:** `PluggyHttpClient` com o `RestClient` do Spring.
+- **Motivo:** o `ai.pluggy:pluggy-java` (1.5.0) fica no GitHub Packages, que exige token pessoal do GitHub no `settings.xml`, complicando o build no Railway. Usamos 6 rotas da Pluggy. O exemplo do Lucas instanciava o cliente dentro do controller, o que também quebraria ADR-0001.
+- **Alternativas consideradas:** SDK `pluggy-java` (acima); cliente gerado do `oas.json` (plugin novo para 6 rotas).
 
 ### D-02 — Cliente externo em `openfinance/client/`
-- **Decisão:** a interface `PluggyClient` e a implementação ficam numa pasta `client/` do domínio.
-- **Motivo:** ADR-0001 lista as pastas padrão mas não fala de integração externa; `client/` deixa claro que não é repositório nem regra. É uma pasta a mais, não uma camada nova.
-- **Alternativas consideradas:** pôr em `service/` (mistura regra com HTTP); em `common/` (só um domínio usa).
+- **Decisão:** interface `PluggyClient` e implementação numa pasta `client/` do domínio.
+- **Motivo:** não é repositório nem regra; deixa o HTTP isolado e fácil de trocar por um fake.
+- **Alternativas consideradas:** `service/` (mistura regra e HTTP); `common/` (só um domínio usa).
 
 ### D-03 — `clientUserId` vem do token, nunca do corpo
-- **Decisão:** a API usa `CurrentUser.id()` como `options.clientUserId` (dentro de `options`, como a Pluggy exige).
-- **Motivo:** no exemplo da Pluggy o front manda o `clientUserId`; aqui isso deixaria um usuário gerar token em nome de outro (ADR-0005). O id é um UUID sem dado pessoal.
-- **Alternativas consideradas:** e-mail do usuário (dado pessoal enviado a terceiro, sem necessidade).
+- **Decisão:** `CurrentUser.id()` vai em `options.clientUserId`.
+- **Motivo:** no exemplo da Pluggy o front manda o id, o que deixaria um usuário gerar token em nome de outro (ADR-0005). O id é um UUID sem dado pessoal.
+- **Alternativas consideradas:** e-mail (dado pessoal enviado a terceiro).
 
 ### D-04 — Webhook grava e responde; uma rotina processa
-- **Decisão:** o webhook só confere o segredo e insere na `pluggy_webhook_event` (`on conflict do nothing`); o `WebhookProcessor` (`@Scheduled`, a cada 10 s, desligado no perfil `test`) processa, com até 5 tentativas.
-- **Motivo:** a Pluggy pede 2XX rápido (o pedido do Lucas fala em 5 s; a doc atual diz 10 s) e processamento assíncrono. Gravar antes de responder garante que nenhum aviso se perde se a API reiniciar (RNF-06), e o `event_id` único dá idempotência (RF-07). O padrão `@Scheduled` já existe no projeto (`RecurrenceService`) e é determinístico nos testes.
-- **Alternativas consideradas:** `@Async` em memória (perde o aviso se o container reiniciar no Railway); fila externa (serviço novo no Railway, desproporcional); processar dentro da requisição (estoura o prazo com 12 meses de transações).
+- **Decisão:** o webhook só insere na `pluggy_webhook_event` (`on conflict do nothing`); o `WebhookProcessor` (`@Scheduled`, 10 s, desligado no perfil `test`) processa, com até 5 tentativas.
+- **Motivo:** responde em milissegundos (pedido: 5 s; doc da Pluggy: 10 s); não perde aviso se o container reiniciar (RNF-06); `event_id` único dá idempotência; o padrão `@Scheduled` já existe (`RecurrenceService`).
+- **Alternativas consideradas:** `@Async` em memória (perde aviso no restart); fila externa (serviço novo no Railway); processar na requisição (estoura o prazo).
 
 ### D-05 — Segredo em header customizado, cadastrado no painel da Pluggy
-- **Decisão:** o webhook é cadastrado no painel da Pluggy (Applications → Webhooks), evento `all`, URL `https://<api-no-railway>/api/webhooks/pluggy` e header `X-Webhook-Secret: <PLUGGY_WEBHOOK_SECRET>`. O `webhookUrl` do connect token não é usado.
-- **Motivo:** é a recomendação da Pluggy: o `webhookUrl` do connect token não manda headers customizados, e a API dela recusa (403) cadastrar webhook com API key. O header não é `Authorization` para não cair no filtro de JWT do Spring Security.
-- **Alternativas consideradas:** assinatura HMAC `X-Pluggy-Signature` (mais forte, mas o formato exato do texto assinado precisa ser confirmado com o painel; fica como melhoria, sem mudar a rota); filtro só por IP `52.67.145.81` (a própria Pluggy diz que não basta).
+- **Decisão:** webhook cadastrado no painel da Pluggy, evento `all`, URL `https://<api-no-railway>/api/webhooks/pluggy`, header `X-Webhook-Secret: <PLUGGY_WEBHOOK_SECRET>`.
+- **Motivo:** recomendação da Pluggy (o `webhookUrl` do connect token não manda headers; a API dela recusa cadastrar webhook com API key). O header não é `Authorization` para não cair no filtro de JWT.
+- **Alternativas consideradas:** assinatura `X-Pluggy-Signature` (melhoria futura, sem mudar a rota); só IP `52.67.145.81` (a Pluggy diz que não basta).
 
-### D-06 — Web usa `pluggy-connect-sdk`, não o `react-pluggy-connect`
-- **Decisão:** `npm i pluggy-connect-sdk` (2.16.0) e um `PluggyConnectService` que faz `import('pluggy-connect-sdk')` sob demanda, `new PluggyConnect({ connectToken, includeSandbox, updateItem, onSuccess, onError, onClose }).init()`.
-- **Motivo:** o `react-pluggy-connect` é só um embrulho React desse SDK; o import dinâmico não pesa no bundle das outras telas.
-- **Alternativas consideradas:** tag `<script>` da CDN da Pluggy (versão fixa na URL e sem tipos).
+### D-06 — Web usa `pluggy-connect-sdk`
+- **Decisão:** `npm i pluggy-connect-sdk` (2.16.0); `PluggyConnectService` com `import()` sob demanda e `new PluggyConnect({...}).init()`.
+- **Motivo:** o `react-pluggy-connect` é só um embrulho React desse SDK.
+- **Alternativas consideradas:** script da CDN (versão fixa na URL, sem tipos).
 
 ### D-07 — Sincronização completa por item
-- **Decisão:** a cada aviso de item ou de transação, o item inteiro é relido (contas e todas as transações por cursor) e gravado por upsert.
-- **Motivo:** PD-02. Com até 12 meses (algumas centenas de transações por conta), cabe com folga no processamento assíncrono; evita controlar cursores e links de `createdTransactionsLinkV2`.
-- **Alternativas consideradas:** sincronização incremental pelos links dos avisos `transactions/*` (mais rápida, mas com mais estados para dar errado); fica como otimização se o volume crescer.
+- **Decisão:** a cada aviso, o item inteiro é relido e gravado por upsert.
+- **Motivo:** PD-02; até 12 meses cabem no processamento assíncrono.
+- **Alternativas consideradas:** incremental pelos links dos avisos `transactions/*` (fica como otimização).
+
+### D-08 — Reconhecimento por valor exato e janela de datas, sem alterar nada
+- **Decisão:** regra do `MovementMatcher` (6.2): valor exato, mesmo tipo e conta, até 3 dias; no cartão, mesma fatura; um lançamento existente reconhece no máximo uma transação de cada lado; reconhecer só grava o vínculo na `bank_transaction`.
+- **Motivo:** o Lucas definiu que o que está lançado é a verdade e não pode ser sobrescrito. A janela cobre previstos de recorrência e lançamentos digitados com a data aproximada; no cartão, a data da parcela no banco nem sempre é a do CashMe, mas a fatura é a mesma.
+- **Alternativas consideradas:** comparar descrição (o texto do banco quase nunca bate com o digitado); valor com tolerância (criaria vínculos errados); confirmar o previsto reconhecido (mudaria um lançamento existente, contra RF-10).
+
+### D-09 — Data de corte por conexão
+- **Decisão:** `cutoff_date` = dia do registro da conexão no fuso do usuário; não muda ao reconectar.
+- **Motivo:** "só as transações depois desta implementação"; a conexão é o primeiro momento em que o CashMe passa a receber dados de cada banco.
+- **Alternativas consideradas:** data do deploy (global; lançaria dias entre o deploy e a conexão que o usuário provavelmente digitou); data da ligação (mudaria quando o usuário troca a ligação).
+
+### D-10 — Extrair o pagamento de fatura para o `InvoiceService`
+- **Decisão:** mover o corpo de `CardController.pay` para `InvoiceService.pay`, sem mudar comportamento, e usá-lo nos dois lugares.
+- **Motivo:** o lançamento automático precisa pagar a fatura exatamente como a tela faz (RN-04); copiar o código criaria duas regras.
+- **Alternativas consideradas:** chamar o controller de dentro do service (inverte as camadas); duplicar (duas fontes da regra).
 
 ## 8. Estratégia de testes
 
 ### 8.1 Valores esperados (conta à mão)
 
-Relógio dos testes: 2026-12-16T15:00:00Z. Usuário com fuso `America/Sao_Paulo` (UTC−3).
+Relógio dos testes: 2026-12-16T15:00:00Z. Usuário com fuso `America/Sao_Paulo` (UTC−3). Conexão registrada em 12/12/2026 (data de corte). Conta "Nubank": saldo inicial R$ 1.000,00 em 01/12/2026, com entrada manual realizada de R$ 1.200,00 em 14/12, saída manual realizada de R$ 45,00 em 14/12 e previsto "Netflix" de R$ 55,90 em 15/12. Cartão "Visa": fecha dia 3, vence dia 15, paga pela "Nubank". Reserva "Caixinha".
 
-| Caso | Entrada | Esperado | História |
-|------|---------|----------|----------|
-| C1 data no fuso | `date` 2026-12-10T15:00:00Z | 10/12/2026 (12:00 em Brasília) | US-02 |
-| C2 data que vira o dia | `date` 2026-12-10T02:30:00Z | 09/12/2026 (23:30 de 09/12 em Brasília) | US-02 |
-| C3 débito com valor negativo | conta BANK, `type` DEBIT, `amount` −152.37 | saída de R$ 152,37 | US-02 |
-| C4 crédito | conta BANK, `type` CREDIT, `amount` 2500.00 | entrada de R$ 2.500,00 | US-02 |
-| C5 saldo da conta do banco | `balance` 4210.55 | `balanceCents` 421055 | US-02 |
-| C6 mesma transação 2 vezes | 2 sincronizações com o mesmo `id` da Pluggy | 1 linha em `bank_transaction` | US-02 |
-| C7 mesmo aviso 2 vezes | 2 POSTs com o mesmo `eventId` | 1 linha em `pluggy_webhook_event`, 2 respostas 200 | US-02 |
-| C8 saldo depois de confirmar | conta "Nubank" com R$ 1.000,00 em 01/12/2026; confirma C4 em 05/12 e C3 em 10/12 | saldo em 10/12/2026 = 1.000,00 + 2.500,00 − 152,37 = **R$ 3.347,63**; em 04/12 = R$ 1.000,00; em 05/12 = R$ 3.500,00 | US-04 |
-| C9 compra no dia do fechamento | cartão CashMe fecha dia 3; compra Pluggy de R$ 300,00 em 03/12/2026 (13:00Z) | fatura 2027-01 com R$ 300,00 | US-04 |
-| C10 compra antes do fechamento | compra de R$ 80,00 em 02/12/2026 (13:00Z) | fatura 2026-12 com R$ 80,00 | US-04 |
-| C11 parcela informada pelo banco | `amount` 120.00, `installmentNumber` 2, `totalInstallments` 5, em 08/12/2026 | 1 compra de R$ 120,00 em 08/12/2026, sem outras parcelas | US-04 |
-| C12 anterior ao saldo inicial | transação de 30/11/2026, conta com saldo inicial em 01/12/2026 | `NOT_IMPORTABLE`, motivo "Transação anterior ao saldo inicial da conta." | US-04 |
-| C13 pagamento no cartão | conta CREDIT, `amount` −500.00 | `NOT_IMPORTABLE`, "Pagamentos de fatura e estornos não são importados." | US-04 |
-| C14 confirmar 2 vezes | C3 confirmada; confirma de novo | `created` 0, `skipped` com "Esta transação já foi confirmada."; 1 lançamento | US-04 |
-| C15 pendente no banco | `status` PENDING | `PENDING_REVIEW` com `blockedReason` "Aguarde o banco lançar esta transação em definitivo." | US-04 |
-| C16 desconectar | conexão com 3 confirmadas e 2 pendentes | 0 conexões, 0 contas e 0 transações do banco; 3 lançamentos continuam; saldo igual ao de antes | US-03 |
+Saldo projetado da "Nubank" em 16/12 antes da conexão: 1.000,00 + 1.200,00 − 45,00 − 55,90 = **R$ 2.099,10**.
+
+Os casos C18–C19 (fatura) e C22 (economia) rodam com usuários próprios, para não mexer no saldo do C12.
+
+| Caso | Entrada (banco) | Esperado | História |
+|------|-----------------|----------|----------|
+| C1 data no fuso | `date` 2026-12-13T15:00:00Z | 13/12/2026 | US-02 |
+| C2 data que vira o dia | `date` 2026-12-14T02:30:00Z | 13/12/2026 | US-02 |
+| C3 débito com valor negativo | BANK, `type` DEBIT, `amount` −152.37 | saída de R$ 152,37 | US-02 |
+| C4 saldo da conta do banco | `balance` 4210.55 | `balanceCents` 421055 | US-02 |
+| C5 mesma transação 2 vezes | 2 sincronizações, mesmo `id` | 1 linha em `bank_transaction`, 1 lançamento | US-02 |
+| C6 mesmo aviso 2 vezes | 2 POSTs, mesmo `eventId` | 1 linha em `pluggy_webhook_event`, duas respostas 200 | US-02 |
+| C7 antes do corte | crédito 2.500,00 em 05/12 | `BEFORE_CUTOFF`, nada criado | US-04 |
+| C8 lançamento novo | débito 152,37 em 13/12 | `POSTED`: saída `DONE` de R$ 152,37 em 13/12 na "Nubank" | US-04 |
+| C9 igual à manual | crédito 1.200,00 em 14/12 | `MATCHED` com a entrada manual; manual inalterada | US-04 |
+| C10 igual ao previsto, 1 dia depois | débito 55,90 em 16/12 | `MATCHED` com "Netflix"; previsto continua `PLANNED` em 15/12 | US-04 |
+| C11 valor diferente | débito 40,00 em 14/12 | `POSTED`: saída de R$ 40,00; a de R$ 45,00 inalterada | US-04 |
+| C12 saldo final | C7–C11 | saldo da "Nubank" em 16/12 = 2.099,10 − 152,37 − 40,00 = **R$ 1.906,73**; em 13/12 = 1.000,00 − 152,37 = **R$ 847,63** | US-04 |
+| C13 duas compras iguais | 2 débitos de 8,00 em 14/12; 1 saída manual de 8,00 em 14/12 | 1 `MATCHED` + 1 `POSTED`; total de saídas de 8,00 no dia = 2 | US-04 |
+| C14 compra no cartão | CREDIT, `amount` 300.00 em 13/12 | compra `DONE` no "Visa", fatura 2027-01 (13 ≥ 3) | US-04 |
+| C15 parcela já lançada | CREDIT, 99,90, parcela 3/10, compra original em 13/12 (fatura 2027-01); parcela 3/10 de 99,90 do CashMe na fatura 2027-01 | `MATCHED`; nada criado | US-04 |
+| C16 parcela nova | CREDIT, 50,00, parcela 1/4 em 13/12 | 1 compra de R$ 50,00 na fatura 2027-01; nenhuma outra parcela | US-04 |
+| C17 parcela de compra antiga | CREDIT, 70,00, parcela 5/6, compra original em 10/08/2026 | `BEFORE_CUTOFF` | US-04 |
+| C18 pagamento de fatura | fatura 2026-12 do "Visa" `OPEN`, total 800,00, vence 15/12; débito 800,00 em 15/12 na "Nubank" | `POSTED` via `InvoiceService.pay`: saída `DONE` 800,00 em 15/12 com `paidInvoiceId`; fatura `PAID`; o saldo projetado de 16/12 não muda (conta abaixo) | US-04 |
+| C19 fatura já paga | igual a C18, com a fatura já paga no CashMe | `MATCHED` com o pagamento existente | US-04 |
+| C20 pagamento do lado do cartão | CREDIT, `amount` −800.00 em 15/12 | `NOT_POSTABLE` | US-04 |
+| C21 estorno no cartão | CREDIT, `amount` −35.00 em 14/12 | `NEEDS_ATTENTION` | US-04 |
+| C22 economia | débito 500,00 em 14/12 na corrente ("Nubank") + crédito 500,00 em 14/12 na poupança ("Caixinha") | 1 `TRANSFER` `DONE` de R$ 500,00 Nubank → Caixinha; as duas `POSTED` com o mesmo `movement_id`; saldo projetado em 16/12 cai R$ 500,00 | US-04 |
+| C23 pendente | `status` PENDING | `WAITING_BANK`; ao virar POSTED, segue as regras | US-04 |
+| C24 sem ligação | conta do banco sem ligação | `WAITING_LINK`; ao ligar, as da data de corte em diante são lançadas | US-03 |
+| C25 lançamento excluído | C8 lançado; usuário exclui a saída; nova sincronização | nada recriado; `outcome` continua `POSTED`, `movement_id` nulo | US-04 |
+| C26 desconectar | conexão com 3 lançamentos criados | 0 conexões, contas e transações; os 3 lançamentos e o saldo continuam iguais | US-05 |
+
+Conta do C18: antes, a projeção de 16/12 já incluía a fatura de R$ 800,00 vencendo em 15/12 (RN-04); depois, a fatura paga sai da projeção e entra a saída realizada de R$ 800,00 em 15/12. O saldo de 16/12 fica igual. Se o débito virasse uma saída comum, o saldo cairia R$ 800,00 a mais, que é o erro que a regra evita.
 
 ### 8.2 Testes
 
 | Nível | O que cobre | Exemplos |
 |-------|-------------|----------|
-| Contrato | rotas da 6.3 e códigos de erro | `connect-token` sem credenciais dá 422; webhook sem segredo dá 401; conexão de outro usuário dá 404 |
-| Integração | fluxos das histórias pela API, com `FakePluggyClient` | `OpenFinanceFlowTest`: registra item, webhook, `processPending()`, lista contas, liga, confirma, confere saldo C8 e faturas C9/C10, desconecta |
-| Unitário | `BankTransactionRules` | C1–C3, C11–C13, C15 |
+| Contrato | rotas da 6.3 e códigos de erro | `connect-token` sem credenciais dá 422; webhook sem segredo dá 401; conexão alheia dá 404; ligação de tipo errado dá 422; `POST /api/cards/invoices/{id}/payment` igual a antes |
+| Integração | fluxos pela API, com `FakePluggyClient` | `OpenFinanceFlowTest`: C5–C26, incluindo os saldos de C12 e C22 pela tela de projeção |
+| Unitário | regras puras | `BankTransactionRulesTest` (C1–C3, C7, C17, C20, C21, C23, C24); `MovementMatcherTest` (C9–C11, C13, C15, C19 e desempate) |
 
-A Pluggy real não é chamada em teste nenhum. O `FakePluggyClient` devolve item, contas e transações fixos e registra os connect tokens pedidos (para conferir `clientUserId`, D-03).
+Nenhum teste chama a Pluggy real.
 
 **Critério de pronto:** todos os critérios de aceite da spec cobertos por pelo menos um teste, e `mvn test` passando.
 
@@ -386,26 +409,27 @@ A Pluggy real não é chamada em teste nenhum. O `FakePluggyClient` devolve item
 
 | Risco | Probabilidade | Impacto | Mitigação |
 |-------|---------------|---------|-----------|
-| Credencial vazada (o connect token de exemplo foi colado no chat) | Média | Alto | nada de valor real no repositório; o token colado expira em 30 min e não é reutilizado; se o client secret já foi exposto em algum lugar, gerar outro no painel da Pluggy |
-| Aviso chega antes de a janela registrar o item | Alta | Baixo | RF-04: o `SyncService` cria a conexão pelo `clientUserId`; `pluggy_item_id` único evita duplicar |
-| Pluggy muda o formato de data, valor ou status | Baixa | Médio | campos lidos com tolerância a desconhecidos; aviso falho vira `FAILED` com o erro, sem derrubar os outros |
-| Rotina processa o mesmo aviso em 2 instâncias | Baixa | Médio | `for update skip locked`; hoje o Railway roda uma instância |
-| `/transactions` antigo da Pluggy deixa de existir em 2026-12-31 | Certa | Alto se usado | usar só `/v2/transactions` |
-| Usuário confirma uma transação que já lançou à mão | Média | Médio | a revisão mostra data e valor; casar com previstos fica para outra spec (fora do escopo) |
-| Plano da Pluggy sem Open Finance em produção | Média | Médio | `PLUGGY_INCLUDE_SANDBOX=true` mantém os bancos de teste; nada quebra para quem não conecta |
+| Lançamento em dobro quando o usuário digitou com valor diferente do banco | Média | Médio | é o comportamento definido (C11); o histórico mostra "Lançada" e o usuário exclui um dos dois; a exclusão é respeitada (C25) |
+| Reconhecimento errado entre duas transações de mesmo valor em 3 dias | Baixa | Baixo | cada lançamento só reconhece uma transação; o saldo final fica certo mesmo que o par trocado |
+| Pagamento parcial de fatura vira saída comum e a fatura continua na projeção | Média | Médio | caso de borda declarado na spec; o usuário paga a fatura pela tela de hoje |
+| Credencial vazada (o connect token de exemplo foi colado no chat) | Média | Alto | nada real no repositório; o token expira em 30 min e não foi usado; gerar outro client secret no painel se ele foi exposto |
+| Aviso chega antes do registro da janela | Alta | Baixo | `SyncService` cria a conexão pelo `clientUserId`; `pluggy_item_id` único |
+| Dois processamentos simultâneos da mesma conexão | Baixa | Alto | `for update` nas transações e `skip locked` nos avisos; uma instância no Railway |
+| Pluggy muda formato | Baixa | Médio | aviso falho vira `FAILED` com o erro, sem afetar os outros |
+| `/transactions` antigo some em 2026-12-31 | Certa | Alto se usado | só `/v2/transactions` |
 
 ## 10. Implantação e rollback
 
-- **Como sobe:** deploy da API no Railway; o Flyway aplica `V5`. Sem `PLUGGY_CLIENT_ID`/`PLUGGY_CLIENT_SECRET` a feature fica desligada (422 amigável), então o deploy pode ir antes das variáveis. Depois: (1) Lucas cria as variáveis `PLUGGY_*` no Railway; (2) cadastra o webhook no painel da Pluggy com a URL da API e o header `X-Webhook-Secret`; (3) deploy do web.
-- **Como desfaz:** apagar `PLUGGY_CLIENT_ID` desliga a feature sem deploy; reverter o deploy da API; as tabelas ficam (uma migração nova as remove, se for o caso). Lançamentos já confirmados são lançamentos comuns.
-- **Observabilidade:** log `INFO` por aviso processado (evento, `eventId`, item, duração), `WARN` em falha, sem tokens nem corpo das transações; `pluggy_webhook_event` com `FAILED` mostra o que precisa de atenção.
+- **Como sobe:** deploy da API; o Flyway aplica `V5`. Sem `PLUGGY_CLIENT_ID`/`PLUGGY_CLIENT_SECRET` a feature fica desligada (422 amigável). Depois: (1) Lucas cria as variáveis `PLUGGY_*` no serviço da API no Railway (aba Variables); (2) cadastra o webhook no painel da Pluggy com a URL pública da API no Railway e o header `X-Webhook-Secret`; (3) deploy do web.
+- **Como desfaz:** apagar `PLUGGY_CLIENT_ID` desliga a feature sem deploy (os avisos param de ser processados porque o webhook recusa sem segredo, se `PLUGGY_WEBHOOK_SECRET` também for apagado); reverter o deploy; lançamentos criados são lançamentos comuns e podem ser excluídos.
+- **Observabilidade:** log `INFO` por aviso processado (evento, `eventId`, item, criadas/reconhecidas, duração), `WARN` em falha; sem tokens nem descrições de transação no log.
 
 ## 11. Validação manual (quickstart)
 
-1. Exportar `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` (aplicação de teste na Pluggy) e `PLUGGY_WEBHOOK_SECRET`; `docker compose up -d` e `mvn spring-boot:run`.
-2. Expor a API local com um túnel HTTPS e cadastrar o webhook no painel da Pluggy com esse endereço e o header (a Pluggy não entrega em localhost).
-3. No web (`npm start`), abrir "Bancos conectados" → "Conectar banco", escolher o banco de teste "Pluggy Bank" com as credenciais de sandbox da documentação.
-4. **Esperado:** a conexão aparece "Sincronizando" e, em até ~1 min, "Em dia", com as contas e as transações.
-5. Medir no log o tempo de resposta do webhook (< 1 s).
-6. Ligar a conta corrente a uma conta do CashMe, confirmar 2 transações e conferir em Saldos que o saldo mudou exatamente pelos valores confirmados.
-7. Desconectar. **Esperado:** a conexão some, os lançamentos confirmados continuam.
+1. Exportar `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_WEBHOOK_SECRET` e `PLUGGY_INCLUDE_SANDBOX=true`; `docker compose up -d` e `mvn spring-boot:run`.
+2. Expor a API local num túnel HTTPS e cadastrar o webhook no painel da Pluggy (a Pluggy não entrega em localhost).
+3. No web, "Bancos conectados" → "Conectar banco" → "Pluggy Bank" com `user-ok` / `password-ok`.
+4. **Esperado:** a conexão aparece "Sincronizando", com a data de corte de hoje, e em até ~1 min "Em dia" com as contas.
+5. Ligar a conta corrente a uma conta do CashMe. **Esperado:** o histórico mostra as transações antigas como "Antes da conexão" e nenhuma vira lançamento (o sandbox não gera transações novas na hora; para ver "Lançada", usar o fake dos testes ou esperar a atualização semanal do sandbox).
+6. Medir no log o tempo de resposta do webhook (< 1 s).
+7. Desconectar. **Esperado:** a conexão some e os lançamentos continuam.
