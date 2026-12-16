@@ -73,17 +73,24 @@ public class RecurrenceService {
 
     /**
      * Edita "esta e as próximas": os previstos de hoje em diante são apagados e gerados de novo com a regra nova.
-     * O que já passou ou já foi confirmado fica como está.
+     * O que já passou ou já foi confirmado fica como está. Se o início foi antecipado, as ocorrências passadas entre
+     * o início novo e o antigo, que nunca existiram, são geradas (ex.: assinatura criada com a data de hoje e depois
+     * corrigida para o dia da compra).
      */
     @Transactional
     public RecurrenceResponse update(UUID userId, UUID id, RecurrenceRequest req) {
         Recurrence r = find(userId, id);
         LocalDate today = users.today(userId);
+        LocalDate oldStart = r.getStartDate();
         apply(userId, r, req);
         movements.deleteAll(movements.findPlannedOfRecurrenceFrom(r.getId(), today));
         movements.flush();
         r.setGeneratedUntil(null);
         generate(r, today, today);
+        LocalDate gapEnd = oldStart.isBefore(today) ? oldStart : today;
+        if (r.getStartDate().isBefore(gapEnd)) {
+            backfill(r, gapEnd);
+        }
         return toResponse(r, today);
     }
 
@@ -129,32 +136,50 @@ public class RecurrenceService {
             if (notBefore != null && date.isBefore(notBefore)) {
                 continue;
             }
-            if (movements.existsByRecurrenceIdAndRecurrenceDate(r.getId(), date)) {
-                continue;
+            if (createOccurrence(r, date)) {
+                created++;
             }
-            Movement m = new Movement();
-            m.setUserId(r.getUserId());
-            m.setKind(r.getKind());
-            m.setStatus(MovementStatus.PLANNED);
-            m.setAmount(r.getAmount());
-            m.setOccurredOn(date);
-            m.setDescription(r.getDescription());
-            m.setRecurrenceId(r.getId());
-            m.setRecurrenceDate(date);
-            m.setTagIds(new HashSet<>(r.getTagIds()));
-            try {
-                movementService.applySource(r.getUserId(), m, r.getAccountId(), r.getCardId(),
-                        r.getDestinationAccountId());
-            } catch (BusinessException e) {
-                // ex.: a ocorrência cairia numa fatura já paga ou a conta foi arquivada
-                log.warn("Recorrência {}: ocorrência de {} ignorada: {}", r.getId(), date, e.getMessage());
-                continue;
-            }
-            movements.save(m);
-            created++;
         }
         r.setGeneratedUntil(limit);
         return created;
+    }
+
+    /** Gera as ocorrências que faltam do início da recorrência até antes de until (respeitando a data final). */
+    private void backfill(Recurrence r, LocalDate until) {
+        for (int n = 0;; n++) {
+            LocalDate date = r.occurrence(n);
+            if (!date.isBefore(until) || (r.getEndDate() != null && date.isAfter(r.getEndDate()))) {
+                break;
+            }
+            createOccurrence(r, date);
+        }
+    }
+
+    /** Cria o previsto de uma ocorrência, se ainda não existe; devolve se criou. */
+    private boolean createOccurrence(Recurrence r, LocalDate date) {
+        if (movements.existsByRecurrenceIdAndRecurrenceDate(r.getId(), date)) {
+            return false;
+        }
+        Movement m = new Movement();
+        m.setUserId(r.getUserId());
+        m.setKind(r.getKind());
+        m.setStatus(MovementStatus.PLANNED);
+        m.setAmount(r.getAmount());
+        m.setOccurredOn(date);
+        m.setDescription(r.getDescription());
+        m.setRecurrenceId(r.getId());
+        m.setRecurrenceDate(date);
+        m.setTagIds(new HashSet<>(r.getTagIds()));
+        try {
+            movementService.applySource(r.getUserId(), m, r.getAccountId(), r.getCardId(),
+                    r.getDestinationAccountId());
+        } catch (BusinessException e) {
+            // ex.: a ocorrência cairia numa fatura já paga ou a conta foi arquivada
+            log.warn("Recorrência {}: ocorrência de {} ignorada: {}", r.getId(), date, e.getMessage());
+            return false;
+        }
+        movements.save(m);
+        return true;
     }
 
     private void apply(UUID userId, Recurrence r, RecurrenceRequest req) {
