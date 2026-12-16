@@ -6,6 +6,7 @@ struct EconomiasView: View {
     @Environment(AppModel.self) private var model
     @State private var span = 12
     @State private var editing: Account?
+    @State private var creating = false
 
     private var data: AppData { model.data }
     private var reserves: [Account] {
@@ -24,6 +25,7 @@ struct EconomiasView: View {
             places
         }
         .sheet(item: $editing) { AccountFormView(account: $0) }
+        .sheet(isPresented: $creating) { AccountFormView(account: nil, newType: .reserve) }
     }
 
     // MARK: Guardado por mês
@@ -136,48 +138,106 @@ struct EconomiasView: View {
 
     // MARK: Onde está o dinheiro
 
+    /// Destinos em caixinhas, duas por linha, como nos apps de banco. Tocar na caixinha edita o destino;
+    /// o "+" abre um lançamento de economia já com ela como destino.
     private var places: some View {
-        VStack(spacing: 0) {
-            if reserves.isEmpty {
-                Text("Crie uma conta do tipo Reserva para acompanhar suas economias.")
-                    .font(.inter(13))
-                    .foregroundStyle(Theme.textoSuave)
-                    .padding(14)
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            ForEach(reserves) { a in
+                box(a)
             }
-            ForEach(Array(reserves.enumerated()), id: \.element.id) { i, a in
-                Button { editing = a } label: { place(a) }
-                    .buttonStyle(.plain)
-                    .topDivider(i > 0)
-            }
+            newBox
         }
-        .cardBox(radius: 16)
     }
 
-    private func place(_ a: Account) -> some View {
+    private func box(_ a: Account) -> some View {
         let goal = a.goalCents.flatMap { $0 > 0 ? $0 : nil }
         let fraction = goal.map { Double(a.balanceTodayCents) / Double($0) } ?? 0
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
                 CategoryIcon(category: .economia)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(a.name).font(.inter(15, .medium)).foregroundStyle(Theme.texto)
-                    Text(goal.map { "\(Int((fraction * 100).rounded()))% de \(Fmt.money($0))" } ?? "sem meta")
-                        .font(.inter(12))
-                        .foregroundStyle(Theme.textoSuave)
+                Spacer(minLength: 0)
+                Button {
+                    model.composer = ComposeRequest(destinationAccountId: a.id)
+                } label: {
+                    Text("+")
+                        .font(.inter(20, .medium))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(Category.economia.color, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Guardar em \(a.name)")
+                .accessibilityIdentifier("economias.guardar.\(a.name)")
+            }
+            Text(a.name)
+                .font(.inter(15, .medium))
+                .foregroundStyle(Theme.texto)
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text(Fmt.money(a.balanceTodayCents))
-                    .font(.mono(14, .semibold))
-                    .foregroundStyle(Theme.texto)
-                    .fixedSize()
+                .padding(.top, 10)
+            Text((a.description ?? "").isEmpty ? "Reserva" : a.description ?? "")
+                .font(.inter(12))
+                .foregroundStyle(Theme.textoSuave)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Text(Fmt.money(a.balanceTodayCents))
+                .font(.mono(17, .semibold))
+                .foregroundStyle(Theme.texto)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            VStack(alignment: .leading, spacing: 5) {
+                if let goal {
+                    ProgressLine(fraction: min(1, fraction), color: Category.economia.color, height: 4)
+                    HStack(spacing: 4) {
+                        Text("\(Int((fraction * 100).rounded()))%")
+                            .font(.inter(11, .semibold))
+                            .foregroundStyle(Category.economia.color)
+                        Spacer(minLength: 0)
+                        Text(fraction >= 1 ? "meta atingida" : "de \(Fmt.money(goal))")
+                            .font(.inter(11))
+                            .foregroundStyle(Theme.textoSuave)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                } else {
+                    Text("sem meta").font(.inter(11)).foregroundStyle(Theme.textoSuave)
+                }
             }
-            if goal != nil {
-                ProgressLine(fraction: fraction, color: Category.economia.color, height: 5)
-            }
+            .frame(minHeight: 24, alignment: .bottom)
+            .padding(.top, 6)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .contentShape(Rectangle())
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .aspectRatio(1, contentMode: .fit)
+        .cardBox(radius: 18)
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .onTapGesture { editing = a }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("economias.destino.\(a.name)")
+    }
+
+    private var newBox: some View {
+        Button { creating = true } label: {
+            VStack(spacing: 8) {
+                Text("+")
+                    .font(.inter(22, .medium))
+                    .foregroundStyle(Category.economia.color)
+                    .frame(width: 38, height: 38)
+                    .background(Category.economia.soft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Text(reserves.isEmpty ? "Crie um destino para começar a guardar" : "Novo destino")
+                    .font(.inter(13, .medium))
+                    .foregroundStyle(Theme.textoSuave)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Theme.borda, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("economias.novoDestino")
     }
 }
