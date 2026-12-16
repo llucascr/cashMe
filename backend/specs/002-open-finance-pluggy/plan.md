@@ -2,12 +2,12 @@
 
 **ID:** 002-open-finance-pluggy
 **Spec:** [./spec.md](./spec.md)
-**Status:** Em revisão
+**Status:** Aprovado
 
 > **Regra de ouro:** este plano descreve **COMO** a spec será atendida.
 > Toda decisão aponta para um requisito da spec (RF-xx / RNF-xx / US-xx)
 > e respeita a constitution (`.specify/memory/constitution.md` e os documentos que ela indexa).
-> Escrito junto com a spec, a pedido do usuário, com as respostas de 2026-12-16 e as propostas que restam na seção 11 da spec. Só vale depois que a spec for aprovada (RP-03).
+> Escrito junto com a spec, a pedido do usuário, com as respostas de 2026-12-16 (seção 11 da spec). Spec, plano e tarefas aprovados pelo Lucas em 2026-12-16.
 
 ---
 
