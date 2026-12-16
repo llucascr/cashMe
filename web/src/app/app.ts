@@ -47,8 +47,8 @@ import { Dialogs } from './ui';
     @if (dialogs.movement(); as d) {
       <app-movement-dialog [preset]="d.preset" [editing]="d.editing" (close)="dialogs.movement.set(null)" />
     }
-    @if (dialogs.invoice(); as cardId) {
-      <app-invoice-dialog [cardId]="cardId" (close)="dialogs.invoice.set(null)" />
+    @if (dialogs.invoice(); as inv) {
+      <app-invoice-dialog [cardId]="inv.cardId" [invoiceId]="inv.invoiceId" (close)="dialogs.invoice.set(null)" />
     }
     @if (dialogs.notice(); as n) { <div class="aviso-global" [class.erro]="n.error" role="status">{{ n.text }}</div> }
   `,

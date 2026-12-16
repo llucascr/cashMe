@@ -965,8 +965,9 @@ export class SaldosPage {
     const items = this.cellItems(day, cat);
     const fatura = items.find((e) => e.invoice || e.movement?.paidInvoiceId);
     if (fatura) {
-      const cardId = fatura.invoice?.cardId ?? this.store.invoiceById().get(fatura.movement!.paidInvoiceId!)?.cardId;
-      if (cardId) this.dialogs.invoice.set(cardId);
+      // abre a fatura da linha clicada (ex.: a de janeiro quando a tabela está em janeiro), não a do mês atual
+      const inv = fatura.invoice ?? this.store.invoiceById().get(fatura.movement!.paidInvoiceId!);
+      if (inv) this.dialogs.openInvoice(inv.cardId, inv.id);
       return;
     }
     if (items.length) return this.abrirCelula(day, cat);

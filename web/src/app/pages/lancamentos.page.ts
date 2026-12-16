@@ -308,7 +308,7 @@ export class LancamentosPage {
 
   open(e: Entry) {
     if (e.movement) this.dialogs.editMovement(e.movement);
-    else if (e.invoice) this.dialogs.invoice.set(e.invoice.cardId);
+    else if (e.invoice) this.dialogs.openInvoice(e.invoice.cardId, e.invoice.id);
   }
 
   async confirm(e: Entry, ev: Event) {

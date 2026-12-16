@@ -110,7 +110,7 @@ const baseName = (m: Movement) => (m.description ?? 'Compra').replace(/\s*\(\d+\
             } @empty { <div class="nada">Nenhuma compra parcelada neste cartão</div> }
 
             <div class="rodape">
-              <button class="link" (click)="dialogs.invoice.set(c.card.id)">Ver fatura completa ›</button>
+              <button class="link" (click)="dialogs.openInvoice(c.card.id)">Ver fatura completa ›</button>
               <span class="spacer"></span>
               <button class="link suave" (click)="newSub(c.card)">+ assinatura</button>
               <button class="link suave" (click)="dialogs.newMovement({ kind: 'EXPENSE', cardId: c.card.id })">+ compra</button>

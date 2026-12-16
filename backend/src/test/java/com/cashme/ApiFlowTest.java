@@ -197,6 +197,30 @@ class ApiFlowTest {
     }
 
     @Test
+    void anteciparInicioDaAssinaturaGeraAsCobrancasQueFaltavam() throws Exception {
+        String conta = id(call(post("/api/accounts"), """
+                {"name":"Corrente","type":"CHECKING","initialBalanceCents":0,"initialBalanceDate":"2026-01-01"}"""));
+        String cartao = id(call(post("/api/cards"), """
+                {"name":"Nubank","limitCents":500000,"closingDay":5,"dueDay":10,"paymentAccountId":"%s"}"""
+                .formatted(conta)));
+        String body = """
+                {"kind":"EXPENSE","amountCents":4832,"description":"ClearMyMac","cardId":"%s",
+                 "frequency":"MONTHLY","startDate":"%s"}""";
+        // criada com a data de hoje (06/12) e depois corrigida para a compra de verdade, em 05/12
+        String rec = id(call(post("/api/recurrences"), body.formatted(cartao, "2026-12-06")));
+        call(put("/api/recurrences/" + rec), body.formatted(cartao, "2026-12-05")).andExpect(status().isOk());
+
+        String lista = call(get("/api/movements?recurrenceId=" + rec)).andReturn().getResponse().getContentAsString();
+        // 05/12/2026 até 05/12/2027 = 13 cobranças; a de 05/12 (dia do fechamento) cai na fatura de janeiro
+        assertThat((Integer) JsonPath.read(lista, "$.length()")).isEqualTo(13);
+        assertThat((String) JsonPath.read(lista, "$[12].occurredOn")).isEqualTo("2026-12-05");
+        String fatura = JsonPath.read(lista, "$[12].invoiceId");
+        call(get("/api/invoices/" + fatura)).andExpect(jsonPath("$.referenceMonth").value("2027-01"))
+                .andExpect(jsonPath("$.dueDate").value("2027-01-10"))
+                .andExpect(jsonPath("$.totalCents").value(4832));
+    }
+
+    @Test
     void refreshTokenGiraEReusoDerrubaSessao() throws Exception {
         String email = UUID.randomUUID() + "@teste.com";
         String reg = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""

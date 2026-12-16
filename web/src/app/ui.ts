@@ -34,7 +34,8 @@ export interface MovementPreset {
 @Injectable({ providedIn: 'root' })
 export class Dialogs {
   readonly movement = signal<{ preset?: MovementPreset; editing?: Movement } | null>(null);
-  readonly invoice = signal<string | null>(null);
+  /** Fatura aberta no diálogo do cartão; invoiceId escolhe a fatura (sem ele, abre a do mês atual). */
+  readonly invoice = signal<{ cardId: string; invoiceId?: string } | null>(null);
 
   /** Aviso rápido no rodapé, visível em qualquer tela (ex.: uma gravação em segundo plano que falhou). */
   readonly notice = signal<{ text: string; error: boolean } | null>(null);
@@ -48,4 +49,5 @@ export class Dialogs {
 
   newMovement(preset?: MovementPreset) { this.movement.set({ preset }); }
   editMovement(m: Movement) { this.movement.set({ editing: m }); }
+  openInvoice(cardId: string, invoiceId?: string) { this.invoice.set({ cardId, invoiceId }); }
 }

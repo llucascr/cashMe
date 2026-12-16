@@ -277,6 +277,8 @@ export class ReserveDialog extends Base implements OnInit {
 export class InvoiceDialog extends Base implements OnInit {
   readonly close = output<void>();
   readonly cardId = input.required<string>();
+  /** Fatura que abre selecionada; sem ela, a do mês atual. */
+  readonly invoiceId = input<string | undefined>(undefined);
   protected readonly card = computed(() => this.store.cardById().get(this.cardId()));
   protected readonly invoices = computed(() => this.store.invoices().filter((i) => i.cardId === this.cardId()));
   protected readonly selected = signal<Invoice | null>(null);
@@ -288,7 +290,7 @@ export class InvoiceDialog extends Base implements OnInit {
   ngOnInit() {
     const current = this.store.currentMonth();
     const list = this.invoices();
-    const inv = list.find((i) => i.referenceMonth === current) ?? list.find((i) => i.status !== 'PAID') ?? list[list.length - 1];
+    const inv = list.find((i) => i.id === this.invoiceId()) ?? list.find((i) => i.referenceMonth === current) ?? list.find((i) => i.status !== 'PAID') ?? list[list.length - 1];
     if (inv) this.select(inv);
   }
   label(i: Invoice) {
