@@ -1,7 +1,7 @@
 # Especificação: Conexão com bancos por Open Finance (Pluggy)
 
 **ID:** 002-open-finance-pluggy
-**Status:** Em revisão
+**Status:** Aprovada
 **Autor:** Lucas (pedido) · Claude (redação)
 **Criada em:** 2026-12-16
 **Última atualização:** 2026-12-16 (respostas do Lucas sobre os pontos em aberto)
@@ -190,5 +190,5 @@ Nos exemplos: usuário com fuso America/Sao_Paulo; hoje é 16/12/2026; o banco f
 
 - [x] O que fazer com as transações que chegam? **Resposta do Lucas (2026-12-16):** viram lançamento realizado automaticamente, toda entrada, saída, cartão e economia, daqui para frente; nada que já está lançado é sobrescrito, porque o que está lançado é a verdade (US-04, RF-09 a RF-16).
 - [x] As transações anteriores entram? **Resposta do Lucas (2026-12-16):** só as de depois. Regra: data igual ou posterior ao dia da conexão (data de corte, RF-04).
-- [ ] [PRECISA ESCLARECER: os bancos de teste da Pluggy aparecem em produção? **Proposta:** não; uma configuração do servidor liga os bancos de teste só no ambiente local, e em produção ela fica desligada.]
-- [ ] [PRECISA ESCLARECER: as tolerâncias do reconhecimento estão boas? **Proposta:** até 3 dias de diferença entre a data do banco e a do lançamento existente (RF-11) e até 5 dias do vencimento para o pagamento de fatura (RF-13).]
+- [x] Os bancos de teste da Pluggy aparecem em produção? **Resposta do Lucas (2026-12-16):** não; uma configuração do servidor liga os bancos de teste só no ambiente local, e em produção ela fica desligada.
+- [x] As tolerâncias do reconhecimento estão boas? **Resposta do Lucas (2026-12-16):** sim: até 3 dias de diferença entre a data do banco e a do lançamento existente (RF-11) e até 5 dias do vencimento para o pagamento de fatura (RF-13).
