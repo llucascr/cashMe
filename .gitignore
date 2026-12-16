@@ -17,3 +17,4 @@ ios/CashMe/CashMe/Info.plist
 DerivedData/
 xcuserdata/
 ios/CashMe/Config/Local.xcconfig
+cred.txt
