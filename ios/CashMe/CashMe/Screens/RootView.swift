@@ -13,6 +13,8 @@ struct ComposeRequest: Identifiable {
     var date: LocalDate? = nil
     /// Categoria já escolhida no novo lançamento (toque numa categoria vazia em Saldos).
     var category: Category? = nil
+    /// Destino já escolhido numa economia nova (botão "+" da caixinha em Economias).
+    var destinationAccountId: ID? = nil
 }
 
 /// Estrutura das telas do Figma: conteúdo e a barra de abas com o botão "+" no centro.

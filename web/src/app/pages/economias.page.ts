@@ -88,20 +88,34 @@ const NUM0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
 
       <div class="baixo">
         <div class="painel destinos">
-          <div class="p-topo"><p class="titulo">Onde está o dinheiro</p><span class="spacer"></span><button class="link" style="font-weight:500" (click)="reserve.set('new')">+ destino</button></div>
-          @for (a of reserves(); track a.id) {
-            <button class="destino" (click)="reserve.set(a)">
-              <span class="d1">
-                <span class="icone economia">r</span>
-                <span class="txt"><b>{{ a.name }}</b><small>{{ a.description || 'Reserva' }}</small></span>
-                <span class="v"><b>{{ money(a.balanceTodayCents) }}</b><small>{{ a.goalCents ? 'meta ' + money(a.goalCents) : 'sem meta' }}</small></span>
-              </span>
-              @if (a.goalCents) {
-                <span class="trilho azul"><div [style.width.%]="pct(a)"></div></span>
-                <span class="d3"><span class="azul">{{ round(pct(a)) }}% da meta</span><span class="spacer"></span><span class="suave">{{ faltam(a) }}</span></span>
-              }
+          <div class="p-topo"><p class="titulo">Onde está o dinheiro</p></div>
+          <div class="caixas">
+            @for (a of reserves(); track a.id) {
+              <div class="caixa" role="button" tabindex="0" [attr.aria-label]="'Editar ' + a.name"
+                   (click)="reserve.set(a)" (keydown.enter)="reserve.set(a)" (keydown.space)="$event.preventDefault(); reserve.set(a)">
+                <span class="c-topo">
+                  <span class="icone economia">r</span>
+                  <span class="spacer"></span>
+                  <button class="c-add" (click)="guardar(a, $event)" (keydown.enter)="$event.stopPropagation()" (keydown.space)="$event.stopPropagation()"
+                          [attr.aria-label]="'Guardar em ' + a.name" title="Guardar neste destino">+</button>
+                </span>
+                <span class="c-nome"><b>{{ a.name }}</b><small>{{ a.description || 'Reserva' }}</small></span>
+                <span class="c-valor">{{ money(a.balanceTodayCents) }}</span>
+                @if (a.goalCents) {
+                  <span class="c-meta">
+                    <span class="trilho azul fino"><div [style.width.%]="pct(a)"></div></span>
+                    <span class="d3"><span class="azul">{{ round(pct(a)) }}%</span><span class="spacer"></span><span class="suave">{{ pct(a) >= 100 ? 'meta atingida' : 'de ' + money(a.goalCents) }}</span></span>
+                  </span>
+                } @else {
+                  <span class="c-meta"><span class="suave sem-meta">sem meta</span></span>
+                }
+              </div>
+            }
+            <button class="caixa nova" (click)="reserve.set('new')">
+              <span class="c-mais">+</span>
+              <span>{{ reserves().length ? 'Novo destino' : 'Crie um destino para começar a guardar' }}</span>
             </button>
-          } @empty { <div class="vazio-lista">Crie um destino para começar a guardar</div> }
+          </div>
           <div class="total"><span>Total</span><span class="spacer"></span><b>{{ money(total()) }}</b></div>
         </div>
 
@@ -153,14 +167,28 @@ const NUM0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
     .destinos { width: 460px; flex: none; }
     .aportes { flex: 1 0 0; min-width: 1px; }
     .p-topo { display: flex; align-items: center; padding: 16px 20px 12px; }
-    .destino { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 14px 20px; border: 0; border-top: 1px solid var(--borda); background: none; text-align: left; }
-    .destino:hover { background: var(--superficie-sutil); }
-    .d1 { display: flex; align-items: center; gap: 12px; }
-    .d1 .txt { flex: 1 0 0; min-width: 1px; display: flex; flex-direction: column; gap: 2px; }
-    .d1 .txt b { font-weight: 500; font-size: 14px; } .d1 .txt small { font-size: 12px; color: var(--texto-suave); }
-    .d1 .v { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; }
-    .d1 .v b { font-family: var(--num); font-weight: 600; font-size: 15px; } .d1 .v small { font-size: 11px; color: var(--texto-apagado); }
-    .d3 { display: flex; font-size: 12px; } .d3 .azul { font-weight: 500; }
+    .caixas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 20px 16px; }
+    .caixa { position: relative; display: flex; flex-direction: column; gap: 10px; aspect-ratio: 1 / 1; min-width: 0; padding: 14px;
+      border: 1px solid var(--borda); border-radius: 16px; background: var(--superficie); text-align: left; cursor: pointer;
+      transition: border-color .15s, box-shadow .15s; }
+    .caixa:hover { border-color: var(--economias); box-shadow: 0 2px 10px rgb(47 111 222 / .10); }
+    .caixa:focus-visible { outline: 2px solid var(--economias); outline-offset: 2px; }
+    .c-topo { display: flex; align-items: center; }
+    .c-add { width: 30px; height: 30px; flex: none; border: 0; border-radius: 10px; background: var(--economias); color: #fff;
+      font-size: 18px; font-weight: 500; line-height: 1; cursor: pointer; }
+    .c-add:hover { filter: brightness(1.08); }
+    .c-add:focus-visible { outline: 2px solid var(--economias); outline-offset: 2px; }
+    .c-nome { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .c-nome b, .c-nome small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .c-nome b { font-weight: 500; font-size: 14px; } .c-nome small { font-size: 12px; color: var(--texto-suave); }
+    .c-valor { margin-top: auto; font-family: var(--num); font-weight: 600; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .c-meta { display: flex; flex-direction: column; gap: 6px; min-height: 26px; justify-content: flex-end; }
+    .sem-meta { font-size: 12px; }
+    .caixa.nova { align-items: center; justify-content: center; gap: 8px; border-style: dashed; background: none; color: var(--texto-suave);
+      font-size: 13px; font-weight: 500; text-align: center; }
+    .caixa.nova:hover { color: var(--economias); box-shadow: none; }
+    .c-mais { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--economias-suave); color: var(--economias); font-size: 22px; }
+    .d3 { display: flex; font-size: 12px; } .d3 .azul { font-weight: 600; }
     .total { display: flex; padding: 12px 20px 14px; background: var(--superficie-sutil); }
     .total span:first-child { font-weight: 600; font-size: 13px; color: var(--texto-suave); }
     .total b { font-family: var(--num); font-weight: 600; font-size: 14px; color: var(--marca); }
@@ -183,7 +211,9 @@ const NUM0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
       .destinos { width: 100%; }
       .aportes { width: 100%; }
       .p-topo { padding: 14px 14px 10px; flex-wrap: wrap; gap: 4px; }
-      .destino { padding: 12px 14px; }
+      .caixas { padding: 0 14px 14px; gap: 10px; }
+      .caixa { padding: 12px; }
+      .c-valor { font-size: 16px; }
       .total, .mais { padding: 12px 14px; }
       .mes-cab { padding: 8px 14px; }
     }
@@ -311,14 +341,13 @@ export class EconomiasPage {
   protected readonly temMais = computed(() => this.aportesAll().length > 3);
 
   pct(a: Account) { return a.goalCents ? Math.min(100, (a.balanceTodayCents / a.goalCents) * 100) : 0; }
-  faltam(a: Account) {
-    const f = (a.goalCents ?? 0) - a.balanceTodayCents;
-    return f > 0 ? `faltam ${money(f)}` : 'meta atingida';
-  }
 
-  guardar() {
-    const main = this.store.accounts().find((a) => a.type !== 'RESERVE' && !a.archived);
-    this.dialogs.newMovement({ kind: 'TRANSFER', accountId: main?.id, destinationAccountId: this.reserves()[0]?.id });
+  /** Abre o novo lançamento de economia; vindo da caixinha de um destino, já com ele como destino. */
+  guardar(destino?: Account, ev?: Event) {
+    ev?.stopPropagation();
+    const livres = this.store.accounts().filter((a) => a.type !== 'RESERVE' && !a.archived);
+    const main = livres.find((a) => a.type === 'CHECKING') ?? livres[0];
+    this.dialogs.newMovement({ kind: 'TRANSFER', accountId: main?.id, destinationAccountId: (destino ?? this.reserves()[0])?.id });
   }
   open(e: Entry) { if (e.movement) this.dialogs.editMovement(e.movement); }
 }

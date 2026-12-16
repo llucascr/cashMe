@@ -119,6 +119,18 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Onde está o dinheiro"].waitForExistence(timeout: 10))
         snap("05-economias")
 
+        // "+" da caixinha abre uma economia já com aquele destino (não o primeiro da lista)
+        let guardarViagem = app.buttons["economias.guardar.Viagem 2027"]
+        XCTAssertTrue(guardarViagem.waitForExistence(timeout: 10), "Caixinha da Viagem 2027 com botão +")
+        guardarViagem.tap()
+        let destino = app.buttons["editor.destino"]
+        XCTAssertTrue(destino.waitForExistence(timeout: 10), "Guardar no destino abre uma economia")
+        XCTAssertTrue(destino.label.contains("Viagem 2027") || destino.staticTexts["Viagem 2027"].exists,
+                      "Destino já escolhido: \(destino.label)")
+        settle()
+        snap("05b-economias-guardar-no-destino")
+        app.buttons["acao.cancelar"].tap()  // Cancelar, sem gravar
+
         // Novo lançamento: R$ 45,90 na Carteira, Padaria, tag alimentação
         app.buttons["tab.novo"].tap()
         let valor = app.textFields["editor.valor"]

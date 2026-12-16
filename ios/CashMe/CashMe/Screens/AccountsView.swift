@@ -65,6 +65,8 @@ struct AccountFormView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let account: Account?
+    /// Tipo já escolhido numa conta nova (ex.: "Novo destino" em Economias cria uma reserva).
+    var newType: AccountType = .checking
 
     @State private var name = ""
     @State private var type: AccountType = .checking
@@ -103,7 +105,10 @@ struct AccountFormView: View {
                              onCancel: { dismiss() }, onConfirm: { Task { await save() } })
             }
             .onAppear {
-                guard let a = account else { return }
+                guard let a = account else {
+                    type = newType
+                    return
+                }
                 name = a.name
                 type = a.type
                 balance = Money.editText(a.initialBalanceCents)

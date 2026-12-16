@@ -406,6 +406,10 @@ struct MovementEditor: View {
         } else {
             date = request.date ?? data.todayDate
             if let c = request.category, Self.categories.contains(c) { category = c }
+            if let d = request.destinationAccountId {
+                category = .economia
+                destination = d
+            }
             normalizeSource()
         }
     }
