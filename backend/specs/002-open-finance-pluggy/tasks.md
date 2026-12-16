@@ -3,7 +3,7 @@
 **ID:** 002-open-finance-pluggy
 **Spec:** [./spec.md](./spec.md)
 **Plano:** [./plan.md](./plan.md)
-**Status:** Rascunho
+**Status:** Aprovado
 
 > **Regra de ouro:** cada tarefa é pequena (cabe em uma sessão de trabalho),
 > cita os arquivos que altera e aponta para o requisito ou a história que atende.
