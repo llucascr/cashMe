@@ -295,7 +295,7 @@ Premissas: campos desconhecidos são ignorados; o corpo cru é gravado para audi
 |-------------------|-------------------|---------------------|
 | `bank_connection` | id, user_id → app_user, pluggy_item_id (unique), connector_name, connector_image_url, status, status_message, cutoff_date date not null, last_synced_at, created_at, updated_at | filtrada por user_id |
 | `bank_account` | id, user_id, connection_id → bank_connection on delete cascade, pluggy_account_id (unique), type, subtype, name, number_ending, balance `numeric(15,2)`, currency_code, linked_account_id → account on delete set null, linked_card_id → credit_card on delete set null | check: no máximo uma ligação |
-| `bank_transaction` | id, user_id, bank_account_id → bank_account on delete cascade, pluggy_transaction_id (unique), occurred_on date, description, amount `numeric(15,2)` check ≥ 0, direction, bank_status, outcome, movement_id → movement on delete set null, installment_number, total_installments, created_at, updated_at | unique (movement_id, direction) quando movement_id não é nulo: um lançamento é reconhecido por uma transação de cada lado; índice (bank_account_id, outcome) |
+| `bank_transaction` | id, user_id, bank_account_id → bank_account on delete cascade, pluggy_transaction_id (unique), occurred_on date, description, amount `numeric(15,2)` check ≥ 0, direction, bank_status, outcome, movement_id → movement on delete set null, installment_number, total_installments, purchase_date, created_at, updated_at | unique (movement_id, direction) quando movement_id não é nulo: um lançamento é reconhecido por uma transação de cada lado; índice (bank_account_id, outcome) |
 | `pluggy_webhook_event` | id, event_id (unique), event, item_id, payload text, status, attempts, last_error, received_at, processed_at | índice (status, received_at) |
 
 **Migração:** `V5__open_finance.sql` — só cria as quatro tabelas; nenhum dado existente muda.
@@ -378,7 +378,7 @@ Os casos C18–C19 (fatura) e C22 (economia) rodam com usuários próprios, para
 | C12 saldo final | C7–C11 | saldo da "Nubank" em 16/12 = 2.099,10 − 152,37 − 40,00 = **R$ 1.906,73**; em 13/12 = 1.000,00 − 152,37 = **R$ 847,63** | US-04 |
 | C13 duas compras iguais | 2 débitos de 8,00 em 14/12; 1 saída manual de 8,00 em 14/12 | 1 `MATCHED` + 1 `POSTED`; total de saídas de 8,00 no dia = 2 | US-04 |
 | C14 compra no cartão | CREDIT, `amount` 300.00 em 13/12 | compra `DONE` no "Visa", fatura 2027-01 (13 ≥ 3) | US-04 |
-| C15 parcela já lançada | CREDIT, 99,90, parcela 3/10, compra original em 13/12 (fatura 2027-01); parcela 3/10 de 99,90 do CashMe na fatura 2027-01 | `MATCHED`; nada criado | US-04 |
+| C15 parcela já lançada | CREDIT, 99,90, parcela 3/10 em 13/12, sem data da compra original (fatura 2027-01); parcela 3/10 de 99,90 do CashMe na fatura 2027-01 | `MATCHED`; nada criado | US-04 |
 | C16 parcela nova | CREDIT, 50,00, parcela 1/4 em 13/12 | 1 compra de R$ 50,00 na fatura 2027-01; nenhuma outra parcela | US-04 |
 | C17 parcela de compra antiga | CREDIT, 70,00, parcela 5/6, compra original em 10/08/2026 | `BEFORE_CUTOFF` | US-04 |
 | C18 pagamento de fatura | fatura 2026-12 do "Visa" `OPEN`, total 800,00, vence 15/12; débito 800,00 em 15/12 na "Nubank" | `POSTED` via `InvoiceService.pay`: saída `DONE` 800,00 em 15/12 com `paidInvoiceId`; fatura `PAID`; o saldo projetado de 16/12 não muda (conta abaixo) | US-04 |
@@ -433,3 +433,16 @@ Nenhum teste chama a Pluggy real.
 5. Ligar a conta corrente a uma conta do CashMe. **Esperado:** o histórico mostra as transações antigas como "Antes da conexão" e nenhuma vira lançamento (o sandbox não gera transações novas na hora; para ver "Lançada", usar o fake dos testes ou esperar a atualização semanal do sandbox).
 6. Medir no log o tempo de resposta do webhook (< 1 s).
 7. Desconectar. **Esperado:** a conexão some e os lançamentos continuam.
+
+## 12. Notas da implementação
+
+Ajustes feitos durante a implementação, sem mudar o que a spec pede (a spec foi atualizada antes, em RF-11 e na seção 8):
+
+- **Nomes dos componentes:** a listagem do histórico (`GET /transactions`) ficou no `ConnectionService.transactions`; a ligação, no `LinkService`; o lançamento automático, no `AutoPostingService.postPending(userId)`, que roda por usuário (e não por conexão), porque uma economia pode ter um lado em cada banco.
+- **Candidatos:** `MovementRepository.findOutgoingCandidates` (saídas e transferências que saem da conta) e `findIncomingCandidates` (entradas e transferências que chegam), além de `findTransferCandidates` e `findCardCandidates`. No modo conta, o `MovementMatcher` aceita uma transferência no mesmo sentido como o mesmo lançamento (spec RF-11).
+- **Lado usado:** um lançamento é reconhecido no máximo uma vez por lado (`unique (movement_id, direction)`), para que os dois lados de uma transferência possam apontar para ela.
+- **Economia com uma conta sem ligação:** a metade que já pode ser lançada espera (`WAITING_LINK`) enquanto a outra metade está numa conta do banco ainda sem ligação (spec seção 8).
+- **`bank_transaction.purchase_date`:** data da compra original da parcela no cartão (`creditCardMetadata.purchaseDate` da Pluggy), usada na regra de parcela de compra anterior ao corte (C17).
+- **`ConnectTokenResponse.updateItem`:** ao reconectar, a API devolve o item que o Pluggy Connect deve atualizar, porque o web não conhece o id do item na Pluggy.
+- **Saldo da conta do banco:** só informativo, gravado com `setScale(2, HALF_EVEN)` para que um saldo com mais casas não trave a sincronização. Os valores das transações continuam com `RoundingMode.UNNECESSARY` (não arredondam dinheiro).
+- **Webhook:** um corpo que não é JSON, sem `event`/`eventId` ou de outra aplicação da Pluggy é respondido com 200 e descartado, para a Pluggy não reenviar.

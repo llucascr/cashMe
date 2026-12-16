@@ -19,7 +19,7 @@ mvn spring-boot:run      # API em http://localhost:8080, Swagger em /swagger-ui.
 mvn -Dtest=InvoiceCalendarTest test   # uma classe de teste só
 ```
 
-Variáveis: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (32+ caracteres), `CORS_ORIGINS`, `PORT`. O `Dockerfile` gera a imagem de produção sem rodar os testes.
+Variáveis: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (32+ caracteres), `CORS_ORIGINS`, `PORT` e, para o Open Finance, `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_WEBHOOK_SECRET` e `PLUGGY_INCLUDE_SANDBOX` (só local). O `Dockerfile` gera a imagem de produção sem rodar os testes.
 
 ## Arquitetura
 
@@ -28,16 +28,17 @@ Spring Boot 4, Java 21, pacote `com.cashme`, uma pasta por domínio com `control
 - **Domínios:**
   - `user`: cadastro, login, perfil e fuso (`AuthController`, `UserService`), tokens de acesso JWT de 15 min e refresh rotativo de 30 dias (`TokenService`). `UserService.today(userId)` é o "hoje" no fuso do usuário.
   - `account`: contas e saldo de hoje. Conta do tipo reserva fica fora do saldo projetado.
-  - `card`: cartões, faturas e pagamento de fatura. As datas de fechamento e vencimento ficam em `InvoiceCalendar` (regra pura, testada em `InvoiceCalendarTest`).
+  - `card`: cartões, faturas e pagamento de fatura (`InvoiceService.pay`, usado pela tela e pelo Open Finance). As datas de fechamento e vencimento ficam em `InvoiceCalendar` (regra pura, testada em `InvoiceCalendarTest`).
   - `movement`: lançamentos (entrada, saída, transferência), parcelamento (`InstallmentGroup`) e confirmação dos previstos.
   - `recurrence`: recorrências que geram lançamentos previstos até o fim do 12º mês. Uma rotina `@Scheduled` às 03:15 estende o horizonte (desligada no perfil `test`).
   - `projection`: tela Hoje, projeção dia a dia e resumo do mês. O saldo diário vem de um SQL com `NamedParameterJdbcTemplate`, o mesmo de `db/projecao_saldo.sql`.
   - `plan`: meta de sobra do mês.
   - `tag`: etiquetas dos lançamentos.
   - `importer`: importação de planilha (`SpreadsheetParser` com Apache POI), com prévia e confirmação.
+  - `openfinance`: Open Finance pela Pluggy (spec `002-open-finance-pluggy`). `client/PluggyHttpClient` fala com a API da Pluggy por `RestClient` (sem SDK); `ConnectionService` gera o connect token e registra conexões com data de corte; o webhook (`PluggyWebhookController`, público, header `X-Webhook-Secret`) só grava o aviso em `pluggy_webhook_event`, e o `WebhookProcessor` (`@Scheduled`, desligado no perfil `test`) chama o `SyncService`, que relê item, contas e transações e chama o `AutoPostingService`. Este lança o que é da data de corte em diante sem alterar nada existente: `MovementMatcher` (regra pura) reconhece o lançamento que já existe; `BankTransactionRules` diz se a transação pode virar lançamento. Nos testes a Pluggy é o `FakePluggyClient`.
 - **Comum:** `common/` tem `Money` (centavos ↔ reais e parcelas), `BusinessException` (422), `NotFoundException` (404), `UnauthorizedException` (401), o `GlobalExceptionHandler` com `ProblemDetail`, `Months` (competência AAAA-MM) e `TimeConfig` (o `Clock` único). `security/` tem o `SecurityConfig` (JWT, rotas públicas em `/api/auth/**` e no Swagger), `CurrentUser.id()` e o OpenAPI.
-- **Banco:** esquema só por Flyway em `src/main/resources/db/migration/` (`V1` a `V4`); o Hibernate só valida. Dinheiro em reais: `numeric(15,2)` no banco e `BigDecimal` no Java (`V4__dinheiro_em_reais.sql`, spec `001-dinheiro-bigdecimal`). O JSON da API continua em centavos (`...Cents`), convertidos só nos DTOs por `common/Money`. Datas sem hora.
-- **Testes:** `ApiFlowTest` e `ImportFlowTest` passam pela API com MockMvc contra o `cashme_test`, com o relógio parado num `Clock` `@Primary`. `InvoiceCalendarTest`, `MoneyTest` e `SpreadsheetParserTest` são unitários.
+- **Banco:** esquema só por Flyway em `src/main/resources/db/migration/` (`V1` a `V5`); o Hibernate só valida. Dinheiro em reais: `numeric(15,2)` no banco e `BigDecimal` no Java (`V4__dinheiro_em_reais.sql`, spec `001-dinheiro-bigdecimal`). O JSON da API continua em centavos (`...Cents`), convertidos só nos DTOs por `common/Money`. Datas sem hora.
+- **Testes:** `ApiFlowTest`, `ImportFlowTest` e `OpenFinanceFlowTest` passam pela API com MockMvc contra o `cashme_test`, com o relógio parado num `Clock` `@Primary`. `InvoiceCalendarTest`, `MoneyTest`, `SpreadsheetParserTest`, `BankTransactionRulesTest` e `MovementMatcherTest` são unitários.
 
 ## Desenvolvimento guiado por especificação (SDD)
 

@@ -70,6 +70,14 @@ Três serviços num projeto do Railway: **Postgres**, **api** (`backend/Dockerfi
 4. **iOS**: coloque o domínio público da API em `ios/CashMe/Config/Local.xcconfig` (`CASHME_API_URL = https:/$()/<api>.up.railway.app`). Como o arquivo fica fora do git, cada Mac que gera o app precisa do seu.
 5. (opcional) **dados de demonstração**: `node web/scripts/seed-demo.mjs https://<api>.up.railway.app`.
 
+6. (opcional) **Open Finance pela Pluggy** (spec `backend/specs/002-open-finance-pluggy`). No serviço `api`, em *Variables*, crie:
+   ```
+   PLUGGY_CLIENT_ID=<client id da aplicação no painel da Pluggy>
+   PLUGGY_CLIENT_SECRET=<client secret da aplicação>
+   PLUGGY_WEBHOOK_SECRET=<valor aleatório, ex.: openssl rand -hex 32>
+   ```
+   Sem `PLUGGY_CLIENT_ID` e `PLUGGY_CLIENT_SECRET` a tela "Bancos conectados" responde "Open Finance indisponível no momento." e nada mais muda. As credenciais ficam só na API; o navegador recebe apenas o connect token de 30 minutos. Depois, no painel da Pluggy (*Applications → Webhooks*), cadastre o webhook com a URL `https://<api>.up.railway.app/api/webhooks/pluggy`, evento `all` e o header `X-Webhook-Secret` com o mesmo valor de `PLUGGY_WEBHOOK_SECRET`. `PLUGGY_INCLUDE_SANDBOX=true` mostra o banco de teste da Pluggy (Pluggy Bank, `user-ok` / `password-ok`): use só localmente.
+
 Para testar as imagens localmente: `docker build -t cashme-api backend` e `docker build -t cashme-web web`, depois rode a web com `-e API_URL=http://<host da api>:8080`.
 
 ## Regras de cálculo (na API)
@@ -80,6 +88,7 @@ Para testar as imagens localmente: `docker build -t cashme-api backend` e `docke
 - **Parcelas**: o total é dividido em N parcelas mensais; os centavos que sobram ficam na primeira.
 - **Recorrências** geram lançamentos previstos de verdade até o fim do 12º mês à frente. Uma rotina diária (03:15) estende o horizonte. Editar altera "esta e as próximas": os previstos de hoje em diante são regenerados; os passados e confirmados ficam.
 - **Reserva** (caixinha) é uma conta fora do saldo projetado; guardar dinheiro é uma transferência para ela.
+- **Open Finance**: cada conexão com um banco tem uma data de corte (o dia em que foi conectada). Toda transação definitiva do banco daquele dia em diante, numa conta do banco ligada a uma conta, reserva ou cartão do CashMe, vira lançamento realizado sozinha. Antes de criar, a API procura um lançamento existente que seja o mesmo (mesmo valor, mesma conta e até 3 dias de diferença; no cartão, mesma fatura); achando, só registra o vínculo e não muda nada no que já estava lançado. Débito igual ao total de uma fatura a até 5 dias do vencimento paga a fatura; débito numa conta e crédito de mesmo valor no mesmo dia numa reserva viram uma transferência.
 - **Diário disponível** = (saldo previsto no fim do mês + o que já saiu das contas hoje − meta de sobra) ÷ dias restantes contando hoje. Somar de volta o gasto de hoje mantém o número estável durante o dia; o quanto ainda dá para gastar hoje é o diário menos o gasto de hoje (contas e cartão).
 
 ## Endpoints principais
@@ -99,6 +108,11 @@ Para testar as imagens localmente: `docker build -t cashme-api backend` e `docke
 | GET | `/api/today` | Tela Hoje: diário disponível, saldos e próximos vencimentos |
 | GET | `/api/projection?from&to` | Saldo dia a dia e por mês, com o primeiro dia negativo |
 | GET | `/api/summary/{AAAA-MM}` | Entrou, saiu, economizado e gasto por tag |
+| POST | `/api/open-finance/connect-token` | Token de 30 min para abrir o Pluggy Connect (ou reconectar) |
+| POST/GET/DELETE | `/api/open-finance/connections` | Registrar, listar e desconectar bancos |
+| PUT | `/api/open-finance/accounts/{id}/link` | Ligar a conta do banco a uma conta, reserva ou cartão |
+| GET | `/api/open-finance/transactions?bankAccountId&outcome` | Histórico: o que o lançamento automático fez com cada transação |
+| POST | `/api/webhooks/pluggy` | Avisos da Pluggy (público, protegido pelo header `X-Webhook-Secret`) |
 
 O contrato completo fica em `/v3/api-docs` (OpenAPI 3) com a API rodando.
 

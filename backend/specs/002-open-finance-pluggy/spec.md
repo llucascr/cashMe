@@ -4,7 +4,7 @@
 **Status:** Aprovada
 **Autor:** Lucas (pedido) · Claude (redação)
 **Criada em:** 2026-12-16
-**Última atualização:** 2026-12-16 (respostas do Lucas sobre os pontos em aberto)
+**Última atualização:** 2026-12-16 (ajustes da implementação: RF-11 e casos de borda da economia)
 
 > **Regra de ouro:** esta spec descreve **O QUÊ** e **POR QUÊ**, nunca **COMO**.
 > O agregador de Open Finance escolhido pelo dono do projeto (Pluggy) é citado por ser uma dependência externa de negócio; a técnica fica no `plan.md`.
@@ -128,7 +128,7 @@ Nos exemplos: usuário com fuso America/Sao_Paulo; hoje é 16/12/2026; o banco f
 - **RF-08:** O sistema DEVE permitir ligar cada conta do banco a uma conta ou reserva do CashMe e cada cartão do banco a um cartão do CashMe.
 - **RF-09:** O sistema DEVE transformar em lançamento realizado, sem ação do usuário, cada transação lançada em definitivo pelo banco, com data igual ou posterior à data de corte, de uma conta do banco ligada (atende RN-02).
 - **RF-10:** O sistema NÃO DEVE alterar nem apagar nenhum lançamento que já existe no CashMe por causa da conexão.
-- **RF-11:** Antes de criar um lançamento, o sistema DEVE procurar um lançamento existente que seja o mesmo: na mesma conta ligada, mesmo tipo (entrada, saída ou transferência), mesmo valor e data a até 3 dias de distância, previsto ou realizado; no cartão ligado, mesmo valor e mesma fatura. Encontrando, DEVE só registrar que são o mesmo, sem criar nada. Um lançamento existente só pode ser reconhecido para uma transação.
+- **RF-11:** Antes de criar um lançamento, o sistema DEVE procurar um lançamento existente que seja o mesmo: na mesma conta ligada, mesmo tipo (entrada, saída ou transferência; uma transferência que sai da conta vale como saída e uma que chega vale como entrada), mesmo valor e data a até 3 dias de distância, previsto ou realizado; no cartão ligado, mesmo valor e mesma fatura. Encontrando, DEVE só registrar que são o mesmo, sem criar nada. Um lançamento existente só pode ser reconhecido para uma transação.
 - **RF-12:** Uma compra no cartão ligado DEVE virar compra realizada no cartão, que segue a regra de fatura (atende RN-03); uma parcela informada pelo banco vira uma compra do valor da parcela.
 - **RF-13:** Um débito na conta de pagamento de um cartão ligado, com o valor igual ao total de uma fatura não paga daquele cartão e a até 5 dias do vencimento dela, DEVE virar o pagamento daquela fatura (atende RN-04).
 - **RF-14:** Um débito numa conta ligada e um crédito de mesmo valor no mesmo dia numa reserva ligada, do mesmo usuário, DEVEM virar uma só transferência realizada (atende RN-07).
@@ -164,6 +164,8 @@ Nos exemplos: usuário com fuso America/Sao_Paulo; hoje é 16/12/2026; o banco f
 - Parcela de uma compra feita antes da data de corte: a compra original é anterior à conexão, então a parcela não é lançada; considera-se que o parcelamento já está no CashMe, se o usuário o lançou.
 - Um pagamento de fatura com valor diferente do total da fatura (pagamento parcial ou de outro valor) não é reconhecido como pagamento e vira uma saída comum; o usuário corrige pelo caminho de hoje.
 - Só um lado de uma economia aparece (por exemplo, a poupança não está conectada): vira saída comum na conta ligada.
+- Os dois lados de uma economia aparecem, mas uma das duas contas do banco ainda não está ligada: o lado da conta ligada espera ("Aguardando ligação") até a outra ser ligada, para virar uma transferência só. Sem isso, ligar as contas uma de cada vez lançaria uma saída e uma entrada soltas.
+- O usuário já tinha lançado a economia como transferência e só a conta corrente está conectada: o débito é reconhecido como aquela transferência, e nada é criado.
 - A conta do CashMe ligada é arquivada: as transações seguintes ficam "Aguardando ligação".
 - A Pluggy fica fora do ar: conectar mostra "Open Finance indisponível no momento."; os avisos com falha são tentados de novo depois.
 - Mensagens para o usuário: "Ligue cartões a cartões e contas a contas.", "Esta conta do CashMe não pode receber lançamentos do banco." (conta arquivada), "Não foi possível conectar o banco. Tente de novo.", "Open Finance indisponível no momento."
