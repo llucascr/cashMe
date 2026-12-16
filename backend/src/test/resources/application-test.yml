@@ -8,3 +8,10 @@ spring:
 cashme:
   recurrence:
     cron: "-"
+  pluggy:
+    client-id: teste-client-id
+    client-secret: teste-client-secret
+    webhook-secret: segredo-do-webhook
+    include-sandbox: true
+    # os testes chamam o processador direto
+    process-delay: 3650d

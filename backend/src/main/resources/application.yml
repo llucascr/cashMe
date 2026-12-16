@@ -36,6 +36,18 @@ cashme:
     refresh-token-ttl: 30d
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:4200}
+  # Open Finance (spec 002). As credenciais vêm só das variáveis de ambiente (no Railway, em Variables);
+  # sem PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET a feature fica desligada.
+  pluggy:
+    client-id: ${PLUGGY_CLIENT_ID:}
+    client-secret: ${PLUGGY_CLIENT_SECRET:}
+    # valor do header X-Webhook-Secret cadastrado no webhook do painel da Pluggy; vazio recusa todo aviso
+    webhook-secret: ${PLUGGY_WEBHOOK_SECRET:}
+    # mostra o banco de teste (Pluggy Bank) no Pluggy Connect; ligue só no ambiente local
+    include-sandbox: ${PLUGGY_INCLUDE_SANDBOX:false}
+    base-url: ${PLUGGY_BASE_URL:https://api.pluggy.ai}
+    # intervalo da rotina que processa os avisos gravados
+    process-delay: 10s
 
 management:
   endpoints:

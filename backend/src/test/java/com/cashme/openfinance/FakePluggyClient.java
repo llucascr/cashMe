@@ -1,0 +1,83 @@
+package com.cashme.openfinance;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.springframework.context.annotation.Primary;
+import org.springframework.stereotype.Component;
+
+import com.cashme.openfinance.client.PluggyClient;
+
+/**
+ * Pluggy de mentira para os testes: nenhum teste chama a Pluggy de verdade. Os testes montam itens, contas e
+ * transações e conferem os connect tokens pedidos.
+ */
+@Component
+@Primary
+public class FakePluggyClient implements PluggyClient {
+
+    public record TokenCall(String clientUserId, String itemId) {
+    }
+
+    public final List<TokenCall> tokenCalls = new ArrayList<>();
+    public final Map<String, PluggyItem> items = new LinkedHashMap<>();
+    public final Map<String, List<PluggyAccount>> accounts = new LinkedHashMap<>();
+    public final Map<String, List<PluggyTransaction>> transactions = new LinkedHashMap<>();
+    public final Set<String> deleted = new HashSet<>();
+    public boolean failing;
+
+    public synchronized void reset() {
+        tokenCalls.clear();
+        items.clear();
+        accounts.clear();
+        transactions.clear();
+        deleted.clear();
+        failing = false;
+    }
+
+    @Override
+    public synchronized String createConnectToken(String clientUserId, String itemId) {
+        failIfNeeded();
+        tokenCalls.add(new TokenCall(clientUserId, itemId));
+        return "token-de-teste-" + tokenCalls.size();
+    }
+
+    @Override
+    public synchronized PluggyItem getItem(String itemId) {
+        failIfNeeded();
+        PluggyItem item = items.get(itemId);
+        if (item == null) {
+            throw new PluggyException("Pluggy respondeu HTTP 404", null);
+        }
+        return item;
+    }
+
+    @Override
+    public synchronized void deleteItem(String itemId) {
+        failIfNeeded();
+        deleted.add(itemId);
+        items.remove(itemId);
+    }
+
+    @Override
+    public synchronized List<PluggyAccount> listAccounts(String itemId) {
+        failIfNeeded();
+        return List.copyOf(accounts.getOrDefault(itemId, List.of()));
+    }
+
+    @Override
+    public synchronized List<PluggyTransaction> listTransactions(String accountId) {
+        failIfNeeded();
+        return List.copyOf(transactions.getOrDefault(accountId, List.of()));
+    }
+
+    private void failIfNeeded() {
+        if (failing) {
+            throw new PluggyException("Pluggy fora do ar (teste)", null);
+        }
+    }
+}
