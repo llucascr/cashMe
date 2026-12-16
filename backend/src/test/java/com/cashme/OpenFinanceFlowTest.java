@@ -477,7 +477,8 @@ class OpenFinanceFlowTest {
                 .andExpect(jsonPath("$[0].statusMessage").value("Senha alterada"))
                 .andExpect(jsonPath("$[0].cutoffDate").value("2026-12-16"));
         call(post("/api/open-finance/connect-token"), "{\"connectionId\":\"%s\"}".formatted(conexao))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.updateItem").value("item-1"));
         assertThat(pluggy.tokenCalls).containsExactly(new FakePluggyClient.TokenCall(userId, "item-1"));
     }
 

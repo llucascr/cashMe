@@ -63,7 +63,7 @@ public class ConnectionService {
         }
         try {
             return new ConnectTokenResponse(pluggy.createConnectToken(userId.toString(), itemId),
-                    props.includeSandbox());
+                    props.includeSandbox(), itemId);
         } catch (PluggyException e) {
             log.warn("Falha ao criar connect token: {}", e.getMessage());
             throw new BusinessException(UNAVAILABLE);

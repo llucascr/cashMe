@@ -28,8 +28,11 @@ public final class OpenFinanceDtos {
     public record ConnectTokenRequest(UUID connectionId) {
     }
 
-    /** Token para abrir o Pluggy Connect (vale 30 min) e se o banco de teste deve aparecer. */
-    public record ConnectTokenResponse(String accessToken, boolean includeSandbox) {
+    /**
+     * Token para abrir o Pluggy Connect (vale 30 min), se o banco de teste deve aparecer e, ao reconectar, o item que
+     * o Connect deve atualizar ({@code updateItem}).
+     */
+    public record ConnectTokenResponse(String accessToken, boolean includeSandbox, String updateItem) {
     }
 
     /** Registro da conexão depois do onSuccess do Pluggy Connect. */

@@ -43,6 +43,9 @@
           "options": {
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
+            "allowedCommonJsDependencies": [
+              "zoid/dist/zoid.frameworks.frame"
+            ],
             "assets": [
               {
                 "glob": "**/*",

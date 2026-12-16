@@ -2,7 +2,8 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
 import {
-  Account, AuthResponse, Card, Invoice, Movement, MovementRequest, MonthSummary, Projection, Recurrence, Tag, Today,
+  Account, AuthResponse, BankAccount, BankConnection, BankTransaction, Card, Invoice, Movement, MovementRequest,
+  MonthSummary, PostingOutcome, Projection, Recurrence, Tag, Today,
 } from './models';
 
 /** Cliente da API do CashMe. Métodos devolvem Promise para simplificar as telas. */
@@ -88,6 +89,25 @@ export class ApiService {
     return this.p(this.http.get<Projection>('/api/projection', { params }));
   }
   summary(month: string) { return this.p(this.http.get<MonthSummary>(`/api/summary/${month}`)); }
+
+  // Open Finance (Pluggy)
+  connectToken(connectionId?: string) {
+    return this.p(this.http.post<{ accessToken: string; includeSandbox: boolean; updateItem: string | null }>(
+      '/api/open-finance/connect-token', { connectionId: connectionId ?? null }));
+  }
+  registerConnection(itemId: string) {
+    return this.p(this.http.post<BankConnection>('/api/open-finance/connections', { itemId }));
+  }
+  connections() { return this.p(this.http.get<BankConnection[]>('/api/open-finance/connections')); }
+  disconnect(id: string) { return this.p(this.http.delete<void>(`/api/open-finance/connections/${id}`)); }
+  linkBankAccount(id: string, body: { accountId?: string | null; cardId?: string | null }) {
+    return this.p(this.http.put<BankAccount>(`/api/open-finance/accounts/${id}/link`, body));
+  }
+  bankTransactions(bankAccountId: string, outcome?: PostingOutcome) {
+    let params = new HttpParams().set('bankAccountId', bankAccountId);
+    if (outcome) params = params.set('outcome', outcome);
+    return this.p(this.http.get<BankTransaction[]>('/api/open-finance/transactions', { params }));
+  }
 }
 
 /** Mensagem legível de um erro da API (ProblemDetail). */
