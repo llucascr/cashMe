@@ -30,6 +30,7 @@ import com.cashme.card.dtos.CardDtos.InvoiceResponse;
 import com.cashme.card.dtos.CardDtos.PayInvoiceRequest;
 import com.cashme.card.repository.CreditCardRepository;
 import com.cashme.card.repository.InvoiceRepository;
+import com.cashme.card.service.InvoiceService;
 import com.cashme.common.BusinessException;
 import com.cashme.common.Money;
 import com.cashme.common.NotFoundException;
@@ -57,9 +58,12 @@ public class CardController {
     private final MovementService movementService;
     private final AccountService accounts;
     private final UserService users;
+    private final InvoiceService invoiceService;
 
     public CardController(CreditCardRepository cards, InvoiceRepository invoices, MovementRepository movements,
-            MovementService movementService, AccountService accounts, UserService users) {
+            MovementService movementService, AccountService accounts, UserService users,
+            InvoiceService invoiceService) {
+        this.invoiceService = invoiceService;
         this.cards = cards;
         this.invoices = invoices;
         this.movements = movements;
@@ -136,31 +140,9 @@ public class CardController {
     @Operation(summary = "Paga a fatura inteira: cria uma saída realizada na conta e marca a fatura como paga")
     public InvoiceResponse pay(@PathVariable UUID id, @RequestBody(required = false) PayInvoiceRequest req) {
         UUID userId = CurrentUser.id();
-        Invoice invoice = findInvoice(userId, id);
-        if (invoice.getStatus() == InvoiceStatus.PAID) {
-            throw new BusinessException("Essa fatura já está paga");
-        }
-        BigDecimal total = invoices.totalOf(invoice.getId());
-        if (total.signum() <= 0) {
-            throw new BusinessException("A fatura está vazia");
-        }
-        CreditCard card = cards.findById(invoice.getCardId()).orElseThrow();
-        UUID accountId = req != null && req.accountId() != null ? req.accountId() : card.getPaymentAccountId();
         LocalDate paidOn = req != null && req.paidOn() != null ? req.paidOn() : users.today(userId);
-
-        Movement payment = new Movement();
-        payment.setUserId(userId);
-        payment.setKind(MovementKind.EXPENSE);
-        payment.setStatus(MovementStatus.DONE);
-        payment.setAmount(total);
-        payment.setOccurredOn(paidOn);
-        payment.setDescription("Fatura " + card.getName() + " " + YearMonth.from(invoice.getReferenceMonth()));
-        payment.setAccountId(accounts.get(userId, accountId).getId());
-        payment.setPaidInvoiceId(invoice.getId());
-        movements.save(payment);
-        invoice.setStatus(InvoiceStatus.PAID);
-        invoices.flush();
-        return toResponse(invoice, users.today(userId));
+        invoiceService.pay(userId, id, req != null ? req.accountId() : null, paidOn);
+        return toResponse(findInvoice(userId, id), users.today(userId));
     }
 
     @DeleteMapping("/invoices/{id}/payment")
