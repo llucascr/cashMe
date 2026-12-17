@@ -29,7 +29,8 @@ interface Row {
 }
 
 /** Um lançamento no popup da célula; sem `entry` é um novo, a criar ao salvar. */
-interface ItemCelula { id: string; entry: Entry | null; valor: string; texto: string; apagado: boolean; fatura: boolean }
+/** `fatura` vale para compras no cartão novas; `retirada` para economias novas (da reserva para a conta). */
+interface ItemCelula { id: string; entry: Entry | null; valor: string; texto: string; apagado: boolean; fatura: boolean; retirada: boolean }
 interface Celula {
   day: string; cat: Category; titulo: string; data: string; saldo: number | null; legenda: string; adicionar: string;
   cor: string; corSuave: string; simbolo: string; itens: ItemCelula[];
@@ -240,7 +241,27 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
             <div class="linha" [class.hoje]="r.today" [class.fds]="r.weekend && !r.today">
               <span class="dia"><b>{{ r.label }}</b><small>{{ r.sub }}</small></span>
               @for (c of cols; track c.key) {
-                @if (c.key === 'cartao' && pergunta()?.day === r.key) {
+                @if (c.key === 'economia' && pergunta()?.cat === 'economia' && pergunta()?.day === r.key) {
+                  <span class="col celula-box">
+                    <span class="celula fixa">{{ money(pergunta()!.cents, 'none') }}</span>
+                    <span class="pop-fundo" (click)="cancel()"></span>
+                    <span class="pop pergunta" role="dialog" aria-label="É uma retirada ou uma entrada?" (keydown.escape)="cancel()"
+                      (keydown.r)="confirmEconomia(true)" (keydown.e)="confirmEconomia(false)">
+                      <b>É uma retirada ou uma entrada?</b>
+                      @if (reservas().length > 1) {
+                        <select class="pop-destino" [ngModel]="pergunta()!.reserveId" (ngModelChange)="escolherDestino($event)" aria-label="Destino da economia"
+                          (keydown.r)="$event.stopPropagation()" (keydown.e)="$event.stopPropagation()">
+                          @for (a of reservas(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+                        </select>
+                      }
+                      <small>Entrada: sai da conta e vai para {{ nomeReserva(pergunta()!.reserveId) }}. Retirada: volta de {{ nomeReserva(pergunta()!.reserveId) }} para a conta.</small>
+                      <span class="pop-botoes">
+                        <button class="nao retirada" (click)="confirmEconomia(true)">Retirada</button>
+                        <button class="sim entrada" (click)="confirmEconomia(false)">Entrada</button>
+                      </span>
+                    </span>
+                  </span>
+                } @else if (c.key === 'cartao' && pergunta()?.cat === 'cartao' && pergunta()?.day === r.key) {
                   <span class="col celula-box">
                     <span class="celula fixa">{{ money(-pergunta()!.cents) }}</span>
                     <span class="pop-fundo" (click)="cancel()"></span>
@@ -345,6 +366,11 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
                       <button type="button" [class.ativo]="it.fatura" (click)="escolherFatura(it, true)">Na fatura</button>
                       <button type="button" [class.ativo]="!it.fatura" (click)="escolherFatura(it, false)">Sai da conta no dia</button>
                     </span>
+                  } @else if (d.cat === 'economia') {
+                    <span class="dia-fatura" role="group" aria-label="É uma retirada ou uma entrada?">
+                      <button type="button" [class.ativo]="!it.retirada" (click)="escolherRetirada(it, false)">Entrada</button>
+                      <button type="button" [class.ativo]="it.retirada" (click)="escolherRetirada(it, true)">Retirada</button>
+                    </span>
                   } @else {
                     <small>novo lançamento</small>
                   }
@@ -437,6 +463,7 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
     .pop.pergunta { width: 260px; top: 34px; gap: 8px; padding: 12px; text-align: left; white-space: normal; font-family: var(--sans); }
     .pop.pergunta b { font-size: 13px; font-weight: 600; color: var(--texto); }
     .pop.pergunta small { font-size: 12px; line-height: 1.4; color: var(--texto-suave); }
+    .pop-destino { height: 30px; border: 1px solid var(--borda); border-radius: 8px; padding: 0 8px; font-size: 13px; background: var(--superficie); color: var(--texto); }
     .pop-botoes { display: flex; justify-content: flex-end; gap: 6px; }
     .pop-botoes button { height: 30px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600; border: 1px solid var(--borda); background: var(--superficie); color: var(--texto); }
     .pop-botoes .sim { background: var(--marca); border-color: var(--marca); color: #fff; }
@@ -793,7 +820,7 @@ export class SaldosPage {
       legenda: `${PLURAL[cat]} deste dia`,
       adicionar: `Adicionar ${SINGULAR[cat]} neste dia`,
       cor: col.color, corSuave: col.color.replace(')', '-suave)'), simbolo: SIMBOLO[cat],
-      itens: items.map((entry) => ({ id: entry.key, entry, valor: this.amount(entry), texto: this.textoNota(entry), apagado: false, fatura: true })),
+      itens: items.map((entry) => ({ id: entry.key, entry, valor: this.amount(entry), texto: this.textoNota(entry), apagado: false, fatura: true, retirada: false })),
     });
     setTimeout(() => {
       document.querySelectorAll<HTMLTextAreaElement>('textarea.dia-desc').forEach((t) => this.ajustarAltura(t));
@@ -820,7 +847,7 @@ export class SaldosPage {
   novoItem() {
     const d = this.celula();
     if (!d) return;
-    this.celula.set({ ...d, itens: [...d.itens, { id: `novo-${++this.novos}`, entry: null, valor: '', texto: '', apagado: false, fatura: true }] });
+    this.celula.set({ ...d, itens: [...d.itens, { id: `novo-${++this.novos}`, entry: null, valor: '', texto: '', apagado: false, fatura: true, retirada: false }] });
     setTimeout(() => {
       const campo = document.querySelector<HTMLInputElement>('.dia-lista .dia-item:last-child input.dia-valor');
       campo?.scrollIntoView({ block: 'nearest' });
@@ -841,6 +868,13 @@ export class SaldosPage {
     const d = this.celula();
     if (!d) return;
     it.fatura = fatura;
+    this.celula.set({ ...d });
+  }
+
+  escolherRetirada(it: ItemCelula, retirada: boolean) {
+    const d = this.celula();
+    if (!d) return;
+    it.retirada = retirada;
     this.celula.set({ ...d });
   }
 
@@ -875,7 +909,8 @@ export class SaldosPage {
           if (!card) return this.toast('Cadastre um cartão antes', true);
           body = this.corpoCartao(card, d.day, cents, description, it.fatura);
         } else {
-          body = await this.newBody(d.day, d.cat, cents, description);
+          // em economias, o botão Retirada (ou um valor negativo) tira da reserva e devolve para a conta
+          body = await this.newBody(d.day, d.cat, cents, description, d.cat === 'economia' ? { retirada: it.retirada || cents < 0 } : {});
         }
         if (!body) return;
         const b = body;
@@ -945,8 +980,13 @@ export class SaldosPage {
   // ---------- Edição direta das células (como numa planilha) ----------
   protected readonly editing = signal<{ day: string; cat: Category; items: Entry[]; initial: string } | null>(null);
   protected readonly saving = signal(false);
-  /** Valor novo na coluna do cartão esperando a resposta: vai para a fatura (sim) ou sai da conta no dia (não)? */
-  protected readonly pergunta = signal<{ day: string; cents: number; description: string | null } | null>(null);
+  /**
+   * Valor novo esperando uma resposta antes de gravar. Cartão: vai para a fatura (sim) ou sai da conta no dia (não)?
+   * Economias: é uma retirada (da reserva para a conta) ou uma entrada (da conta para a reserva)?
+   */
+  protected readonly pergunta = signal<{ day: string; cat: 'cartao' | 'economia'; cents: number; description: string | null; reserveId?: string } | null>(null);
+  /** Destinos da tela Economias (contas do tipo reserva) que ainda estão ativos. */
+  protected readonly reservas = computed(() => this.store.accounts().filter((a) => !a.archived && a.type === 'RESERVE'));
   protected readonly aviso = signal<{ texto: string; erro: boolean } | null>(null);
   private avisoTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -1002,8 +1042,18 @@ export class SaldosPage {
       // antes de gravar, pergunta se a compra vai para a fatura ou sai da conta no próprio dia
       if (!this.store.cards().some((c) => !c.archived)) return this.toast('Cadastre um cartão antes', true);
       this.editing.set(null);
-      this.pergunta.set({ day: cell.day, cents: v.cents, description: v.description });
+      this.pergunta.set({ day: cell.day, cat: 'cartao', cents: v.cents, description: v.description });
       setTimeout(() => document.querySelector<HTMLButtonElement>('.pop.pergunta .sim')?.focus());
+      return;
+    }
+    if (cell.cat === 'economia') {
+      // antes de gravar, pergunta se o valor sai da economia (retirada) ou entra nela (entrada)
+      const reserve = this.reservas()[0];
+      if (!reserve) return this.toast('Crie um destino na tela Economias antes', true);
+      this.editing.set(null);
+      this.pergunta.set({ day: cell.day, cat: 'economia', cents: v.cents, description: v.description, reserveId: reserve.id });
+      // um valor digitado com sinal de menos já deixa a retirada em foco
+      setTimeout(() => document.querySelector<HTMLButtonElement>(`.pop.pergunta .${v.cents < 0 ? 'retirada' : 'entrada'}`)?.focus());
       return;
     }
     const body = await this.newBody(cell.day, cell.cat, v.cents, v.description);
@@ -1018,7 +1068,7 @@ export class SaldosPage {
   /** Resposta da pergunta do cartão: sim grava a compra no cartão (vai para a fatura); não cobra da conta do cartão no dia. */
   async confirmCard(fechamento: boolean) {
     const p = this.pergunta();
-    if (!p || this.saving()) return;
+    if (!p || p.cat !== 'cartao' || this.saving()) return;
     this.pergunta.set(null);
     const card = this.store.cards().find((c) => !c.archived);
     if (!card) return this.toast('Cadastre um cartão antes', true);
@@ -1037,8 +1087,38 @@ export class SaldosPage {
     }
   }
 
-  /** Para onde vai um valor novo de cada coluna. */
-  private async newBody(day: string, cat: Category, cents: number, description: string | null): Promise<MovementRequest | null> {
+  protected nomeReserva(id: string | undefined): string {
+    return this.reservas().find((a) => a.id === id)?.name ?? 'a economia';
+  }
+
+  escolherDestino(reserveId: string) {
+    const p = this.pergunta();
+    if (p) this.pergunta.set({ ...p, reserveId });
+  }
+
+  /** Resposta da pergunta das economias: retirada tira da reserva e devolve para a conta; entrada tira da conta e guarda na reserva. */
+  async confirmEconomia(retirada: boolean) {
+    const p = this.pergunta();
+    if (!p || p.cat !== 'economia' || this.saving()) return;
+    this.pergunta.set(null);
+    const body = await this.newBody(p.day, 'economia', p.cents, p.description, { retirada, reserveId: p.reserveId });
+    if (!body) return;
+    const created = await this.run({
+      add: [this.store.draft(body)],
+      write: () => this.api.createMovement(body),
+      confirmed: (list) => list,
+    }, true);
+    if (!created) return;
+    const nome = this.nomeReserva(p.reserveId);
+    this.toast(retirada ? `Retirada de ${money(p.cents, 'none')} de ${nome}` : `Entrada de ${money(p.cents, 'none')} em ${nome}`, false);
+  }
+
+  /**
+   * Para onde vai um valor novo de cada coluna. Em economias, `retirada` diz o sentido (sem ele, valor negativo é retirada)
+   * e `reserveId` o destino (sem ele, o primeiro).
+   */
+  private async newBody(day: string, cat: Category, cents: number, description: string | null,
+    economia: { retirada?: boolean; reserveId?: string } = {}): Promise<MovementRequest | null> {
     const accounts = this.store.accounts().filter((a) => !a.archived);
     const main = accounts.find((a) => a.type === 'CHECKING') ?? accounts.find((a) => a.type !== 'RESERVE' && a.type !== 'WALLET');
     const base = { amountCents: Math.abs(cents), occurredOn: day, tagIds: [] as string[] };
@@ -1055,9 +1135,9 @@ export class SaldosPage {
       return { ...base, kind: 'EXPENSE', accountId: wallet.id, description: description ?? 'Gasto do dia' };
     }
     if (cat === 'economia') {
-      const reserve = accounts.find((a) => a.type === 'RESERVE');
+      const reserve = accounts.find((a) => a.type === 'RESERVE' && a.id === economia.reserveId) ?? accounts.find((a) => a.type === 'RESERVE');
       if (!reserve) { this.toast('Crie um destino na tela Economias antes', true); return null; }
-      const resgate = cents < 0;
+      const resgate = economia.retirada ?? cents < 0;
       return {
         ...base, kind: 'TRANSFER', accountId: resgate ? reserve.id : main.id, destinationAccountId: resgate ? main.id : reserve.id,
         description: description ?? (resgate ? 'Resgate' : reserve.name),
