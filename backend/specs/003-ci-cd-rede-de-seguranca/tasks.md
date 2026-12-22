@@ -91,8 +91,8 @@ Não se aplica: as regras são o próprio teste, e o código da API não muda.
 
 ## Fase 7 — Acabamento
 - [x] T013 [US-01] CS-01: trocar "nem CI" por: o CI do GitHub Actions (`.github/workflows/backend.yml`) roda `mvn test` em todo PR e push na `main`, e o `ArchitectureTest` verifica CS-03 a CS-06. `mvn test` continua obrigatório antes de cada commit. Subir a constitution para 2.0.1 (ajuste de texto, PATCH) e atualizar "Última alteração". Commit próprio: `constitution: CS-01 cita o CI do backend e o ArchitectureTest` — `.specify/memory/code-standards.md`, `.specify/memory/constitution.md`
-- [ ] T014 [P] Em "Compilar, testar e executar", uma linha sobre o CI e o check `Backend (mvn test)`. Em "Testes", acrescentar `CalculationRulesFlowTest` (integração, relógio ajustável) e `ArchitectureTest` (ArchUnit, CS-03 a CS-06, exemplos em `src/test/java/archfixture/`) — `CLAUDE.md`
-- [ ] T015 [P] Subir a versão para `0.3.0-SNAPSHOT` (MINOR: feature nova, RP-09, como na 002) — `pom.xml`
+- [x] T014 [P] Em "Compilar, testar e executar", uma linha sobre o CI e o check `Backend (mvn test)`. Em "Testes", acrescentar `CalculationRulesFlowTest` (integração, relógio ajustável) e `ArchitectureTest` (ArchUnit, CS-03 a CS-06, exemplos em `src/test/java/archfixture/`) — `CLAUDE.md`
+- [x] T015 [P] Subir a versão para `0.3.0-SNAPSHOT` (MINOR: feature nova, RP-09, como na 002) — `pom.xml`
 - [ ] T016 Rodar a validação manual da seção 11 do plano. Precisa de push e PR, então só acontece quando o usuário pedir (RP-07); os passos 4 e 5 dependem das duas configurações feitas pelo dono do projeto. Não altera arquivos
 - [ ] T017 Conferir os critérios de aceite da spec, um por um, e mudar o Status para "Implementada" — `specs/003-ci-cd-rede-de-seguranca/spec.md`
 
