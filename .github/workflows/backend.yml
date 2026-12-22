@@ -10,8 +10,9 @@ on:
 
 # Um commit novo no mesmo PR cancela a execução anterior. Na main cada commit roda até o fim: o Railway espera
 # o resultado dele (Wait for CI) para publicar a API.
+# O grupo por commit na main evita que um push novo cancele a execução que estava na fila (o GitHub só guarda uma).
 concurrency:
-  group: backend-${{ github.event.pull_request.number || github.ref }}
+  group: backend-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -38,7 +39,8 @@ jobs:
     # Este nome é o check exigido no ruleset da main: mudar aqui exige mudar lá.
     name: Backend (mvn test)
     needs: changes
-    if: needs.changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch'
+    # Se o `changes` falhar, roda os testes mesmo assim: um job pulado contaria como check verde.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
