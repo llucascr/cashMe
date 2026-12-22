@@ -73,19 +73,19 @@ Não se aplica: o comportamento já existe (plano, 3.1).
 **Teste independente:** `mvn -Dtest=ArchitectureTest test`.
 
 ### Testes primeiro
-- [ ] T009 [P] [US-04] Criar os exemplos que quebram as regras, fora de `com.cashme` (plano, 3.5 e seção 5), cada um com um comentário de uma linha dizendo qual regra quebra — `src/test/java/archfixture/domain/entity/FixtureEntity.java` (`@jakarta.persistence.Entity`, `@Id Long id`), `src/test/java/archfixture/controller/EntityLeakingController.java` (`@RestController`, `public List<FixtureEntity> list()`), `src/test/java/archfixture/repository/BackwardsRepository.java` (campo do tipo `EntityLeakingController`), `src/test/java/archfixture/service/FloatAndClocklessService.java` (campo `double total` e `LocalDate today()` com `LocalDate.now()`)
-- [ ] T010 [US-04] Criar o teste com as quatro constantes `ArchRule` da seção 6.6 do plano (`CS03_LAYERS_DONT_GO_BACKWARDS`, `CS04_NO_ENTITY_IN_RESPONSE`, `CS05_NO_FLOATING_POINT_MONEY`, `CS06_NOW_ONLY_WITH_CLOCK`). Cada uma tem `.because("CS-0x: …")` em português, e a CS-05 traz um comentário `shortcut:` sobre variável local, que fica de fora. `API` = `new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS).importPackages("com.cashme")`; `FIXTURES` = `new ClassFileImporter().importPackages("archfixture")`. Os testes — `src/test/java/com/cashme/ArchitectureTest.java`:
+- [x] T009 [P] [US-04] Criar os exemplos que quebram as regras, fora de `com.cashme` (plano, 3.5 e seção 5), cada um com um comentário de uma linha dizendo qual regra quebra — `src/test/java/archfixture/domain/entity/FixtureEntity.java` (`@jakarta.persistence.Entity`, `@Id Long id`), `src/test/java/archfixture/controller/EntityLeakingController.java` (`@RestController`, `public List<FixtureEntity> list()`), `src/test/java/archfixture/repository/BackwardsRepository.java` (campo do tipo `EntityLeakingController`), `src/test/java/archfixture/service/FloatAndClocklessService.java` (campo `double total` e `LocalDate today()` com `LocalDate.now()`)
+- [x] T010 [US-04] Criar o teste com as quatro constantes `ArchRule` da seção 6.6 do plano (`CS03_LAYERS_DONT_GO_BACKWARDS`, `CS04_NO_ENTITY_IN_RESPONSE`, `CS05_NO_FLOATING_POINT_MONEY`, `CS06_NOW_ONLY_WITH_CLOCK`). Cada uma tem `.because("CS-0x: …")` em português, e a CS-05 traz um comentário `shortcut:` sobre variável local, que fica de fora. `API` = `new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS).importPackages("com.cashme")`; `FIXTURES` = `new ClassFileImporter().importPackages("archfixture")`. Os testes — `src/test/java/com/cashme/ArchitectureTest.java`:
   - `codigoDaApiSegueAsRegras`: as quatro constantes passam (`check(API)` sem erro).
   - `camadaParaTrasEAcusada`: `CS03….check(FIXTURES)` lança `AssertionError` contendo `"CS-03"` e `"archfixture.repository.BackwardsRepository"`.
   - `entidadeNaRespostaEAcusada`: `CS04…` → contém `"CS-04"` e `"archfixture.controller.EntityLeakingController"`.
   - `pontoFlutuanteEAcusado`: `CS05…` → contém `"CS-05"` e `"archfixture.service.FloatAndClocklessService"`.
   - `nowSemClockEAcusado`: `CS06…` → contém `"CS-06"` e `"archfixture.service.FloatAndClocklessService"`.
-- [ ] T011 [US-04] Rodar `mvn -Dtest=ArchitectureTest test`: tudo passa. **Se `codigoDaApiSegueAsRegras` acusar algo no código atual, parar e mostrar ao usuário** (spec, seção 8), que decide entre corrigir ou listar a exceção com o motivo (RF-09). Prova de que as regras pegam o que devem: comentar uma linha de cada exemplo, ver o teste correspondente falhar e desfazer. Não altera arquivos
+- [x] T011 [US-04] Rodar `mvn -Dtest=ArchitectureTest test`: tudo passa. **Se `codigoDaApiSegueAsRegras` acusar algo no código atual, parar e mostrar ao usuário** (spec, seção 8), que decide entre corrigir ou listar a exceção com o motivo (RF-09). Prova de que as regras pegam o que devem: comentar uma linha de cada exemplo, ver o teste correspondente falhar e desfazer. Não altera arquivos
 
 ### Implementação
 Não se aplica: as regras são o próprio teste, e o código da API não muda.
 
-- [ ] T012 [US-04] Rodar `mvn test` e conferir que todos passam, inclusive os de integração (os exemplos em `archfixture` não podem entrar no contexto Spring nem no Hibernate). Não altera arquivos
+- [x] T012 [US-04] Rodar `mvn test` e conferir que todos passam, inclusive os de integração (os exemplos em `archfixture` não podem entrar no contexto Spring nem no Hibernate). Não altera arquivos
 
 **Checkpoint:** as quatro histórias funcionam, cada uma de forma independente.
 
