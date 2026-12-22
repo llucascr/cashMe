@@ -44,7 +44,7 @@ Não se aplica: a história não tem cálculo, e um workflow não se testa com `
 **Teste independente:** passos 4 e 5 da seção 11 do plano, depois do merge.
 
 ### Implementação
-- [ ] T004 [US-02] Na seção "Deploy no Railway", passo 2 (`api`): acrescentar *Wait for CI* ligado em *Settings* e explicar que o deploy fica em `WAITING` até os workflows do commit terminarem e é pulado se algum falhar. Avisar que um commit que também toca `ios/` espera o `ios.yml`, e que o *Redeploy* manual é a saída. Logo depois, um parágrafo sobre o ruleset da `main`: *Require status checks to pass* → `Backend (mvn test)` com *Require branches to be up to date before merging*; mudar o nome do job quebra o check (D-01, D-02, plano seção 10) — `../README.md`
+- [x] T004 [US-02] Na seção "Deploy no Railway", passo 2 (`api`): acrescentar *Wait for CI* ligado em *Settings* e explicar que o deploy fica em `WAITING` até os workflows do commit terminarem e é pulado se algum falhar. Avisar que um commit que também toca `ios/` espera o `ios.yml`, e que o *Redeploy* manual é a saída. Logo depois, um parágrafo sobre o ruleset da `main`: *Require status checks to pass* → `Backend (mvn test)` com *Require branches to be up to date before merging*; mudar o nome do job quebra o check (D-01, D-02, plano seção 10) — `../README.md`
 
 **Checkpoint:** as US-01 e US-02 estão prontas no código; falta só ligar as duas opções depois do merge.
 
