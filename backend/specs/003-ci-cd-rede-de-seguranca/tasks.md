@@ -53,18 +53,18 @@ Não se aplica: a história não tem cálculo, e um workflow não se testa com `
 **Teste independente:** `mvn -Dtest=CalculationRulesFlowTest test`.
 
 ### Conta à mão e testes primeiro
-- [ ] T005 [US-03] Conferir que os valores C1 a C4 estão na seção 8.1 do plano (já registrados no portão do plano). Não altera arquivos
-- [ ] T006 [US-03] Criar a classe de integração no molde do `ApiFlowTest` (`@SpringBootTest`, `@AutoConfigureMockMvc`, `@ActiveProfiles("test")`, os mesmos helpers `call` e `id`), com um `@TestConfiguration` que expõe como `@Bean @Primary` uma `MutableClock extends Clock` aninhada (`set(Instant)`, zona UTC; D-04). No `@BeforeEach`, o relógio volta a `2026-12-06T15:00:00Z` e um usuário novo é cadastrado, guardando e-mail e senha. **O `JwtDecoder` usa o mesmo `Clock`**: depois de cada `clock.set(...)` o teste faz `POST /api/auth/login` de novo para pegar um token válido. Os testes, em centavos — `src/test/java/com/cashme/CalculationRulesFlowTest.java`:
+- [x] T005 [US-03] Conferir que os valores C1 a C4 estão na seção 8.1 do plano (já registrados no portão do plano). Não altera arquivos
+- [x] T006 [US-03] Criar a classe de integração no molde do `ApiFlowTest` (`@SpringBootTest`, `@AutoConfigureMockMvc`, `@ActiveProfiles("test")`, os mesmos helpers `call` e `id`), com um `@TestConfiguration` que expõe como `@Bean @Primary` uma `MutableClock extends Clock` aninhada (`set(Instant)`, zona UTC; D-04). No `@BeforeEach`, o relógio volta a `2026-12-06T15:00:00Z` e um usuário novo é cadastrado, guardando e-mail e senha. **O `JwtDecoder` usa o mesmo `Clock`**: depois de cada `clock.set(...)` o teste faz `POST /api/auth/login` de novo para pegar um token válido. Os testes, em centavos — `src/test/java/com/cashme/CalculationRulesFlowTest.java`:
   - `diarioCortaParaBaixoEContaOCartaoNoGastoDeHoje` (C1): conta `{"name":"Corrente","type":"CHECKING","initialBalanceCents":130000}`; cartão `{"name":"Visa","limitCents":500000,"closingDay":3,"dueDay":10,"paymentAccountId":…}`; saída `3000` na conta em `2026-12-06`; saída `2000` no cartão em `2026-12-06`; `PUT /api/plans/2026-12` `{"savingsGoalCents":20000}`. `GET /api/today`: `balanceTodayCents` 127000, `endOfMonthBalanceCents` 127000, `daysRemaining` 26, `dailyAvailableCents` 4230, `spentTodayCents` 5000, `remainingTodayCents` −770.
   - `saldoInicialSoValeAPartirDaData` (C2): conta `initialBalanceCents` 50000 com `initialBalanceDate` `2026-12-01`; saída `10000` em `2026-11-30`; saída `5000` em `2026-12-01`. `GET /api/today` → `balanceTodayCents` 45000; `GET /api/accounts/{id}` → `balanceTodayCents` 45000.
   - `hojeSegueOFusoDoUsuario` (C3): `clock.set(2026-12-07T01:30:00Z)` e login. `GET /api/today` → `today` `"2026-12-06"`, `daysRemaining` 26. `PUT /api/me` `{"name":"Teste","timezone":"UTC"}`. `GET /api/today` → `today` `"2026-12-07"`, `daysRemaining` 25.
   - `rotinaDiariaEstendeOHorizonteDaRecorrencia` (C4): recorrência `{"kind":"EXPENSE","amountCents":10000,"description":"Academia","accountId":…,"frequency":"MONTHLY","startDate":"2026-12-10"}` → `generatedUntil` `"2027-12-31"`, e `GET /api/movements?recurrenceId=…` com 13 itens. `clock.set(2027-01-01T15:00:00Z)`, `RecurrenceService.extendAll()` (`@Autowired`) e login. `GET /api/recurrences/{id}` → `generatedUntil` `"2028-01-31"`; a lista tem 14 itens e `$[0].occurredOn` é `"2028-01-10"`.
-- [ ] T007 [US-03] Rodar `mvn -Dtest=CalculationRulesFlowTest test`. Os quatro passam. **Se algum falhar, parar e mostrar ao usuário** (spec, seção 8): o valor esperado não muda. Depois, prova do "falha antes" (RP-10, premissa da spec): trocar um valor esperado de cada teste (por exemplo, 4230 → 4231), ver o teste falhar com os dois valores na mensagem e desfazer. Não altera arquivos
+- [x] T007 [US-03] Rodar `mvn -Dtest=CalculationRulesFlowTest test`. Os quatro passam. **Se algum falhar, parar e mostrar ao usuário** (spec, seção 8): o valor esperado não muda. Depois, prova do "falha antes" (RP-10, premissa da spec): trocar um valor esperado de cada teste (por exemplo, 4230 → 4231), ver o teste falhar com os dois valores na mensagem e desfazer. Não altera arquivos
 
 ### Implementação
 Não se aplica: o comportamento já existe (plano, 3.1).
 
-- [ ] T008 [US-03] Rodar `mvn test` e conferir que todos passam, inclusive os testes antigos. Não altera arquivos
+- [x] T008 [US-03] Rodar `mvn test` e conferir que todos passam, inclusive os testes antigos. Não altera arquivos
 
 **Checkpoint:** a US-03 roda sozinha e os quatro cenários passam com o código atual.
 
