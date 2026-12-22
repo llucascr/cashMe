@@ -1,6 +1,6 @@
 # Constitution: CashMe Backend
 
-**Versão:** 2.0.0 · **Ratificada em:** 2026-12-13 · **Última alteração:** 2026-12-15
+**Versão:** 2.0.1 · **Ratificada em:** 2026-12-13 · **Última alteração:** 2026-12-22
 
 > Este arquivo é o índice da constitution. Ele guarda só o que é inegociável e a governança;
 > o resto está nos documentos listados abaixo. Cada regra tem um ID (AQ, ADR, VAR, PD, RN, RP, CS)
