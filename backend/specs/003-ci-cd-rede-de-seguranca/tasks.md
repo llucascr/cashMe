@@ -21,7 +21,7 @@
 ---
 
 ## Fase 1 — Preparação
-- [ ] T001 Adicionar `com.tngtech.archunit:archunit-junit5:1.5.0` com `<scope>test</scope>`, depois do `spring-boot-starter-security-test` (D-03) — `pom.xml`
+- [x] T001 Adicionar `com.tngtech.archunit:archunit-junit5:1.5.0` com `<scope>test</scope>`, depois do `spring-boot-starter-security-test` (D-03) — `pom.xml`
 
 ## Fase 2 — Fundação
 Não se aplica: sem migração, entidade nem repositório.
