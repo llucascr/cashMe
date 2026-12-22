@@ -4,7 +4,7 @@
 **Status:** Aprovada
 **Autor:** Lucas (pedido) · Claude (redação)
 **Criada em:** 2026-12-18
-**Última atualização:** 2026-12-18
+**Última atualização:** 2026-12-22 (plano: US-04.3 alinhada ao ADR-0001; US-04.6 testa as próprias regras)
 
 > **Regra de ouro:** esta spec descreve **O QUÊ** e **POR QUÊ**, nunca **COMO**.
 > O GitHub (onde o código e os pull requests vivem) e o Railway (onde a API roda) são citados por serem dependências externas que já existem; a técnica fica no `plan.md`.
@@ -28,7 +28,7 @@ Toda mudança no backend é testada sozinha antes de entrar na `main` e antes de
 - [ ] Um pull request que muda o backend mostra, sem ação de ninguém, se os testes passaram, em até 10 minutos.
 - [ ] Uma versão com algum teste falhando não é publicada no Railway (conferido com um commit de teste que quebra um teste de propósito).
 - [ ] Os quatro cenários de cálculo da US-03 têm testes que passam com o código atual.
-- [ ] Cada regra de código da US-04 falha quando é violada de propósito, apontando a regra e o lugar (conferido na validação manual, sem commitar a violação).
+- [ ] Cada regra de código da US-04 falha quando é violada de propósito, apontando a regra e o lugar (conferido por um teste com exemplos que quebram cada regra, US-04.6).
 
 ## 3. Usuários / atores
 
@@ -85,9 +85,10 @@ Nos exemplos de cálculo: usuário com fuso America/Sao_Paulo; hoje é 06/12/202
 
 1. **Dinheiro sem ponto flutuante (CS-05).** **Dado** um código novo do backend que guarda ou calcula dinheiro em ponto flutuante, **quando** a verificação roda, **então** ela falha e diz a regra e o lugar.
 2. **"Hoje" só pelo relógio da aplicação (CS-06).** **Dado** um código novo que pega a data ou a hora atual sem o relógio da aplicação, **quando** a verificação roda, **então** ela falha e diz a regra e o lugar.
-3. **Camadas por domínio (CS-03).** **Dado** um controller que acessa um repositório direto, sem passar pelo service, **quando** a verificação roda, **então** ela falha e diz a regra e o lugar.
+3. **As camadas não andam para trás (ADR-0001, CS-03).** **Dado** um service ou um repositório que depende de um controller, ou um repositório que depende de um service, **quando** a verificação roda, **então** ela falha e diz a regra e o lugar. (Controller falando direto com o repositório continua permitido num CRUD sem regra, como diz o ADR-0001.)
 4. **Entidade não sai na resposta (CS-04).** **Dado** um controller que devolve uma entidade do banco em vez de um DTO, **quando** a verificação roda, **então** ela falha e diz a regra e o lugar.
-5. **Dado** o código atual, **quando** a verificação roda, **então** passa. As exceções que existem hoje e têm motivo (por exemplo, a biblioteca de planilha entrega números em ponto flutuante, que o leitor converte na hora) ficam listadas na própria verificação, cada uma com o motivo; qualquer exceção nova precisa ser acrescentada ali, de forma visível na revisão.
+5. **Dado** o código atual, **quando** a verificação roda, **então** passa. Se uma regra precisar de exceção, ela fica listada na própria verificação com o motivo; qualquer exceção nova precisa ser acrescentada ali, de forma visível na revisão.
+6. **Dado** um exemplo de código que quebra cada regra acima, guardado só para isso fora do código da API, **quando** os testes rodam, **então** cada regra acusa o seu exemplo; assim uma regra que parou de pegar o que devia também quebra o teste.
 
 ## 5. Requisitos funcionais
 
@@ -95,7 +96,7 @@ Nos exemplos de cálculo: usuário com fuso America/Sao_Paulo; hoje é 06/12/202
 - **RF-02:** O sistema NÃO DEVE rodar a verificação do backend para mudanças que tocam só o web ou o iOS (US-01.2).
 - **RF-03:** O sistema DEVE mostrar no pull request se a verificação passou e, quando falhar, deixar disponível o relatório dos testes que falharam (US-01.3).
 - **RF-04:** O sistema DEVE cancelar a verificação anterior de um pull request quando chega um commit novo; na `main`, cada mudança é verificada até o fim (US-01.4).
-- **RF-05:** A `main` DEVE exigir a verificação do backend passando para aceitar um pull request que toca o backend (US-01.5).
+- **RF-05:** A `main` DEVE exigir a verificação do backend passando, feita sobre a versão atual da `main`, para aceitar um pull request que toca o backend (US-01.5).
 - **RF-06:** O Railway DEVE publicar a API só depois que a verificação daquela versão passar, e NÃO DEVE publicar quando ela falhar (US-02).
 - **RF-07:** Os testes DEVEM cobrir os quatro cenários da US-03 com os valores dela (atende RN-01, RN-02, RN-03, RN-06, RN-08).
 - **RF-08:** A verificação DEVE falhar quando o código quebra CS-03, CS-04, CS-05 ou CS-06, nos termos da US-04, e DEVE dizer a regra e o lugar.
