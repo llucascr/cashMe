@@ -4,7 +4,7 @@
 > O que o linter ou o formatter já garante não precisa ser documentado: basta apontar para a configuração.
 > Documente só o que a ferramenta não consegue verificar.
 
-- **CS-01:** O backend não tem linter, formatter (nem `.editorconfig`, Checkstyle ou Spotless) nem CI. O código novo segue o estilo do código vizinho, e `mvn test` é a verificação obrigatória antes de cada commit de implementação.
+- **CS-01:** O backend não tem linter nem formatter (nem `.editorconfig`, Checkstyle ou Spotless). O CI do GitHub Actions (`.github/workflows/backend.yml`) roda `mvn test` em todo PR e push na `main`, e o `ArchitectureTest` verifica CS-03 a CS-06 no bytecode. O código novo segue o estilo do código vizinho, e `mvn test` continua obrigatório antes de cada commit de implementação.
 - **CS-02:** Classes, métodos, campos, rotas e JSON ficam em inglês, como no código atual. Mensagens de erro para o usuário, comentários, nomes de testes, documentação, specs e mensagens de commit ficam em português.
 - **CS-03:** O código fica em `src/main/java/com/cashme/<dominio>/`, com as pastas `controller/`, `service/`, `repository/`, `domain/entity/`, `domain/enums/` e `dtos/`. O que é comum a vários domínios fica em `common/` (exceções, `Money`, `Months`, `TimeConfig`) e `security/` (ADR-0001).
 - **CS-04:** DTOs são `record`s, agrupados em `<Dominio>Dtos` ou declarados no controller, validados com Bean Validation. Entidades JPA nunca saem na resposta.

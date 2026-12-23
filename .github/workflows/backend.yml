@@ -1,0 +1,78 @@
+name: Backend
+
+# Sem `paths` nos gatilhos: o check "Backend (mvn test)" é obrigatório na main, e um PR que não dispara o workflow
+# fica preso esperando o check. Quem decide se o backend mudou é o job `changes`; job pulado conta como sucesso.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Um commit novo no mesmo PR cancela a execução anterior. Na main cada commit roda até o fim: o Railway espera
+# o resultado dele (Wait for CI) para publicar a API.
+# O grupo por commit na main evita que um push novo cancele a execução que estava na fila (o GitHub só guarda uma).
+concurrency:
+  group: backend-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    name: Backend mudou?
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - '.github/workflows/backend.yml'
+
+  test:
+    # Este nome é o check exigido no ruleset da main: mudar aqui exige mudar lá.
+    name: Backend (mvn test)
+    needs: changes
+    # Se o `changes` falhar, roda os testes mesmo assim: um job pulado contaria como check verde.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cashme
+          POSTGRES_PASSWORD: cashme
+          POSTGRES_DB: cashme_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cashme"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # Nenhum segredo: banco descartável e o resto vem do application-test.yml.
+    env:
+      TEST_DB_URL: jdbc:postgresql://localhost:5432/cashme_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: mvn -B test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: surefire-reports
+          path: backend/target/surefire-reports

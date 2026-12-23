@@ -44,6 +44,9 @@ Três serviços num projeto do Railway: **Postgres**, **api** (`backend/Dockerfi
    - *Healthcheck Path*: `/actuator/health`
    - *Networking*: gere um domínio público (usado pelo app iOS e pelo Swagger), porta 8080
    - Deixe o serviço sempre ligado (sem *App Sleeping*): a rotina diária das 03:15 que estende as recorrências roda dentro da API.
+   - *Wait for CI*: ligado. O deploy fica em `WAITING` até os workflows do GitHub Actions do commit terminarem e é pulado (`SKIPPED`) se algum falhar; a versão anterior continua no ar. O Railway espera **todos** os workflows do commit: um commit que também toca `ios/` espera o `ios.yml` (macOS, até 30 min), e uma falha dele pula o deploy da API. Nesse caso, separe os commits ou use *Redeploy* no Railway.
+
+   **CI do backend:** o `.github/workflows/backend.yml` roda `mvn test` com um PostgreSQL 16 em todo PR e push na `main` que toca `backend/`. No ruleset da `main` (*Settings > Rules*), ligue *Require status checks to pass* com o check `Backend (mvn test)` e *Require branches to be up to date before merging*: assim só entra na `main` um PR testado sobre a versão atual dela. Se o nome do job mudar no workflow, atualize o check no ruleset.
 
    Variáveis (*Variables > Raw Editor*):
    ```

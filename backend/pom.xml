@@ -12,7 +12,7 @@
 
     <groupId>com.cashme</groupId>
     <artifactId>cashme-api</artifactId>
-    <version>0.2.0-SNAPSHOT</version>
+    <version>0.3.0-SNAPSHOT</version>
     <name>cashme-api</name>
     <description>API do CashMe: finanças pessoais com saldo projetado e diário disponível</description>
 
@@ -82,6 +82,13 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Regras de código CS-03 a CS-06 como teste (spec 003, D-03) -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>1.5.0</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
