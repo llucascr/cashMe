@@ -26,7 +26,11 @@ interface Row {
   values: Record<string, number>; balance: number | null; any: boolean; tom: Tom | null;
   /** botão de descrição de cada coluna: só nas células com lançamentos (faturas não) */
   notas?: Record<string, { tem: boolean; dica: string }>;
+  /** compras no crédito feitas no dia: só informação, o saldo cai no vencimento da fatura */
+  credito?: Credito;
 }
+
+interface Credito { cents: number; dica: string }
 
 /** Um lançamento no popup da célula; sem `entry` é um novo, a criar ao salvar. */
 /** `fatura` vale para compras no cartão novas; `retirada` para economias novas (da reserva para a conta). */
@@ -122,6 +126,9 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
                     <span class="spacer"></span>
                     @if (r.notas?.[c.key]?.tem) {
                       <svg class="m-nota" viewBox="0 0 16 16" aria-label="tem descrição"><path d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6A1.5 1.5 0 0 1 13 11.5H7.2L4.3 13.8a.5.5 0 0 1-.8-.4v-1.9H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5Z"/><path d="M4.8 5.8h6.4M4.8 8.2h4.2"/></svg>
+                    }
+                    @if (c.key === 'cartao' && r.credito; as cr) {
+                      <span class="m-credito" [attr.aria-label]="cr.dica">crédito {{ money(-cr.cents) }}</span>
                     }
                     <span class="v" [class.zero]="!r.values[c.key]" [class.verde]="c.key === 'entrada' && r.values[c.key] > 0">{{ money(r.values[c.key] || 0) }}</span>
                   </button>
@@ -286,7 +293,14 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
                       <button class="nota" [class.tem]="n.tem" [title]="n.dica" [attr.aria-label]="'Descrição: ' + n.dica"
                         (click)="abrirCelula(r.key, c.key, true)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6A1.5 1.5 0 0 1 13 11.5H7.2L4.3 13.8a.5.5 0 0 1-.8-.4v-1.9H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path class="linhas" d="M4.8 5.8h6.4M4.8 8.2h4.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
                     }
-                    @if (mode() !== 'mensal') {
+                    @if (c.key === 'cartao' && r.credito; as cr) {
+                      <button class="credito" [title]="cr.dica" [attr.aria-label]="cr.dica" (click)="edit(r.key, c.key)">
+                        <small>crédito</small>{{ money(-cr.cents) }}
+                      </button>
+                    }
+                    @if (c.key === 'cartao' && r.credito && !r.values[c.key]) {
+                      <!-- só o aviso: clicar nele abre a célula para lançar -->
+                    } @else if (mode() !== 'mensal') {
                       <span class="editavel" role="button" tabindex="0" (click)="edit(r.key, c.key)" (keydown.enter)="edit(r.key, c.key)">
                         {{ r.values[c.key] ? money(r.values[c.key]) : '—' }}
                       </span>
@@ -468,7 +482,13 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
     .pop-botoes button { height: 30px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600; border: 1px solid var(--borda); background: var(--superficie); color: var(--texto); }
     .pop-botoes .sim { background: var(--marca); border-color: var(--marca); color: #fff; }
     .pop-botoes button:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
-    .linha .col:has(.nota) { gap: 6px; }
+    .linha .col:has(.nota), .linha .col:has(.credito) { gap: 6px; }
+    /* Compra no crédito no dia em que foi feita: só aviso, tracejado e apagado, porque o saldo só cai na fatura. */
+    .credito { flex: none; display: inline-flex; align-items: baseline; gap: 4px; height: 22px; padding: 0 7px; border: 1px dashed var(--borda);
+      border-radius: 6px; background: none; font-family: var(--num); font-size: 12px; font-weight: 500; color: var(--texto-suave); cursor: pointer; }
+    .credito small { font-family: var(--sans); font-size: 11px; color: var(--texto-apagado); }
+    .credito:hover, .credito:focus-visible { border-color: var(--cartao); color: var(--texto); outline: 0; }
+    .m-credito { font-family: var(--num); font-size: 11px; color: var(--texto-apagado); border: 1px dashed var(--borda); border-radius: 5px; padding: 1px 5px; margin-right: 6px; white-space: nowrap; }
     .nota { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--texto-apagado);
       display: inline-flex; align-items: center; justify-content: center; opacity: .55; }
     .nota svg { display: block; }
@@ -688,6 +708,32 @@ export class SaldosPage {
     return map;
   }
 
+  /**
+   * Compras no cartão de cada dia do mês: aparecem na coluna do cartão só como aviso, no dia da compra.
+   * Não entram no saldo nem nos totais (o saldo cai pela fatura). Parcelas depois da primeira ficam de fora.
+   */
+  private creditoPorDia(month: string): Map<string, Credito> {
+    const grupos = new Map<string, Entry[]>();
+    for (const e of this.store.entries()) {
+      const m = e.movement;
+      if (!m?.cardId || m.kind !== 'EXPENSE' || !e.date.startsWith(month) || (m.installmentNumber ?? 1) > 1) continue;
+      const list = grupos.get(e.date) ?? [];
+      list.push(e);
+      grupos.set(e.date, list);
+    }
+    const out = new Map<string, Credito>();
+    for (const [day, items] of grupos) {
+      const first = items[0].movement!;
+      const inv = first.invoiceId ? this.store.invoiceById().get(first.invoiceId) : undefined;
+      const itens = items.map((e) => `${e.title} ${money(-e.movement!.amountCents)}`).join(' · ');
+      out.set(day, {
+        cents: items.reduce((s, e) => s + e.movement!.amountCents, 0),
+        dica: `Compra no crédito em ${dayMonth(day)}: ${itens}. Não mexe no saldo deste dia, sai na fatura${inv ? ' que vence ' + dayMonth(inv.dueDate) : ''}.`,
+      });
+    }
+    return out;
+  }
+
   private sum(entries: Entry[]): Record<string, number> {
     const v: Record<string, number> = { entrada: 0, saida: 0, diario: 0, economia: 0, cartao: 0 };
     for (const e of entries) v[e.category] = (v[e.category] ?? 0) + e.signedCents;
@@ -719,17 +765,19 @@ export class SaldosPage {
     const month = this.selected();
     if (!month) return [];
     const byDay = this.byDay(month);
+    const creditos = this.creditoPorDia(month);
     const out: Row[] = [];
     for (let d = 1; d <= daysInMonth(month); d++) {
       const iso = `${month}-${String(d).padStart(2, '0')}`;
       const entries = byDay.get(iso) ?? [];
       const values = this.sum(entries);
-      const any = Object.values(values).some((v) => v !== 0);
+      const credito = creditos.get(iso);
+      const any = Object.values(values).some((v) => v !== 0) || !!credito;
       if (this.mode() === 'movimento' && !any && iso !== today) continue;
       out.push({
         key: iso, label: String(d), sub: iso === today ? 'hoje' : weekdayShort(iso), today: iso === today,
         weekend: isWeekend(iso), values, balance: balances.get(iso) ?? null, any, tom: this.tons().get(iso) ?? null,
-        notas: this.notas(entries),
+        notas: this.notas(entries), credito,
       });
     }
     return out;
