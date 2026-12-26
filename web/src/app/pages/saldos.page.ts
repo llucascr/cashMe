@@ -294,7 +294,7 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
                         (click)="abrirCelula(r.key, c.key, true)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6A1.5 1.5 0 0 1 13 11.5H7.2L4.3 13.8a.5.5 0 0 1-.8-.4v-1.9H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path class="linhas" d="M4.8 5.8h6.4M4.8 8.2h4.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
                     }
                     @if (c.key === 'cartao' && r.credito; as cr) {
-                      <button class="credito" [title]="cr.dica" [attr.aria-label]="cr.dica" (click)="edit(r.key, c.key)">
+                      <button class="credito" [title]="cr.dica" [attr.aria-label]="cr.dica" (click)="abrirCelula(r.key, 'cartao', false, creditoDoDia(r.key))">
                         <small>crédito</small>{{ money(-cr.cents) }}
                       </button>
                     }
@@ -712,11 +712,23 @@ export class SaldosPage {
    * Compras no cartão de cada dia do mês: aparecem na coluna do cartão só como aviso, no dia da compra.
    * Não entram no saldo nem nos totais (o saldo cai pela fatura). Parcelas depois da primeira ficam de fora.
    */
+  private ehCredito(e: Entry): boolean {
+    const m = e.movement;
+    return !!m?.cardId && m.kind === 'EXPENSE' && (m.installmentNumber ?? 1) <= 1;
+  }
+
+  /** Clique no aviso de crédito: abre o popup só com as compras no crédito do dia, para editar nome e valor. */
+  protected creditoDoDia(day: string): Entry[] { return this.creditoItems(day); }
+
+  /** Compras no crédito de um dia, para editar no popup da célula. */
+  private creditoItems(day: string): Entry[] {
+    return this.store.entries().filter((e) => e.date === day && this.ehCredito(e));
+  }
+
   private creditoPorDia(month: string): Map<string, Credito> {
     const grupos = new Map<string, Entry[]>();
     for (const e of this.store.entries()) {
-      const m = e.movement;
-      if (!m?.cardId || m.kind !== 'EXPENSE' || !e.date.startsWith(month) || (m.installmentNumber ?? 1) > 1) continue;
+      if (!e.date.startsWith(month) || !this.ehCredito(e)) continue;
       const list = grupos.get(e.date) ?? [];
       list.push(e);
       grupos.set(e.date, list);
@@ -853,8 +865,7 @@ export class SaldosPage {
   }
 
   /** Abre o popup da célula (como a tela do dia no iOS): todos os lançamentos dela, com descrição inteira e valor editáveis. */
-  abrirCelula(day: string, cat: Category, descricao = false) {
-    const items = this.cellItems(day, cat);
+  abrirCelula(day: string, cat: Category, descricao = false, items = this.cellItems(day, cat)) {
     if (!this.editaveis(items)) return;
     const col = COLS.find((c) => c.key === cat)!;
     const { m, d } = { m: Number(day.slice(5, 7)), d: Number(day.slice(8, 10)) };
@@ -1040,7 +1051,10 @@ export class SaldosPage {
 
   /** Lançamentos da célula que dá para editar (faturas não: abrem a fatura). */
   private cellItems(day: string, cat: Category): Entry[] {
-    return (this.byDay(day.slice(0, 7)).get(day) ?? []).filter((e) => e.category === cat);
+    const items = (this.byDay(day.slice(0, 7)).get(day) ?? []).filter((e) => e.category === cat);
+    // na coluna do cartão entram também as compras no crédito do dia, menos quando a célula tem fatura (ela abre a fatura)
+    if (cat !== 'cartao' || items.some((e) => e.invoice || e.movement?.paidInvoiceId)) return items;
+    return [...items, ...this.creditoItems(day)];
   }
 
   protected amount(e: Entry): string {
