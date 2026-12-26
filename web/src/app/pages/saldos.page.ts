@@ -34,7 +34,11 @@ interface Credito { cents: number; dica: string }
 
 /** Um lançamento no popup da célula; sem `entry` é um novo, a criar ao salvar. */
 /** `fatura` vale para compras no cartão novas; `retirada` para economias novas (da reserva para a conta). */
-interface ItemCelula { id: string; entry: Entry | null; valor: string; texto: string; apagado: boolean; fatura: boolean; retirada: boolean }
+interface ItemCelula {
+  id: string; entry: Entry | null; valor: string; texto: string; apagado: boolean; fatura: boolean; retirada: boolean;
+  /** compra no crédito: quando ela sai do saldo (ex.: "sai na fatura de 15/jan") */
+  credito?: string;
+}
 interface Celula {
   day: string; cat: Category; titulo: string; data: string; saldo: number | null; legenda: string; adicionar: string;
   cor: string; corSuave: string; simbolo: string; itens: ItemCelula[];
@@ -128,7 +132,7 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
                       <svg class="m-nota" viewBox="0 0 16 16" aria-label="tem descrição"><path d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6A1.5 1.5 0 0 1 13 11.5H7.2L4.3 13.8a.5.5 0 0 1-.8-.4v-1.9H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5Z"/><path d="M4.8 5.8h6.4M4.8 8.2h4.2"/></svg>
                     }
                     @if (c.key === 'cartao' && r.credito; as cr) {
-                      <span class="m-credito" [attr.aria-label]="cr.dica">crédito {{ money(-cr.cents) }}</span>
+                      <span class="m-credito" [attr.aria-label]="cr.dica"><svg class="ic-cartao" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 6.5h13" stroke="currentColor" stroke-width="1.6"/></svg> {{ money(-cr.cents) }}</span>
                     }
                     <span class="v" [class.zero]="!r.values[c.key]" [class.verde]="c.key === 'entrada' && r.values[c.key] > 0">{{ money(r.values[c.key] || 0) }}</span>
                   </button>
@@ -295,7 +299,7 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
                     }
                     @if (c.key === 'cartao' && r.credito; as cr) {
                       <button class="credito" [title]="cr.dica" [attr.aria-label]="cr.dica" (click)="abrirCelula(r.key, 'cartao', false, creditoDoDia(r.key))">
-                        <small>crédito</small>{{ money(-cr.cents) }}
+                        <svg class="ic-cartao" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 6.5h13" stroke="currentColor" stroke-width="1.6"/></svg>{{ money(-cr.cents) }}
                       </button>
                     }
                     @if (c.key === 'cartao' && r.credito && !r.values[c.key]) {
@@ -367,13 +371,19 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
           <div class="dia-legenda"><span>{{ d.legenda }}</span><span>{{ contaItens(d) }}</span></div>
           <div class="dia-lista">
             @for (it of d.itens; track it.id) {
-              <div class="dia-item" [class.apagado]="it.apagado" [class.novo]="!it.entry">
-                <span class="dia-icone" [style.color]="d.cor" [style.background]="d.corSuave">{{ d.simbolo }}</span>
+              <div class="dia-item" [class.apagado]="it.apagado" [class.novo]="!it.entry" [class.credito]="!!it.credito">
+                @if (it.credito) {
+                  <span class="dia-icone credito-icone" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16"><rect x="1.5" y="3.5" width="13" height="9" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 6.5h13" stroke="currentColor" stroke-width="1.6"/></svg></span>
+                } @else {
+                  <span class="dia-icone" [style.color]="d.cor" [style.background]="d.corSuave">{{ d.simbolo }}</span>
+                }
                 <div class="dia-textos">
                   <textarea class="dia-desc" rows="1" maxlength="200" [value]="it.texto" [disabled]="it.apagado"
                     [placeholder]="it.entry ? 'Adicionar descrição' : 'Descrição (opcional)'" [attr.aria-label]="'Descrição'"
                     (input)="it.texto = $any($event.target).value; ajustarAltura($any($event.target))" (keydown.enter)="enterCelula($event)"></textarea>
-                  @if (it.entry) {
+                  @if (it.credito) {
+                    <span class="credito-info"><b>crédito</b><small>{{ it.credito }} · {{ it.entry!.subtitle }}</small></span>
+                  } @else if (it.entry) {
                     <small>{{ it.entry.subtitle }}</small>
                   } @else if (d.cat === 'cartao') {
                     <span class="dia-fatura" role="group" aria-label="Jogar para o fechamento do cartão?">
@@ -484,11 +494,21 @@ const NOMES_PADRAO = new Set(['Entrada', 'Saída', 'Gasto do dia', 'Resgate', 'C
     .pop-botoes button:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
     .linha .col:has(.nota), .linha .col:has(.credito) { gap: 6px; }
     /* Compra no crédito no dia em que foi feita: só aviso, tracejado e apagado, porque o saldo só cai na fatura. */
-    .credito { flex: none; display: inline-flex; align-items: baseline; gap: 4px; height: 22px; padding: 0 7px; border: 1px dashed var(--borda);
-      border-radius: 6px; background: none; font-family: var(--num); font-size: 12px; font-weight: 500; color: var(--texto-suave); cursor: pointer; }
-    .credito small { font-family: var(--sans); font-size: 11px; color: var(--texto-apagado); }
-    .credito:hover, .credito:focus-visible { border-color: var(--cartao); color: var(--texto); outline: 0; }
-    .m-credito { font-family: var(--num); font-size: 11px; color: var(--texto-apagado); border: 1px dashed var(--borda); border-radius: 5px; padding: 1px 5px; margin-right: 6px; white-space: nowrap; }
+    /* Estilo do crédito: roxo do cartão, fundo suave e borda tracejada, para não confundir com um valor que já saiu do saldo. */
+    button.credito { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px;
+      border: 1px dashed color-mix(in srgb, var(--cartao) 55%, transparent); border-radius: 999px; background: var(--cartao-suave);
+      font-family: var(--num); font-size: 12px; font-weight: 600; color: var(--cartao); cursor: pointer; }
+    button.credito small { font-family: var(--sans); font-size: 11px; font-weight: 500; color: color-mix(in srgb, var(--cartao) 75%, transparent); }
+    button.credito .ic-cartao { flex: none; }
+    button.credito:hover, button.credito:focus-visible { border-style: solid; border-color: var(--cartao); outline: 0; }
+    .m-credito { display: inline-flex; align-items: center; gap: 4px; font-family: var(--num); font-size: 11px; font-weight: 600; color: var(--cartao);
+      background: var(--cartao-suave); border: 1px dashed color-mix(in srgb, var(--cartao) 55%, transparent); border-radius: 999px; padding: 1px 7px; margin-right: 6px; white-space: nowrap; }
+    .dia-item.credito { background: color-mix(in srgb, var(--cartao-suave) 60%, var(--superficie)); box-shadow: inset 3px 0 0 var(--cartao); }
+    .credito-icone { color: var(--cartao); background: var(--cartao-suave); border: 1px dashed color-mix(in srgb, var(--cartao) 55%, transparent); }
+    .credito-info { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .credito-info b { flex: none; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--cartao);
+      background: var(--cartao-suave); border-radius: 5px; padding: 2px 6px; }
+    .dia-item.credito .dia-valor { color: var(--cartao); }
     .nota { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--texto-apagado);
       display: inline-flex; align-items: center; justify-content: center; opacity: .55; }
     .nota svg { display: block; }
@@ -720,6 +740,12 @@ export class SaldosPage {
   /** Clique no aviso de crédito: abre o popup só com as compras no crédito do dia, para editar nome e valor. */
   protected creditoDoDia(day: string): Entry[] { return this.creditoItems(day); }
 
+  /** Quando uma compra no crédito sai do saldo: no vencimento da fatura dela. */
+  private quandoSai(e: Entry): string {
+    const inv = e.movement?.invoiceId ? this.store.invoiceById().get(e.movement.invoiceId) : undefined;
+    return inv ? `sai do saldo em ${dayMonth(inv.dueDate)}` : 'sai do saldo na fatura';
+  }
+
   /** Compras no crédito de um dia, para editar no popup da célula. */
   private creditoItems(day: string): Entry[] {
     return this.store.entries().filter((e) => e.date === day && this.ehCredito(e));
@@ -879,7 +905,10 @@ export class SaldosPage {
       legenda: `${PLURAL[cat]} deste dia`,
       adicionar: `Adicionar ${SINGULAR[cat]} neste dia`,
       cor: col.color, corSuave: col.color.replace(')', '-suave)'), simbolo: SIMBOLO[cat],
-      itens: items.map((entry) => ({ id: entry.key, entry, valor: this.amount(entry), texto: this.textoNota(entry), apagado: false, fatura: true, retirada: false })),
+      itens: items.map((entry) => ({
+        id: entry.key, entry, valor: this.amount(entry), texto: this.textoNota(entry), apagado: false, fatura: true, retirada: false,
+        credito: this.ehCredito(entry) ? this.quandoSai(entry) : undefined,
+      })),
     });
     setTimeout(() => {
       document.querySelectorAll<HTMLTextAreaElement>('textarea.dia-desc').forEach((t) => this.ajustarAltura(t));
