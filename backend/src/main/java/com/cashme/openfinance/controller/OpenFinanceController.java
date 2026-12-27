@@ -24,6 +24,7 @@ import com.cashme.openfinance.dtos.OpenFinanceDtos.ConnectionResponse;
 import com.cashme.openfinance.dtos.OpenFinanceDtos.LinkRequest;
 import com.cashme.openfinance.dtos.OpenFinanceDtos.RegisterConnectionRequest;
 import com.cashme.openfinance.service.ConnectionService;
+import com.cashme.openfinance.service.SyncService;
 import com.cashme.openfinance.service.LinkService;
 import com.cashme.security.CurrentUser;
 
@@ -38,10 +39,12 @@ public class OpenFinanceController {
 
     private final ConnectionService connections;
     private final LinkService links;
+    private final SyncService sync;
 
-    public OpenFinanceController(ConnectionService connections, LinkService links) {
+    public OpenFinanceController(ConnectionService connections, LinkService links, SyncService sync) {
         this.connections = connections;
         this.links = links;
+        this.sync = sync;
     }
 
     @PostMapping("/connect-token")
@@ -52,9 +55,9 @@ public class OpenFinanceController {
 
     @PostMapping("/connections")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Registra a conexão depois do onSuccess do Pluggy Connect; a data de corte é hoje")
+    @Operation(summary = "Registra a conexão (onSuccess do Pluggy Connect) e já traz as contas; corte hoje")
     public ConnectionResponse register(@Valid @RequestBody RegisterConnectionRequest req) {
-        return connections.register(CurrentUser.id(), req.itemId().trim());
+        return sync.registerAndSync(CurrentUser.id(), req.itemId().trim());
     }
 
     @GetMapping("/connections")

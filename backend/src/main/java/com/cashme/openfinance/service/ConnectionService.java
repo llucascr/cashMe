@@ -177,6 +177,12 @@ public class ConnectionService {
         return list.stream().map(BankTransactionResponse::of).toList();
     }
 
+    /** A conexão do usuário, com as contas. */
+    @Transactional(readOnly = true)
+    public ConnectionResponse get(UUID userId, UUID id) {
+        return toResponse(find(userId, id));
+    }
+
     public BankConnection find(UUID userId, UUID id) {
         return connections.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new NotFoundException("Conexão não encontrada"));

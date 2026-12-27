@@ -541,10 +541,16 @@ class OpenFinanceFlowTest {
         return id;
     }
 
-    /** Registra a conexão, põe a data de corte em 12/12 (os casos da seção 8.1) e só então sincroniza. */
+    /**
+     * Registra a conexão, põe a data de corte em 12/12 (os casos da seção 8.1) e só então sincroniza as transações. O
+     * registro já sincroniza (spec 004), então as transações ficam escondidas até a corte mudar.
+     */
     private String conectarComCorte(String itemId) throws Exception {
+        Map<String, List<PluggyTransaction>> guardadas = new java.util.LinkedHashMap<>(pluggy.transactions);
+        pluggy.transactions.clear();
         String id = registrar(itemId);
         cortarEm("2026-12-12");
+        pluggy.transactions.putAll(guardadas);
         sincronizar(itemId);
         return id;
     }

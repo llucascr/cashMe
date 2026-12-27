@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 
 import com.cashme.common.Money;
 import com.cashme.openfinance.domain.entity.BankTransaction;
@@ -22,9 +23,33 @@ public final class BankTransactionRules {
     private BankTransactionRules() {
     }
 
-    /** Dia da transação no fuso do usuário (RN-01). Ex.: 14/12 02:30 UTC em America/Sao_Paulo = 13/12. */
+    /**
+     * Dia da transação no fuso do usuário (RN-01). Ex.: 14/12 02:30 UTC em America/Sao_Paulo = 13/12. Exceção: meia-noite
+     * UTC em ponto é como a Pluggy entrega uma data sem hora (comum no Open Finance), e aí vale o dia como veio. Ex.:
+     * 16/12 00:00:00 UTC = 16/12, não 15/12.
+     */
     public static LocalDate localDate(Instant date, ZoneId zone) {
+        if (date.getEpochSecond() % 86_400 == 0 && date.getNano() == 0) {
+            return LocalDate.ofInstant(date, ZoneOffset.UTC);
+        }
         return date.atZone(zone).toLocalDate();
+    }
+
+    /**
+     * Por que a transação da Pluggy não pode ser gravada, ou {@code null} se pode: sem data, sem valor ou com mais de duas
+     * casas decimais (dinheiro não é arredondado).
+     */
+    public static String invalidReason(Instant date, BigDecimal amount) {
+        if (date == null) {
+            return "sem data";
+        }
+        if (amount == null) {
+            return "sem valor";
+        }
+        if (amount.stripTrailingZeros().scale() > Money.SCALE) {
+            return "valor com mais de " + Money.SCALE + " casas decimais";
+        }
+        return null;
     }
 
     /**
