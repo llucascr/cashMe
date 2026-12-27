@@ -66,7 +66,7 @@ export class AvatarMenu {
 
 /**
  * Barra de abas do app iOS (RootView.TabBar): Saldos, Lançamentos, o "+" de novo lançamento no centro,
- * Cartões e Economias. Os ícones são os da issue #14: traço quando normal, preenchido quando selecionado.
+ * Faturas e Economias. Os ícones são os da issue #14: traço quando normal, preenchido quando selecionado.
  */
 @Component({
   selector: 'app-tab-bar',
@@ -94,12 +94,12 @@ export class AvatarMenu {
         <span>Lançamentos</span>
       </a>
       <button class="mais" (click)="novo.emit()" aria-label="Novo lançamento">+</button>
-      <a routerLink="/cartoes" routerLinkActive="sel" #c="routerLinkActive" [attr.aria-current]="c.isActive ? 'page' : null">
+      <a routerLink="/faturas" routerLinkActive="sel" #c="routerLinkActive" [attr.aria-current]="c.isActive ? 'page' : null">
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect class="p" x="2.75" y="5.25" width="18.5" height="13.5" rx="2.75" />
-          <path class="c" d="M2.75 9.75h18.5M6.5 15h4" />
+          <path class="p" d="M5.5 3.5h13v17l-2.2-1.5-2.1 1.5-2.2-1.5-2.2 1.5-2.1-1.5-2.2 1.5z" />
+          <path class="c" d="M9 8.5h6M9 12.5h6" />
         </svg>
-        <span>Cartões</span>
+        <span>Faturas</span>
       </a>
       <a routerLink="/economias" routerLinkActive="sel" #e="routerLinkActive" [attr.aria-current]="e.isActive ? 'page' : null">
         <svg viewBox="0 0 24 24" aria-hidden="true">

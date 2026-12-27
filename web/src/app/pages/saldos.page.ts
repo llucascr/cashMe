@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Component, computed, effect, inject, signal } from '@angular/core';
+import { invoiceName } from '../bank';
 import { ApiService, errorMessage } from '../api.service';
 import {
   addMonths, compact, daysInMonth, firstDay, isWeekend, lastDay, longDate, money, monthShort, monthShortYear, monthTitle,
@@ -1050,7 +1051,7 @@ export class SaldosPage {
     const base = { amountCents: Math.abs(cents), occurredOn: day, tagIds: [] as string[] };
     return fechamento
       ? { ...base, kind: 'EXPENSE', cardId: card.id, description: description ?? 'Compra no cartão' }
-      : { ...base, kind: 'EXPENSE', accountId: card.paymentAccountId, chargedCardId: card.id, description: description ?? (/^cart[aã]o/i.test(card.name) ? `Compra no ${card.name}` : `Compra no cartão ${card.name}`) };
+      : { ...base, kind: 'EXPENSE', accountId: card.paymentAccountId, chargedCardId: card.id, description: description ?? (/^cart[aã]o/i.test(invoiceName(card)) ? `Compra no ${invoiceName(card)}` : `Compra no cartão ${invoiceName(card)}`) };
   }
 
   private nomePadrao(e: Entry): string {

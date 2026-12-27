@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
 import {
-  Account, AuthResponse, BankAccount, BankConnection, BankTransaction, Card, Invoice, Movement, MovementRequest,
+  Account, AuthResponse, BankAccount, BankConnection, BankTransaction, Card, CardRequest, Invoice, InvoiceMonth, Movement, MovementRequest,
   MonthSummary, PostingOutcome, Projection, Recurrence, Tag, Today,
 } from './models';
 
@@ -35,10 +35,18 @@ export class ApiService {
 
   // cartões e faturas
   cards() { return this.p(this.http.get<Card[]>('/api/cards')); }
-  saveCard(body: Partial<Card>, id?: string) {
+  saveCard(body: CardRequest, id?: string) {
     return this.p(id ? this.http.put<Card>(`/api/cards/${id}`, body) : this.http.post<Card>('/api/cards', body));
   }
   archiveCard(id: string) { return this.p(this.http.delete<void>(`/api/cards/${id}`)); }
+  /** Junta a fatura `id` à de destino, do mesmo banco. Não dá para desfazer. */
+  mergeCard(id: string, targetCardId: string) {
+    return this.p(this.http.post<Card>(`/api/cards/${id}/merge`, { targetCardId }));
+  }
+  /** Faturas que vencem no mês; sem mês, a API escolhe o da primeira fatura a pagar. */
+  invoiceMonth(month?: string) {
+    return this.p(this.http.get<InvoiceMonth>('/api/invoices/month', { params: month ? { month } : {} }));
+  }
   allInvoices() { return this.p(this.http.get<Invoice[]>('/api/invoices')); }
   invoices(cardId: string) { return this.p(this.http.get<Invoice[]>(`/api/cards/${cardId}/invoices`)); }
   invoiceMovements(id: string) { return this.p(this.http.get<Movement[]>(`/api/invoices/${id}/movements`)); }

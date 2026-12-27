@@ -1,5 +1,6 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { cardOptions } from '../bank';
 import { ApiService, errorMessage } from '../api.service';
 import { Account, Card, Frequency, FREQUENCY_LABEL, KIND_LABEL, MovementKind, Recurrence, Tag } from '../models';
 import { brl, dateBr, fromCents, toCents, todayIso } from '../money';
@@ -25,7 +26,7 @@ import { AvatarMenu, Viewport } from '../mobile';
         <label>{{ kind === 'TRANSFER' ? 'De' : 'Conta ou cartão' }}
           <select [(ngModel)]="source" name="source">
             @for (a of activeAccounts(); track a.id) { <option [value]="'a:' + a.id">{{ a.name }}</option> }
-            @if (kind === 'EXPENSE') { @for (c of cards(); track c.id) { <option [value]="'c:' + c.id">💳 {{ c.name }}</option> } }
+            @if (kind === 'EXPENSE') { @for (c of cardOptions(cards()); track c.value) { <option [value]="c.value">💳 {{ c.label }}</option> } }
           </select>
         </label>
         @if (kind === 'TRANSFER') {
@@ -79,6 +80,7 @@ import { AvatarMenu, Viewport } from '../mobile';
   `,
 })
 export class RecurrencesPage implements OnInit {
+  protected readonly cardOptions = cardOptions;
   protected readonly vp = inject(Viewport);
   private readonly api = inject(ApiService);
   protected readonly brl = brl;
@@ -122,13 +124,19 @@ export class RecurrencesPage implements OnInit {
     this.kind = r.kind;
     this.description = r.description;
     this.amount = fromCents(r.amountCents);
-    this.source = r.cardId ? 'c:' + r.cardId : 'a:' + r.accountId;
+    this.source = r.cardId ? this.cardSource(r) : 'a:' + r.accountId;
     this.destination = r.destinationAccountId ?? '';
     this.frequency = r.frequency;
     this.interval = r.intervalCount;
     this.startDate = r.startDate;
     this.endDate = r.endDate ?? '';
     this.tagIds = [...r.tagIds];
+  }
+
+  /** Assinatura sem cartão informado aparece no primeiro da fatura. */
+  private cardSource(r: Recurrence): string {
+    const number = r.cardNumberId ?? this.cards().find((c) => c.id === r.cardId)?.numbers[0]?.id ?? '';
+    return `c:${r.cardId}:${number}`;
   }
 
   reset() {
@@ -144,11 +152,11 @@ export class RecurrencesPage implements OnInit {
   }
 
   async save() {
-    const [type, id] = this.source.split(':');
+    const [type, id, numberId] = this.source.split(':');
     try {
       await this.api.saveRecurrence({
         kind: this.kind, description: this.description, amountCents: toCents(this.amount),
-        accountId: type === 'a' ? id : null, cardId: type === 'c' && this.kind === 'EXPENSE' ? id : null,
+        accountId: type === 'a' ? id : null, cardId: type === 'c' && this.kind === 'EXPENSE' ? id : null, cardNumberId: type === 'c' && numberId ? numberId : null,
         destinationAccountId: this.kind === 'TRANSFER' ? this.destination : null,
         frequency: this.frequency, intervalCount: this.interval, startDate: this.startDate,
         endDate: this.endDate || null, tagIds: this.tagIds,

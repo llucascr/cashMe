@@ -18,7 +18,17 @@ export interface Card {
   id: string; name: string; limitCents: number; availableLimitCents: number;
   closingDay: number; dueDay: number; paymentAccountId: string; archived: boolean;
   lastDigits: string | null; color: CardColor; virtual: boolean;
+  /** Banco da fatura; nulo nos cadastros antigos, até ser informado. */
+  bank: string | null;
+  /** Cartões que caem nesta fatura. */
+  numbers: CardNumber[];
 }
+
+export interface CardNumber { id: string; lastDigits: string; virtual: boolean; }
+
+export type CardRequest = Omit<Card, 'id' | 'availableLimitCents' | 'numbers'> & {
+  numbers: { id: string | null; lastDigits: string; virtual: boolean }[];
+};
 
 export type CardColor = 'VIOLET' | 'GREEN' | 'GRAPHITE';
 
@@ -26,6 +36,12 @@ export interface Invoice {
   id: string; cardId: string; referenceMonth: string; closingDate: string; dueDate: string;
   status: 'OPEN' | 'CLOSED' | 'PAID'; totalCents: number; paymentMovementId: string | null;
 }
+
+/** Subtotal de um cartão na fatura; sem cardNumberId são as compras sem cartão informado. */
+export interface NumberTotal { cardNumberId: string | null; lastDigits: string | null; totalCents: number; count: number; }
+export interface InvoiceDetail { invoice: Invoice; numbers: NumberTotal[]; movements: Movement[]; }
+/** Faturas que vencem no mês. */
+export interface InvoiceMonth { month: string; toPayCents: number; invoices: InvoiceDetail[]; }
 
 export interface Movement {
   id: string; kind: MovementKind; status: MovementStatus; amountCents: number; occurredOn: string;
@@ -35,6 +51,8 @@ export interface Movement {
   tagIds: string[];
   /** Compra no cartão cobrada no próprio dia, direto da conta (não entra na fatura). */
   chargedCardId?: string | null;
+  /** Cartão da compra, entre os da fatura. */
+  cardNumberId?: string | null;
 }
 
 export interface MovementRequest {
@@ -42,13 +60,15 @@ export interface MovementRequest {
   description?: string | null; accountId?: string | null; cardId?: string | null;
   destinationAccountId?: string | null; tagIds?: string[]; installments?: number | null;
   chargedCardId?: string | null;
+  /** Cartão da compra, entre os da fatura. */
+  cardNumberId?: string | null;
 }
 
 export interface Recurrence {
   id: string; kind: MovementKind; amountCents: number; description: string; accountId: string | null;
   cardId: string | null; destinationAccountId: string | null; frequency: Frequency; intervalCount: number;
   startDate: string; endDate: string | null; generatedUntil: string | null; active: boolean;
-  tagIds: string[]; nextOccurrence: string | null;
+  tagIds: string[]; nextOccurrence: string | null; cardNumberId?: string | null;
 }
 
 export interface Tag { id: string; name: string; color: string; }

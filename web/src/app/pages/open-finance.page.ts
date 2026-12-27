@@ -58,7 +58,7 @@ import { PluggyConnectService } from '../pluggy-connect.service';
                   @if (a.type === 'CREDIT') {
                     <select [ngModel]="a.linkedCardId ?? ''" (ngModelChange)="link(a, { cardId: $event || null })">
                       <option value="">Não lançar (sem ligação)</option>
-                      @for (k of cards(); track k.id) { <option [value]="k.id">{{ k.name }}</option> }
+                      @for (k of cards(); track k.id) { <option [value]="k.id">{{ k.bank || k.name }}</option> }
                     </select>
                   } @else {
                     <select [ngModel]="a.linkedAccountId ?? ''" (ngModelChange)="link(a, { accountId: $event || null })">
