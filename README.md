@@ -5,7 +5,7 @@ App de finanças pessoais que olha para frente: projeta o saldo dia a dia pelos 
 | Pasta | O que é |
 |---|---|
 | `backend/` | API em Spring Boot 4 (Java 21), PostgreSQL + Flyway, Spring Security com JWT, contrato OpenAPI. Todas as regras de cálculo ficam aqui. |
-| `web/` | Front Angular 22 com as telas do Figma (Saldos, Lançamentos, Cartões, Economias e Tags), usando a API de verdade. |
+| `web/` | Front Angular 22 com as telas do Figma (Saldos, Lançamentos, Faturas, Economias e Tags), usando a API de verdade. |
 | `ios/` | App SwiftUI **de teste** (iOS 17+), com cliente Swift gerado do OpenAPI e gráfico em Swift Charts. Veja `ios/README.md`. |
 
 ## Rodando local
@@ -87,6 +87,7 @@ Para testar as imagens localmente: `docker build -t cashme-api backend` e `docke
 
 - **Valores em reais** (`BigDecimal` com duas casas; `numeric(15,2)` no banco) e datas sem hora (`LocalDate`). O JSON da API continua em centavos inteiros (campos `...Cents`); a conversão fica só na borda. "Hoje" é calculado no fuso do usuário.
 - **Saldo(d)** = saldos iniciais das contas que não são reserva + entradas − saídas até `d`, previstas e realizadas. O saldo inicial vale no começo da data informada; lançamentos anteriores a ela não contam.
+- **Fatura por banco**: cada banco tem uma fatura só, e todos os cartões dele (físicos e virtuais) caem nela. Limite, fechamento, vencimento e conta de pagamento são da fatura; a compra pode guardar qual cartão foi usado. Cadastros antigos do mesmo banco são juntados pelo usuário na tela Faturas: o que não foi pago passa para a fatura que fica, e as já pagas não mudam. Não dá para desfazer.
 - **Cartão**: a compra não sai da conta na data. Ela entra na fatura (compra antes do dia de fechamento vai para a fatura do mês; no dia ou depois, para a do mês seguinte). A fatura não paga vira saída na conta de pagamento no vencimento. Pagar a fatura cria uma saída realizada e tira a fatura da projeção.
 - **Parcelas**: o total é dividido em N parcelas mensais; os centavos que sobram ficam na primeira.
 - **Recorrências** geram lançamentos previstos de verdade até o fim do 12º mês à frente. Uma rotina diária (03:15) estende o horizonte. Editar altera "esta e as próximas": os previstos de hoje em diante são regenerados; os passados e confirmados ficam.
@@ -101,7 +102,9 @@ Para testar as imagens localmente: `docker build -t cashme-api backend` e `docke
 | POST | `/api/auth/register`, `/login`, `/refresh`, `/logout` | Conta e tokens (access JWT de 15 min + refresh rotativo de 30 dias) |
 | GET/PUT | `/api/me` | Perfil e fuso horário |
 | CRUD | `/api/accounts` | Contas, com saldo de hoje |
-| CRUD | `/api/cards`, GET `/api/cards/{id}/invoices` | Cartões e faturas |
+| CRUD | `/api/cards`, GET `/api/cards/{id}/invoices` | Fatura de cada banco (com `bank` e a lista de cartões em `numbers`) e as faturas dela |
+| GET | `/api/invoices/month?month=AAAA-MM` | Faturas que vencem no mês, com as contas, o subtotal por cartão e o total a pagar (sem mês, abre no da primeira a pagar) |
+| POST | `/api/cards/{id}/merge` | Juntar esta fatura à de outro cadastro do mesmo banco |
 | POST/DELETE | `/api/invoices/{id}/payment` | Pagar / desfazer pagamento de fatura |
 | CRUD | `/api/movements`, GET `/api/movements/pending`, POST `/api/movements/{id}/confirm` | Lançamentos (com `installments` para parcelar) |
 | DELETE | `/api/installment-groups/{id}` | Apaga todas as parcelas de uma compra |

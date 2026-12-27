@@ -33,17 +33,17 @@ Não se aplica: nenhuma dependência nova.
 - [x] T012 [US-03] Junção numa transação — `src/main/java/com/cashme/card/service/CardMergeService.java`
 
 ## Fase 6 — US-04: Web e celular (P1)
-- [ ] T013 [US-04] Página Faturas — `../web/src/app/pages/faturas.page.ts`
-- [ ] T014 [US-04] Cadastro com banco, finais e junção — `../web/src/app/dialogs/simple-dialogs.ts`
-- [ ] T015 [US-04] Final ao lançar compra e assinatura — `../web/src/app/dialogs/`
+- [x] T013 [US-04] Página Faturas — `../web/src/app/pages/faturas.page.ts`
+- [x] T014 [US-04] Cadastro com banco, finais e junção — `../web/src/app/dialogs/simple-dialogs.ts`
+- [x] T015 [US-04] Final ao lançar compra e assinatura — `../web/src/app/dialogs/`
 
 ## Fase 7 — US-05: iOS (P2)
-- [ ] T016 [US-05] Aba Faturas — `../ios/CashMe/CashMe/Screens/FaturasView.swift`
+- [ ] T016 [US-05] Fora desta entrega, a pedido do Lucas em 27/12/2026: aba Faturas — `../ios/CashMe/CashMe/Screens/FaturasView.swift`
 
 ## Fase 8 — Acabamento
-- [ ] T017 Regras e endpoints — `../README.md`, `.specify/memory/business-rules.md`, `CLAUDE.md`
-- [ ] T018 Validação manual e critérios de aceite; Status "Implementada" — `specs/005-fatura-por-banco/spec.md`
-- [ ] T019 Rodar `mvn test` (não altera arquivos)
+- [x] T017 Regras e endpoints — `../README.md`, `.specify/memory/business-rules.md`, `CLAUDE.md`
+- [x] T018 Validação manual e critérios de aceite; Status "Implementada" — `specs/005-fatura-por-banco/spec.md`
+- [x] T019 Rodar `mvn test` (não altera arquivos)
 
 ## Rastreabilidade
 

@@ -9,8 +9,9 @@
 - **Conta:** onde o dinheiro está (corrente, carteira…). Tem um saldo inicial que vale a partir de uma data.
 - **Reserva (caixinha):** conta que fica fora do saldo projetado.
 - **Lançamento:** entrada, saída ou transferência numa data. É **previsto** (ainda vai acontecer) ou **realizado** (confirmado).
-- **Cartão:** tem dia de fechamento, dia de vencimento e conta de pagamento.
-- **Fatura:** soma das compras de um cartão numa competência; vira saída na conta de pagamento no vencimento.
+- **Fatura do banco:** uma por banco para cada usuário; tem limite, dia de fechamento, dia de vencimento e conta de pagamento. No código é o `credit_card`.
+- **Cartão:** físico ou virtual, identificado pelos 4 últimos números; cai na fatura do banco dele. Nas regras abaixo, fechamento, vencimento e fatura do cartão são os da fatura do banco.
+- **Fatura:** soma das compras de todos os cartões de um banco numa competência; vira saída na conta de pagamento no vencimento.
 - **Competência:** o mês (AAAA-MM) a que um valor pertence, como o mês de uma fatura.
 - **Parcelamento:** compra dividida em N parcelas mensais.
 - **Recorrência:** regra que gera lançamentos previstos todo mês.

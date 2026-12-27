@@ -1,7 +1,7 @@
 # Especificação: Fatura por banco
 
 **ID:** 005-fatura-por-banco
-**Status:** Aprovada
+**Status:** Implementada (web e celular)
 **Autor:** Claude, a pedido do Lucas
 **Criada em:** 2026-12-27
 **Última atualização:** 2026-12-27
@@ -64,7 +64,9 @@ Trocar a tela Cartões pela tela Faturas: uma fatura por banco, com o nome e o v
 3. **Dado** qualquer uma, **quando** toco em "Pagar fatura", **então** a fatura é paga; dá para desfazer.
 4. Continua possível criar e editar fatura, cartão e assinatura, e excluir uma conta da fatura, como hoje.
 
-### US-05 — Tela Faturas no iOS (P2)
+### US-05 — Tela Faturas no iOS (P2) — fora desta entrega
+Em 27/12/2026 o Lucas pediu para não atualizar o app iOS agora: ele continua com a tela Cartões (RNF-02).
+
 **Como** usuário do iPhone, **quero** o mesmo desenho do celular no app.
 
 1. **Dado** o app iOS, **quando** abro a aba Faturas, **então** ela segue o desenho do celular da US-04.
@@ -73,7 +75,7 @@ Trocar a tela Cartões pela tela Faturas: uma fatura por banco, com o nome e o v
 - **RF-01:** O sistema DEVE ter no máximo uma fatura ativa por banco para cada usuário, sem diferenciar maiúsculas, acentos e espaços nas pontas.
 - **RF-02:** Fechamento, vencimento, limite e conta de pagamento DEVEM ser da fatura do banco, e não de cada cartão (atende RN-03 e RN-04).
 - **RF-03:** Uma fatura DEVE aceitar vários cartões, cada um com final de 4 dígitos e a marca de virtual.
-- **RF-04:** Uma compra PODE indicar o cartão usado; sem ele, entra na fatura do mesmo jeito.
+- **RF-04:** Uma compra PODE indicar o cartão usado; sem ele, entra na fatura do mesmo jeito e, se a fatura só tem um cartão, fica nele.
 - **RF-05:** O sistema DEVE devolver, para um mês, as faturas que vencem nele, as contas de cada uma, o subtotal por cartão e o total a pagar.
 - **RF-06:** O sistema DEVE juntar dois cadastros do mesmo banco numa operação só: ou tudo muda, ou nada muda.
 - **RF-07:** Juntar NÃO DEVE alterar faturas pagas nem seus pagamentos.
