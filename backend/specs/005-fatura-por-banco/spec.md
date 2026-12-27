@@ -1,7 +1,7 @@
 # Especificação: Fatura por banco
 
 **ID:** 005-fatura-por-banco
-**Status:** Em revisão
+**Status:** Aprovada
 **Autor:** Claude, a pedido do Lucas
 **Criada em:** 2026-12-27
 **Última atualização:** 2026-12-27

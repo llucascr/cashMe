@@ -2,7 +2,7 @@
 
 **ID:** 005-fatura-por-banco
 **Spec:** [./spec.md](./spec.md)
-**Status:** Em revisão
+**Status:** Aprovado
 
 ---
 
@@ -77,6 +77,7 @@ Nenhuma.
 ```
 backend/src/main/java/com/cashme/card/
 ├── controller/CardController.java            (alterado)
+├── service/CardService.java, BankName.java   (novos)
 ├── service/CardMergeService.java             (novo)
 ├── service/InvoiceMonthService.java          (novo)
 ├── repository/CardNumberRepository.java      (novo)
@@ -118,7 +119,7 @@ ios/CashMe/CashMe/Screens/FaturasView.swift   (novo, no lugar de CartoesView.swi
 | Tabela | Mudança |
 |---|---|
 | `credit_card` | + `bank varchar(40)` nulo, + `bank_key` (banco normalizado); índice único em (`user_id`, `bank_key`) para os não arquivados |
-| `card_number` | nova: id, user_id, card_id, last_digits, virtual, created_at |
+| `card_number` | nova: id, user_id, card_id, position (ordem na tela), last_digits, virtual, created_at |
 | `movement`, `recurrence` | + `card_number_id`, vira nulo se o cartão for excluído |
 
 **Migração:** `V6__fatura_por_banco.sql` cria um `card_number` para cada cadastro com final e o liga às compras e assinaturas dele. Nenhum cadastro é juntado na migração, porque o banco ainda não é conhecido. Nenhum valor ou data muda.

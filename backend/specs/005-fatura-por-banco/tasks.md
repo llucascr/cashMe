@@ -1,0 +1,59 @@
+# Tarefas: Fatura por banco
+
+**ID:** 005-fatura-por-banco
+**Spec:** [./spec.md](./spec.md)
+**Plano:** [./plan.md](./plan.md)
+**Status:** Aprovado (o Lucas aprovou a spec e o plano e pediu o código em 27/12/2026)
+
+Caminhos relativos a `backend/`.
+
+## Fase 1 — Preparação
+Não se aplica: nenhuma dependência nova.
+
+## Fase 2 — Fundação
+- [ ] T001 Migração do banco e dos finais — `src/main/resources/db/migration/V6__fatura_por_banco.sql`
+- [ ] T002 Entidade e repositório dos finais — `src/main/java/com/cashme/card/domain/entity/CardNumber.java`, `src/main/java/com/cashme/card/repository/CardNumberRepository.java`
+
+## Fase 3 — US-01: Uma fatura por banco (P1)
+- [ ] T003 [US-01] Valores esperados — `specs/005-fatura-por-banco/plan.md` (8.1)
+- [ ] T004 [US-01] Testes, que falham antes do código — `src/test/java/com/cashme/InvoiceByBankFlowTest.java`, `src/test/java/com/cashme/card/service/BankNameTest.java`
+- [ ] T005 [US-01] Banco e finais no cadastro — `src/main/java/com/cashme/card/service/CardService.java`, `BankName.java`, `dtos/CardDtos.java`, `controller/CardController.java`
+- [ ] T006 [US-01] Final na compra e na assinatura — `src/main/java/com/cashme/movement/service/MovementService.java`, `src/main/java/com/cashme/recurrence/service/RecurrenceService.java` e DTOs
+
+**Checkpoint (MVP):** dois finais do mesmo banco caem na mesma fatura.
+
+## Fase 4 — US-02: Faturas do mês (P1)
+- [ ] T007 [US-02] Valores esperados — `specs/005-fatura-por-banco/plan.md` (8.1)
+- [ ] T008 [US-02] Testes — `src/test/java/com/cashme/InvoiceByBankFlowTest.java`
+- [ ] T009 [US-02] Tela do mês — `src/main/java/com/cashme/card/service/InvoiceMonthService.java`
+
+## Fase 5 — US-03: Juntar (P1)
+- [ ] T010 [US-03] Valores esperados — `specs/005-fatura-por-banco/plan.md` (8.1)
+- [ ] T011 [US-03] Testes — `src/test/java/com/cashme/InvoiceByBankFlowTest.java`
+- [ ] T012 [US-03] Junção numa transação — `src/main/java/com/cashme/card/service/CardMergeService.java`
+
+## Fase 6 — US-04: Web e celular (P1)
+- [ ] T013 [US-04] Página Faturas — `../web/src/app/pages/faturas.page.ts`
+- [ ] T014 [US-04] Cadastro com banco, finais e junção — `../web/src/app/dialogs/simple-dialogs.ts`
+- [ ] T015 [US-04] Final ao lançar compra e assinatura — `../web/src/app/dialogs/`
+
+## Fase 7 — US-05: iOS (P2)
+- [ ] T016 [US-05] Aba Faturas — `../ios/CashMe/CashMe/Screens/FaturasView.swift`
+
+## Fase 8 — Acabamento
+- [ ] T017 Regras e endpoints — `../README.md`, `.specify/memory/business-rules.md`, `CLAUDE.md`
+- [ ] T018 Validação manual e critérios de aceite; Status "Implementada" — `specs/005-fatura-por-banco/spec.md`
+- [ ] T019 Rodar `mvn test` (não altera arquivos)
+
+## Rastreabilidade
+
+| Requisito / história | Tarefas |
+|----------------------|---------|
+| RF-01, RF-02, RF-03, RF-09 | T001–T005 |
+| RF-04, RF-08 | T006, T015 |
+| RF-05 | T007–T009 |
+| RF-06, RF-07 | T010–T012 |
+| US-04 | T013–T015 |
+| US-05 | T016 |
+| RNF-01 | T004, T008, T011 |
+| RNF-02 | T005, T006, T019 |
