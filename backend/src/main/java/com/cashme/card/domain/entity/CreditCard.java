@@ -16,6 +16,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
+/** A fatura de um banco: limite, fechamento, vencimento e conta de pagamento valem para todos os cartões dela. */
 @Entity
 @Table(name = "credit_card")
 @Getter
@@ -28,6 +29,10 @@ public class CreditCard {
 
     private UUID userId;
     private String name;
+    /** Nome do banco; nulo nos cadastros antigos até o usuário informar. */
+    private String bank;
+    /** {@code bank} normalizado: só existe uma fatura ativa por banco (spec 005, RF-01). */
+    private String bankKey;
     @Column(precision = 15, scale = 2)
     private BigDecimal limitAmount;
     private short closingDay;
