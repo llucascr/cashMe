@@ -24,6 +24,7 @@ public final class MovementDtos {
     /**
      * Novo lançamento. Informe accountId ou cardId (só saídas). Transferência pede accountId e destinationAccountId.
      * Com installments &gt;= 2, amountCents é o total da compra e vira N parcelas mensais.
+     * cardNumberId diz qual cartão da fatura foi usado (opcional).
      * status vazio: DONE se a data já chegou, PLANNED se é futura.
      */
     public record MovementRequest(
@@ -37,7 +38,8 @@ public final class MovementDtos {
             UUID destinationAccountId,
             Set<UUID> tagIds,
             @Min(1) @Max(120) Integer installments,
-            UUID chargedCardId) {
+            UUID chargedCardId,
+            UUID cardNumberId) {
 
         /** Valor em reais (o contrato é em centavos). */
         public BigDecimal amount() {
@@ -45,7 +47,7 @@ public final class MovementDtos {
         }
     }
 
-    /** Alteração de um lançamento (uma parcela ou ocorrência só). */
+    /** Alteração de um lançamento (uma parcela ou ocorrência só). Sem cardNumberId, o cartão usado é mantido. */
     public record MovementUpdateRequest(
             @NotNull MovementStatus status,
             @Positive long amountCents,
@@ -55,7 +57,8 @@ public final class MovementDtos {
             UUID cardId,
             UUID destinationAccountId,
             Set<UUID> tagIds,
-            UUID chargedCardId) {
+            UUID chargedCardId,
+            UUID cardNumberId) {
 
         /** Valor em reais (o contrato é em centavos). */
         public BigDecimal amount() {
@@ -75,14 +78,16 @@ public final class MovementDtos {
     public record MovementResponse(UUID id, MovementKind kind, MovementStatus status, long amountCents,
             LocalDate occurredOn, String description, UUID accountId, UUID cardId, UUID invoiceId,
             UUID destinationAccountId, UUID paidInvoiceId, UUID recurrenceId, UUID installmentGroupId,
-            Short installmentNumber, Short installmentsCount, Set<UUID> tagIds, UUID chargedCardId) {
+            Short installmentNumber, Short installmentsCount, Set<UUID> tagIds, UUID chargedCardId,
+            UUID cardNumberId) {
 
         public static MovementResponse of(Movement m, Short installmentsCount) {
             return new MovementResponse(m.getId(), m.getKind(), m.getStatus(), Money.toCents(m.getAmount()),
                     m.getOccurredOn(),
                     m.getDescription(), m.getAccountId(), m.getCardId(), m.getInvoiceId(), m.getDestinationAccountId(),
                     m.getPaidInvoiceId(), m.getRecurrenceId(), m.getInstallmentGroupId(), m.getInstallmentNumber(),
-                    installmentsCount, Set.copyOf(m.getTagIds()), m.getChargedCardId());
+                    installmentsCount, Set.copyOf(m.getTagIds()), m.getChargedCardId(),
+                    m.getCardNumberId());
         }
     }
 }

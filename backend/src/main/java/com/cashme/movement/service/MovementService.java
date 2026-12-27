@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.cashme.account.service.AccountService;
 import com.cashme.card.domain.entity.CreditCard;
 import com.cashme.card.domain.enums.InvoiceStatus;
+import com.cashme.card.repository.CardNumberRepository;
 import com.cashme.card.repository.CreditCardRepository;
 import com.cashme.card.repository.InvoiceRepository;
 import com.cashme.card.service.InvoiceService;
@@ -46,18 +47,20 @@ public class MovementService {
     private final InstallmentGroupRepository groups;
     private final AccountService accounts;
     private final CreditCardRepository cards;
+    private final CardNumberRepository cardNumbers;
     private final InvoiceService invoiceService;
     private final InvoiceRepository invoices;
     private final TagService tags;
     private final UserService users;
 
     public MovementService(MovementRepository movements, InstallmentGroupRepository groups, AccountService accounts,
-            CreditCardRepository cards, InvoiceService invoiceService, InvoiceRepository invoices, TagService tags,
-            UserService users) {
+            CreditCardRepository cards, CardNumberRepository cardNumbers, InvoiceService invoiceService, InvoiceRepository invoices,
+            TagService tags, UserService users) {
         this.movements = movements;
         this.groups = groups;
         this.accounts = accounts;
         this.cards = cards;
+        this.cardNumbers = cardNumbers;
         this.invoiceService = invoiceService;
         this.invoices = invoices;
         this.tags = tags;
@@ -128,7 +131,7 @@ public class MovementService {
             m.setDescription(blankToNull(req.description()));
             m.setStatus(req.status() != null ? req.status() : defaultStatus(req.occurredOn(), today));
             m.setTagIds(tagIds);
-            applySource(userId, m, req.accountId(), req.cardId(), req.destinationAccountId());
+            applySource(userId, m, req.accountId(), req.cardId(), req.destinationAccountId(), req.cardNumberId());
             applyChargedCard(userId, m, req.chargedCardId());
             return toResponses(List.of(movements.save(m)));
         }
@@ -163,7 +166,7 @@ public class MovementService {
             m.setTagIds(new java.util.HashSet<>(tagIds));
             // no cartão a compra já aconteceu: todas as parcelas são realizadas e caem nas faturas seguintes
             m.setStatus(req.cardId() != null ? MovementStatus.DONE : defaultStatus(m.getOccurredOn(), today));
-            applySource(userId, m, req.accountId(), req.cardId(), null);
+            applySource(userId, m, req.accountId(), req.cardId(), null, req.cardNumberId());
             created.add(movements.save(m));
         }
         return toResponses(created);
@@ -180,7 +183,7 @@ public class MovementService {
         m.setOccurredOn(req.occurredOn());
         m.setDescription(blankToNull(req.description()));
         m.setTagIds(tags.validate(userId, req.tagIds()));
-        applySource(userId, m, req.accountId(), req.cardId(), req.destinationAccountId());
+        applySource(userId, m, req.accountId(), req.cardId(), req.destinationAccountId(), req.cardNumberId());
         applyChargedCard(userId, m, req.chargedCardId());
         return toResponses(List.of(movements.save(m))).getFirst();
     }
@@ -193,7 +196,7 @@ public class MovementService {
         }
         if (req != null && req.occurredOn() != null && !req.occurredOn().equals(m.getOccurredOn())) {
             m.setOccurredOn(req.occurredOn());
-            applySource(userId, m, m.getAccountId(), m.getCardId(), m.getDestinationAccountId());
+            applySource(userId, m, m.getAccountId(), m.getCardId(), m.getDestinationAccountId(), null);
         }
         m.setStatus(MovementStatus.DONE);
         return toResponses(List.of(m)).getFirst();
@@ -219,8 +222,15 @@ public class MovementService {
     /**
      * Valida e grava a origem do lançamento: conta, cartão (com a fatura certa para a data) ou transferência.
      * Usado também pela geração de recorrências. Sem data, só valida (não resolve a fatura).
+     * Sem {@code cardNumberId}, o final do cartão que já estava no lançamento é mantido se a fatura é a mesma.
      */
-    public void applySource(UUID userId, Movement m, UUID accountId, UUID cardId, UUID destinationAccountId) {
+    public void applySource(UUID userId, Movement m, UUID accountId, UUID cardId, UUID destinationAccountId,
+            UUID cardNumberId) {
+        UUID previousNumber = Objects.equals(m.getCardId(), cardId) ? m.getCardNumberId() : null;
+        m.setCardNumberId(null);
+        if (cardNumberId != null && cardId == null) {
+            throw new BusinessException("O final do cartão só vale para compra no cartão");
+        }
         m.setAccountId(null);
         m.setCardId(null);
         m.setInvoiceId(null);
@@ -253,6 +263,9 @@ public class MovementService {
                 throw new BusinessException("O cartão " + card.getName() + " está arquivado");
             }
             m.setCardId(card.getId());
+            m.setCardNumberId(cardNumberId == null ? previousNumber
+                    : cardNumbers.findByIdAndUserId(cardNumberId, userId).filter(n -> n.getCardId().equals(cardId))
+                            .orElseThrow(() -> new NotFoundException("Cartão não encontrado nesta fatura")).getId());
             if (m.getOccurredOn() != null) {
                 m.setInvoiceId(invoiceService.invoiceFor(card, m.getOccurredOn()).getId());
             }

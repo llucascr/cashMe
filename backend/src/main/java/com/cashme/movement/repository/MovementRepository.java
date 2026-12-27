@@ -19,6 +19,8 @@ public interface MovementRepository extends JpaRepository<Movement, UUID>, JpaSp
 
     List<Movement> findByInvoiceIdOrderByOccurredOnAsc(UUID invoiceId);
 
+    List<Movement> findByInvoiceIdInOrderByOccurredOnAscCreatedAtAsc(Collection<UUID> invoiceIds);
+
     Optional<Movement> findByPaidInvoiceId(UUID invoiceId);
 
     /** Pagamento de cada fatura paga numa consulta só: [paidInvoiceId, movementId]. */

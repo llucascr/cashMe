@@ -341,7 +341,7 @@ public class AutoPostingService {
 
         private UUID create(MovementKind kind, BankTransaction t, UUID accountId, UUID cardId, UUID destinationId) {
             MovementRequest req = new MovementRequest(kind, MovementStatus.DONE, Money.toCents(t.getAmount()),
-                    t.getOccurredOn(), t.getDescription(), accountId, cardId, destinationId, null, null, null);
+                    t.getOccurredOn(), t.getDescription(), accountId, cardId, destinationId, null, null, null, null);
             return movementService.create(userId, req).get(0).id();
         }
 

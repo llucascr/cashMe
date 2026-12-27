@@ -172,7 +172,7 @@ public class RecurrenceService {
         m.setTagIds(new HashSet<>(r.getTagIds()));
         try {
             movementService.applySource(r.getUserId(), m, r.getAccountId(), r.getCardId(),
-                    r.getDestinationAccountId());
+                    r.getDestinationAccountId(), r.getCardNumberId());
         } catch (BusinessException e) {
             // ex.: a ocorrência cairia numa fatura já paga ou a conta foi arquivada
             log.warn("Recorrência {}: ocorrência de {} ignorada: {}", r.getId(), date, e.getMessage());
@@ -197,9 +197,14 @@ public class RecurrenceService {
         // valida a origem com um lançamento de rascunho sem data, que nunca é salvo
         Movement probe = new Movement();
         probe.setKind(req.kind());
-        movementService.applySource(userId, probe, req.accountId(), req.cardId(), req.destinationAccountId());
+        // o cartão atual, para manter o final quando ele não vem no pedido
+        probe.setCardId(r.getCardId());
+        probe.setCardNumberId(r.getCardNumberId());
+        movementService.applySource(userId, probe, req.accountId(), req.cardId(), req.destinationAccountId(),
+                req.cardNumberId());
         r.setAccountId(probe.getAccountId());
         r.setCardId(probe.getCardId());
+        r.setCardNumberId(probe.getCardNumberId());
         r.setDestinationAccountId(probe.getDestinationAccountId());
     }
 
@@ -223,6 +228,6 @@ public class RecurrenceService {
         return new RecurrenceResponse(r.getId(), r.getKind(), Money.toCents(r.getAmount()), r.getDescription(),
                 r.getAccountId(), r.getCardId(), r.getDestinationAccountId(), r.getFrequency(), r.getIntervalCount(),
                 r.getStartDate(), r.getEndDate(), r.getGeneratedUntil(), r.isActive(), Set.copyOf(r.getTagIds()),
-                next);
+                next, r.getCardNumberId());
     }
 }

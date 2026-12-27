@@ -11,26 +11,26 @@ Caminhos relativos a `backend/`.
 Não se aplica: nenhuma dependência nova.
 
 ## Fase 2 — Fundação
-- [ ] T001 Migração do banco e dos finais — `src/main/resources/db/migration/V6__fatura_por_banco.sql`
-- [ ] T002 Entidade e repositório dos finais — `src/main/java/com/cashme/card/domain/entity/CardNumber.java`, `src/main/java/com/cashme/card/repository/CardNumberRepository.java`
+- [x] T001 Migração do banco e dos finais — `src/main/resources/db/migration/V6__fatura_por_banco.sql`
+- [x] T002 Entidade e repositório dos finais — `src/main/java/com/cashme/card/domain/entity/CardNumber.java`, `src/main/java/com/cashme/card/repository/CardNumberRepository.java`
 
 ## Fase 3 — US-01: Uma fatura por banco (P1)
-- [ ] T003 [US-01] Valores esperados — `specs/005-fatura-por-banco/plan.md` (8.1)
-- [ ] T004 [US-01] Testes, que falham antes do código — `src/test/java/com/cashme/InvoiceByBankFlowTest.java`, `src/test/java/com/cashme/card/service/BankNameTest.java`
-- [ ] T005 [US-01] Banco e finais no cadastro — `src/main/java/com/cashme/card/service/CardService.java`, `BankName.java`, `dtos/CardDtos.java`, `controller/CardController.java`
-- [ ] T006 [US-01] Final na compra e na assinatura — `src/main/java/com/cashme/movement/service/MovementService.java`, `src/main/java/com/cashme/recurrence/service/RecurrenceService.java` e DTOs
+- [x] T003 [US-01] Valores esperados — `specs/005-fatura-por-banco/plan.md` (8.1)
+- [x] T004 [US-01] Testes, que falham antes do código — `src/test/java/com/cashme/InvoiceByBankFlowTest.java`, `src/test/java/com/cashme/card/service/BankNameTest.java`
+- [x] T005 [US-01] Banco e finais no cadastro — `src/main/java/com/cashme/card/service/CardService.java`, `BankName.java`, `dtos/CardDtos.java`, `controller/CardController.java`
+- [x] T006 [US-01] Final na compra e na assinatura — `src/main/java/com/cashme/movement/service/MovementService.java`, `src/main/java/com/cashme/recurrence/service/RecurrenceService.java` e DTOs
 
 **Checkpoint (MVP):** dois finais do mesmo banco caem na mesma fatura.
 
 ## Fase 4 — US-02: Faturas do mês (P1)
-- [ ] T007 [US-02] Valores esperados — `specs/005-fatura-por-banco/plan.md` (8.1)
-- [ ] T008 [US-02] Testes — `src/test/java/com/cashme/InvoiceByBankFlowTest.java`
-- [ ] T009 [US-02] Tela do mês — `src/main/java/com/cashme/card/service/InvoiceMonthService.java`
+- [x] T007 [US-02] Valores esperados — `specs/005-fatura-por-banco/plan.md` (8.1)
+- [x] T008 [US-02] Testes — `src/test/java/com/cashme/InvoiceByBankFlowTest.java`
+- [x] T009 [US-02] Tela do mês — `src/main/java/com/cashme/card/service/InvoiceMonthService.java`
 
 ## Fase 5 — US-03: Juntar (P1)
-- [ ] T010 [US-03] Valores esperados — `specs/005-fatura-por-banco/plan.md` (8.1)
-- [ ] T011 [US-03] Testes — `src/test/java/com/cashme/InvoiceByBankFlowTest.java`
-- [ ] T012 [US-03] Junção numa transação — `src/main/java/com/cashme/card/service/CardMergeService.java`
+- [x] T010 [US-03] Valores esperados — `specs/005-fatura-por-banco/plan.md` (8.1)
+- [x] T011 [US-03] Testes — `src/test/java/com/cashme/InvoiceByBankFlowTest.java`
+- [x] T012 [US-03] Junção numa transação — `src/main/java/com/cashme/card/service/CardMergeService.java`
 
 ## Fase 6 — US-04: Web e celular (P1)
 - [ ] T013 [US-04] Página Faturas — `../web/src/app/pages/faturas.page.ts`
