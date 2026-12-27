@@ -136,6 +136,19 @@ class InvoiceByBankFlowTest {
     }
 
     @Test
+    void compraSemCartaoInformadoUsaOUnicoDaFatura() throws Exception {
+        String umSo = id(call(post("/api/cards"), corpo("Itaú", "Itaú", 3, 10, """
+                ,"numbers":[{"lastDigits":"7741","virtual":false}]""")));
+        String semCartao = """
+                {"kind":"EXPENSE","amountCents":1000,"occurredOn":"2026-12-10","description":"Café","cardId":"%s"}""";
+        call(post("/api/movements"), semCartao.formatted(umSo)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$[0].cardNumberId").value(final_(umSo, 0)));
+        // com dois cartões não dá para saber qual foi
+        call(post("/api/movements"), semCartao.formatted(nubankComDoisFinais())).andExpect(status().isCreated())
+                .andExpect(jsonPath("$[0].cardNumberId").isEmpty());
+    }
+
+    @Test
     void finalDeOutraFaturaERecusado() throws Exception {
         String nubank = nubankComDoisFinais();
         String itau = fatura("Itaú", 3, 10);

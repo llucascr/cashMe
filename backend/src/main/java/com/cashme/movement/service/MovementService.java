@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.cashme.account.service.AccountService;
+import com.cashme.card.domain.entity.CardNumber;
 import com.cashme.card.domain.entity.CreditCard;
 import com.cashme.card.domain.enums.InvoiceStatus;
 import com.cashme.card.repository.CardNumberRepository;
@@ -219,10 +220,16 @@ public class MovementService {
         groups.delete(group);
     }
 
+    private UUID onlyNumberOf(UUID cardId) {
+        List<CardNumber> list = cardNumbers.findByCardIdOrderByPositionAsc(cardId);
+        return list.size() == 1 ? list.getFirst().getId() : null;
+    }
+
     /**
      * Valida e grava a origem do lançamento: conta, cartão (com a fatura certa para a data) ou transferência.
      * Usado também pela geração de recorrências. Sem data, só valida (não resolve a fatura).
-     * Sem {@code cardNumberId}, o final do cartão que já estava no lançamento é mantido se a fatura é a mesma.
+     * Sem {@code cardNumberId}, o final do cartão que já estava no lançamento é mantido se a fatura é a mesma;
+     * senão, vale o único cartão da fatura, se ela só tem um.
      */
     public void applySource(UUID userId, Movement m, UUID accountId, UUID cardId, UUID destinationAccountId,
             UUID cardNumberId) {
@@ -263,7 +270,7 @@ public class MovementService {
                 throw new BusinessException("O cartão " + card.getName() + " está arquivado");
             }
             m.setCardId(card.getId());
-            m.setCardNumberId(cardNumberId == null ? previousNumber
+            m.setCardNumberId(cardNumberId == null ? previousNumber != null ? previousNumber : onlyNumberOf(cardId)
                     : cardNumbers.findByIdAndUserId(cardNumberId, userId).filter(n -> n.getCardId().equals(cardId))
                             .orElseThrow(() -> new NotFoundException("Cartão não encontrado nesta fatura")).getId());
             if (m.getOccurredOn() != null) {
