@@ -45,6 +45,11 @@ Não se aplica: nenhuma dependência nova.
 - [x] T018 Validação manual e critérios de aceite; Status "Implementada" — `specs/005-fatura-por-banco/spec.md`
 - [x] T019 Rodar `mvn test` (não altera arquivos)
 
+## Fase 9 — Ajuste pedido em 27/12/2026
+- [x] T020 Testes da junção automática e do banco pelo nome — `src/test/java/com/cashme/InvoiceByBankFlowTest.java`, `src/test/java/com/cashme/card/service/BankNameTest.java`
+- [x] T021 Junção dos cadastros antigos ao subir a API — `src/main/java/com/cashme/card/service/BankInvoiceOrganizer.java`
+- [x] T022 Filtro com todos os cartões da fatura — `../web/src/app/pages/faturas.page.ts`
+
 ## Rastreabilidade
 
 | Requisito / história | Tarefas |
@@ -52,6 +57,7 @@ Não se aplica: nenhuma dependência nova.
 | RF-01, RF-02, RF-03, RF-09 | T001–T005 |
 | RF-04, RF-08 | T006, T015 |
 | RF-05 | T007–T009 |
+| RF-09 | T020, T021 |
 | RF-06, RF-07 | T010–T012 |
 | US-04 | T013–T015 |
 | US-05 | T016 |

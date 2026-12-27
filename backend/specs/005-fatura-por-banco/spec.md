@@ -80,7 +80,7 @@ Em 27/12/2026 o Lucas pediu para não atualizar o app iOS agora: ele continua co
 - **RF-06:** O sistema DEVE juntar dois cadastros do mesmo banco numa operação só: ou tudo muda, ou nada muda.
 - **RF-07:** Juntar NÃO DEVE alterar faturas pagas nem seus pagamentos.
 - **RF-08:** Uma assinatura PODE indicar o cartão, e os lançamentos previstos dela DEVEM mostrar o mesmo final.
-- **RF-09:** Cadastros que já existem DEVEM continuar funcionando sem banco informado, e a tela DEVE pedir o banco.
+- **RF-09:** Ao subir, a API DEVE descobrir pelo nome do cartão o banco dos cadastros sem banco e juntar numa fatura só os do mesmo banco e mesmo vencimento, ficando com as datas e a conta do cartão físico e com o maior limite. O que não der para reconhecer ou juntar continua funcionando sem banco, e a tela DEVE pedir o banco. (Mudou em 27/12/2026: o Lucas pediu para não depender de um passo manual.)
 
 ## 6. Requisitos não funcionais
 - **RNF-01 (Segurança):** um usuário nunca vê, altera ou junta faturas de outro.
