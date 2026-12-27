@@ -63,6 +63,15 @@ public class BankTransaction {
     /** Data da compra original de uma parcela no cartão. */
     private LocalDate purchaseDate;
 
+    /** Fatura do banco em que a transação entrou, quando o banco já informou. */
+    private String pluggyBillId;
+    /** Mês previsto da fatura (AAAA-MM), inclusive para compras pendentes e parcelas futuras. */
+    private String billForecast;
+    /** Final do cartão usado na compra. */
+    private String cardEnding;
+    /** Pagamento de fatura visto do lado do cartão. */
+    private boolean billPayment;
+
     @CreationTimestamp
     @Column(updatable = false)
     private Instant createdAt;

@@ -16,3 +16,4 @@ cashme:
     # os testes chamam o processador direto
     process-delay: 3650d
     resync-interval: 3650d
+    first-resync: 3650d

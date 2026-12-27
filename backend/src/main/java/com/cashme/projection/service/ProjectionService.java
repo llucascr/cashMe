@@ -64,13 +64,12 @@ public class ProjectionService {
                 from movement m join contas c on c.id = m.destination_account_id
                 where m.kind = 'TRANSFER' and m.occurred_on >= c.initial_balance_date
                 union all
-                select i.due_date, -sum(m.amount)
+                select i.due_date, -greatest(ia.total, 0)
                 from invoice i
                 join credit_card cc on cc.id = i.card_id and cc.payment_account_id in (select id from contas)
-                join movement m on m.invoice_id = i.id
+                join invoice_amount ia on ia.invoice_id = i.id
                 where i.status <> 'PAID'
                   and not exists (select 1 from movement p where p.paid_invoice_id = i.id)
-                group by i.id, i.due_date
             )
             """;
 
@@ -173,7 +172,7 @@ public class ProjectionService {
                 select coalesce(sum(m.amount), 0)
                 from movement m left join account a on a.id = m.account_id
                 where m.user_id = :userId and m.kind = 'EXPENSE' and m.status = 'DONE' and m.occurred_on = :day
-                  and m.paid_invoice_id is null and m.recurrence_id is null
+                  and m.paid_invoice_id is null and m.recurrence_id is null and m.bank_state <> 'REMOVED'
                   and (m.installment_number is null or m.installment_number = 1)
                 """;
         BigDecimal spentToday = jdbc.queryForObject(
@@ -204,13 +203,12 @@ public class ProjectionService {
         MapSqlParameterSource p = new MapSqlParameterSource("userId", userId).addValue("from", Date.valueOf(today))
                 .addValue("until", Date.valueOf(until));
         jdbc.query("""
-                select i.id, i.due_date, cc.name, i.reference_month, coalesce(sum(m.amount), 0) as total
+                select i.id, i.due_date, cc.name, i.reference_month, ia.total
                 from invoice i
                 join credit_card cc on cc.id = i.card_id
-                left join movement m on m.invoice_id = i.id
+                join invoice_amount ia on ia.invoice_id = i.id
                 where cc.user_id = :userId and i.status <> 'PAID' and i.due_date between :from and :until
-                group by i.id, i.due_date, cc.name, i.reference_month
-                having coalesce(sum(m.amount), 0) > 0
+                  and ia.total > 0
                 """, p, rs -> {
                     items.add(new UpcomingItem(rs.getDate("due_date").toLocalDate(), "INVOICE",
                             "Fatura " + rs.getString("name") + " "
@@ -233,8 +231,11 @@ public class ProjectionService {
                     where m.user_id = :userId and m.occurred_on between :from and :to
                 ),
                 gastos as (
-                    select m.* from mov m left join account a on a.id = m.account_id
-                    where m.kind = 'EXPENSE' and m.paid_invoice_id is null
+                    -- o estorno no cartão abate o gasto, e o que o banco retirou não conta
+                    select m.id, case m.kind when 'INCOME' then -m.amount else m.amount end as amount
+                    from mov m left join account a on a.id = m.account_id
+                    where (m.kind = 'EXPENSE' or m.kind = 'INCOME' and m.card_id is not null)
+                      and m.paid_invoice_id is null and m.bank_state <> 'REMOVED'
                       and (m.card_id is not null or a.type <> 'RESERVE')
                 )
                 """;

@@ -21,6 +21,8 @@ public interface MovementRepository extends JpaRepository<Movement, UUID>, JpaSp
 
     List<Movement> findByInvoiceIdInOrderByOccurredOnAscCreatedAtAsc(Collection<UUID> invoiceIds);
 
+    List<Movement> findByUserIdAndCardId(UUID userId, UUID cardId);
+
     Optional<Movement> findByPaidInvoiceId(UUID invoiceId);
 
     /** Pagamento de cada fatura paga numa consulta só: [paidInvoiceId, movementId]. */
@@ -89,8 +91,4 @@ public interface MovementRepository extends JpaRepository<Movement, UUID>, JpaSp
             """)
     List<Movement> findTransferCandidates(UUID userId, UUID fromAccountId, UUID toAccountId, BigDecimal amount,
             LocalDate from, LocalDate to);
-
-    /** Compras do cartão numa fatura com o valor exato (RF-11). */
-    @Query("select m from Movement m where m.userId = ?1 and m.cardId = ?2 and m.invoiceId = ?3 and m.amount = ?4")
-    List<Movement> findCardCandidates(UUID userId, UUID cardId, UUID invoiceId, BigDecimal amount);
 }

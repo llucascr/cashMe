@@ -75,12 +75,15 @@ const NO_NUMBER = 'sem';
                 <ng-container [ngTemplateOutlet]="noBank" [ngTemplateOutletContext]="{ $implicit: b }" />
                 <ng-container [ngTemplateOutlet]="filter" [ngTemplateOutletContext]="{ $implicit: b }" />
                 @for (m of rows(); track m.id) {
-                  <button class="conta" (click)="open(m)">
+                  <button class="conta" [class.fora]="m.outsideBank" (click)="open(m)">
                     <span class="icone sans {{ icon(m).css }}">{{ icon(m).sign }}</span>
-                    <span class="txt"><b>{{ title(m) }}</b><small>{{ day(m.occurredOn) }} · {{ kind(m, true) }}{{ digits(b, m, '••', ' · ') }}</small></span>
-                    <span class="v">{{ money(m.amountCents) }}</span>
+                    <span class="txt"><b>{{ title(m) }}</b><small>{{ day(m.occurredOn) }} · {{ kind(m, true) }}{{ digits(b, m, '••', ' · ') }}{{ m.outsideBank ? ' · ' + outside : '' }}</small></span>
+                    <span class="v">{{ money(signed(m)) }}</span>
                   </button>
                 } @empty { <div class="vazio-lista">{{ number() === all ? 'Nenhuma conta nesta fatura' : 'Nenhuma compra deste cartão nesta fatura' }}</div> }
+                @if (adjustment(); as cents) {
+                  <div class="conta"><span class="txt"><b>Ajuste do banco</b><small>encargos ou saldo anterior</small></span><span class="v">{{ money(cents) }}</span></div>
+                }
                 @if (rows().length) {
                   <div class="soma"><span>Total · {{ count(total().count) }}</span><span>{{ money(total().cents) }}</span></div>
                 }
@@ -127,16 +130,19 @@ const NO_NUMBER = 'sem';
                 <ng-container [ngTemplateOutlet]="filter" [ngTemplateOutletContext]="{ $implicit: b }" />
                 <div class="linha titulos"><span>Data</span><span>Conta</span><span>Cartão</span><span class="v">Valor</span></div>
                 @for (m of rows(); track m.id) {
-                  <button class="linha" (click)="open(m)" [attr.aria-label]="'Abrir ' + title(m)">
+                  <button class="linha" [class.fora]="m.outsideBank" (click)="open(m)" [attr.aria-label]="'Abrir ' + title(m)">
                     <span class="suave">{{ day(m.occurredOn) }}</span>
                     <span class="nome-conta">
                       <span class="icone sans {{ icon(m).css }}">{{ icon(m).sign }}</span>
-                      <span class="txt"><b>{{ title(m) }}</b><small>{{ kind(m) }}</small></span>
+                      <span class="txt"><b>{{ title(m) }}</b><small>{{ kind(m) }}{{ m.outsideBank ? ' · ' + outside : '' }}</small></span>
                     </span>
                     <span class="suave">{{ digits(b, m, '••••') || '—' }}</span>
-                    <span class="v">{{ money(m.amountCents) }}</span>
+                    <span class="v">{{ money(signed(m)) }}</span>
                   </button>
                 } @empty { <div class="vazio-lista">{{ number() === all ? 'Nenhuma conta deste banco vence em ' + monthOnly() : 'Nenhuma compra deste cartão nesta fatura' }}</div> }
+                @if (adjustment(); as cents) {
+                  <div class="linha"><span></span><span class="txt"><b>Ajuste do banco</b><small>encargos ou saldo anterior</small></span><span></span><span class="v">{{ money(cents) }}</span></div>
+                }
                 @if (rows().length) {
                   <div class="linha soma"><span>Total</span><span>{{ count(total().count) }}</span><span></span><span class="v">{{ money(total().cents) }}</span></div>
                 }
@@ -218,6 +224,7 @@ const NO_NUMBER = 'sem';
     button.linha:hover, .conta:hover { background: var(--superficie-sutil); }
     .nome-conta { display: flex; align-items: center; gap: 12px; min-width: 0; padding-right: 16px; }
     .v { text-align: right; font-weight: 600; white-space: nowrap; }
+    .fora .v, .fora b { color: var(--texto-suave); font-weight: 400; }
     .titulos { font-size: 12px; font-weight: 500; color: var(--texto-suave); background: var(--superficie-sutil); }
     .titulos .v { font-weight: 500; }
     .soma { font-weight: 600; background: var(--superficie-sutil); padding-top: 14px; padding-bottom: 14px; }
@@ -270,6 +277,7 @@ export class FaturasPage {
   private requests = 0;
 
   protected readonly all = ALL;
+  protected readonly outside = 'fora do banco, não soma';
   protected readonly money = money;
   protected readonly day = dayMonthSpace;
 
@@ -314,15 +322,20 @@ export class FaturasPage {
 
   protected readonly rows = computed(() => {
     const n = this.number();
-    return (this.current()?.movements ?? []).filter((m) => n === ALL || this.numberKey(m.cardNumberId) === n);
+    const list = (this.current()?.movements ?? []).filter((m) => n === ALL || this.numberKey(m.cardNumberId) === n);
+    // o que não soma fica no fim
+    return [...list.filter((m) => !m.outsideBank), ...list.filter((m) => m.outsideBank)];
   });
 
   /** Total e quantidade do que está na lista, como vieram da API (a fatura toda ou só um cartão). */
   protected readonly total = computed(() => {
     const b = this.current();
     const n = b?.numbers.find((x) => this.numberKey(x.cardNumberId) === this.number());
-    return n ? { cents: n.totalCents, count: n.count } : { cents: b?.invoice?.totalCents ?? 0, count: b?.movements.length ?? 0 };
+    return n ? { cents: n.totalCents, count: n.count } : { cents: b?.invoice?.totalCents ?? 0, count: counted(b) };
   });
+
+  /** O que o total do banco tem a mais que as contas; só aparece com a fatura inteira na lista. */
+  protected readonly adjustment = computed(() => this.number() === ALL ? this.current()?.invoice?.bankAdjustmentCents ?? 0 : 0);
 
   protected numberKey(id: string | null | undefined): string { return id ?? NO_NUMBER; }
 
@@ -378,13 +391,20 @@ export class FaturasPage {
     else this.dialogs.editMovement(m);
   }
 
-  protected title(m: Movement): string { return (m.description || 'Compra').replace(/\s*\(\d+\/\d+\)$/, ''); }
+  protected title(m: Movement): string {
+    const text = m.description || 'Compra';
+    // sem o número da parcela no lançamento, o "(3/10)" da descrição é o único lugar que o mostra
+    return m.installmentNumber ? text.replace(/\s*\(\d+\/\d+\)$/, '') : text;
+  }
+  protected signed(m: Movement): number { return m.kind === 'INCOME' ? -m.amountCents : m.amountCents; }
   protected kind(m: Movement, short = false): string {
     if (m.installmentNumber) return `parcela ${m.installmentNumber}${short ? '/' : ' de '}${m.installmentsCount}`;
+    if (m.kind === 'INCOME') return 'estorno';
     return m.recurrenceId ? 'assinatura' : 'compra';
   }
   protected icon(m: Movement): { css: string; sign: string } {
     if (m.installmentNumber) return { css: 'diario', sign: '÷' };
+    if (m.kind === 'INCOME') return { css: 'entrada', sign: '+' };
     return m.recurrenceId ? { css: 'cartao', sign: '↻' } : { css: 'saida', sign: '−' };
   }
   protected digits(b: BankInvoice, m: Movement, dots: string, before = ''): string {
@@ -393,7 +413,7 @@ export class FaturasPage {
   }
   protected count(n: number): string { return `${n} ${n === 1 ? 'conta' : 'contas'}`; }
   protected due(b: BankInvoice): string { return b.invoice ? 'vence ' + dayMonthSpace(b.invoice.dueDate) : 'nenhuma conta no mês'; }
-  protected summary(b: BankInvoice): string { return this.due(b) + (b.invoice ? ' · ' + this.count(b.movements.length) : ''); }
+  protected summary(b: BankInvoice): string { return this.due(b) + (b.invoice ? ' · ' + this.count(counted(b)) : ''); }
   protected status(i: Invoice): string { return i.status === 'PAID' ? 'Paga' : i.status === 'CLOSED' ? 'Fechada' : 'Aberta'; }
   protected closing(i: Invoice): string {
     return `${i.closingDate < this.store.todayIso() ? 'fechou' : 'fecha'} ${dayMonthSpace(i.closingDate)}`;
@@ -409,6 +429,9 @@ export class FaturasPage {
     return c.limitCents ? Math.max(0, Math.min(100, 100 - (c.availableLimitCents / c.limitCents) * 100)) : 0;
   }
 }
+
+/** Quantas contas somam no total. */
+function counted(b: BankInvoice | undefined): number { return b?.movements.filter((m) => !m.outsideBank).length ?? 0; }
 
 /** Todos os cartões da fatura, mesmo sem compra no mês, e por último as compras sem cartão informado. */
 function allNumbers(card: Card, { numbers, movements }: Pick<BankInvoice, 'numbers' | 'movements'>): NumberTotal[] {

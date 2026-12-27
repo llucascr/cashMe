@@ -68,29 +68,26 @@ public final class BankTransactionRules {
         return pluggyAmount.abs().setScale(Money.SCALE, RoundingMode.UNNECESSARY);
     }
 
-    /**
-     * Por que a transação não pode virar lançamento agora, ou {@code null} se pode. Na ordem: anterior à data de corte
-     * (inclusive parcela de compra feita antes do corte), pendente no banco, conta do banco sem ligação usável e, no
-     * cartão, pagamento ({@code equalsAnInvoiceTotal}) ou estorno.
-     */
-    public static PostingOutcome eligibility(BankTransaction t, BankAccountType type, LocalDate cutoff,
-            boolean linkUsable, boolean equalsAnInvoiceTotal) {
-        if (t.getOccurredOn().isBefore(cutoff)) {
-            return PostingOutcome.BEFORE_CUTOFF;
+    /** Valor em reais: o convertido, se a compra foi em outra moeda. A conversão pode vir com mais casas e é arredondada. */
+    public static BigDecimal inAccountCurrency(BigDecimal amount, BigDecimal converted) {
+        if (amount == null || converted == null || converted.signum() == 0) {
+            return amount;
         }
-        boolean laterInstallment = t.getInstallmentNumber() != null && t.getInstallmentNumber() > 1;
-        if (laterInstallment && t.getPurchaseDate() != null && t.getPurchaseDate().isBefore(cutoff)) {
+        BigDecimal value = converted.abs().setScale(Money.SCALE, RoundingMode.HALF_EVEN);
+        return amount.signum() < 0 ? value.negate() : value;
+    }
+
+    /**
+     * Por que a transação de uma conta não pode virar lançamento agora, ou {@code null} se pode. Na ordem: anterior à
+     * data de corte, pendente no banco e conta do banco sem ligação usável. No cartão vale a fatura do banco inteira.
+     */
+    public static PostingOutcome eligibility(BankTransaction t, LocalDate cutoff, boolean linkUsable) {
+        if (t.getOccurredOn().isBefore(cutoff)) {
             return PostingOutcome.BEFORE_CUTOFF;
         }
         if (t.getBankStatus() == BankTxBankStatus.PENDING) {
             return PostingOutcome.WAITING_BANK;
         }
-        if (!linkUsable) {
-            return PostingOutcome.WAITING_LINK;
-        }
-        if (type == BankAccountType.CREDIT && t.getDirection() == BankTxDirection.CREDIT) {
-            return equalsAnInvoiceTotal ? PostingOutcome.NOT_POSTABLE : PostingOutcome.NEEDS_ATTENTION;
-        }
-        return null;
+        return linkUsable ? null : PostingOutcome.WAITING_LINK;
     }
 }

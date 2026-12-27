@@ -1,10 +1,15 @@
 package com.cashme.openfinance.service;
 
 import java.math.RoundingMode;
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,7 +20,15 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.cashme.common.Money;
+import com.cashme.card.repository.CreditCardRepository;
+import com.cashme.card.service.BankName;
 import com.cashme.openfinance.client.PluggyClient;
+import com.cashme.openfinance.client.PluggyClient.CreditData;
+import com.cashme.openfinance.client.PluggyClient.PluggyBill;
+import com.cashme.openfinance.client.PluggyClient.PluggyException;
+import com.cashme.openfinance.domain.entity.BankBill;
+import com.cashme.openfinance.domain.enums.BankTxDirection;
+import com.cashme.openfinance.repository.BankBillRepository;
 import com.cashme.openfinance.client.PluggyClient.CreditCardMetadata;
 import com.cashme.openfinance.client.PluggyClient.PluggyAccount;
 import com.cashme.openfinance.client.PluggyClient.PluggyItem;
@@ -52,11 +65,18 @@ public class SyncService {
     private final UserService users;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final BankInvoiceService bankInvoices;
+    private final BankBillRepository bankBills;
+    private final CreditCardRepository cards;
 
     public SyncService(PluggyClient pluggy, BankConnectionRepository connections, BankAccountRepository bankAccounts,
             BankTransactionRepository bankTransactions, ConnectionService connectionService,
             AutoPostingService autoPosting, AppUserRepository appUsers, UserService users, Clock clock,
-            PlatformTransactionManager txManager) {
+            PlatformTransactionManager txManager, BankInvoiceService bankInvoices,
+            BankBillRepository bankBills, CreditCardRepository cards) {
+        this.bankInvoices = bankInvoices;
+        this.bankBills = bankBills;
+        this.cards = cards;
         this.pluggy = pluggy;
         this.connections = connections;
         this.bankAccounts = bankAccounts;
@@ -95,9 +115,9 @@ public class SyncService {
 
     /**
      * Rotina de reserva: relê todas as conexões de tempos em tempos, para que um aviso perdido da Pluggy não deixe
-     * compras de fora. Só lê o que a Pluggy já tem; buscar de novo no banco é a atualização automática da Pluggy.
+     * compras de fora, e logo depois de a API subir, para uma regra nova valer sem esperar. Só lê o que a Pluggy já tem; buscar de novo no banco é a atualização automática da Pluggy.
      */
-    @Scheduled(initialDelayString = "${cashme.pluggy.resync-interval:6h}",
+    @Scheduled(initialDelayString = "${cashme.pluggy.first-resync:1m}",
             fixedDelayString = "${cashme.pluggy.resync-interval:6h}")
     public void resyncAll() {
         int ok = 0;
@@ -125,8 +145,13 @@ public class SyncService {
                 continue;
             }
             BankAccount a = upsertAccount(c, pa, type);
-            for (PluggyTransaction pt : pluggy.listTransactions(pa.id())) {
-                String invalid = BankTransactionRules.invalidReason(pt.date(), pt.amount());
+            if (type == BankAccountType.CREDIT) {
+                linkToSameBank(c, a);
+                readBills(a);
+            }
+            List<PluggyTransaction> list = pluggy.listTransactions(pa.id());
+            for (PluggyTransaction pt : list) {
+                String invalid = BankTransactionRules.invalidReason(pt.date(), amountOf(pt));
                 if (invalid != null) {
                     // uma transação fora do padrão não pode impedir as outras de entrar; volta a ser lida a cada
                     // sincronização, caso a Pluggy a corrija
@@ -134,6 +159,9 @@ public class SyncService {
                     continue;
                 }
                 upsertTransaction(a, pt, zone);
+            }
+            if (type == BankAccountType.CREDIT) {
+                forgetMissing(a, list);
             }
         }
         c.setLastSyncedAt(clock.instant());
@@ -154,17 +182,26 @@ public class SyncService {
     /** O item foi apagado na Pluggy: apaga a conexão com as contas e transações (os lançamentos ficam). */
     @Transactional
     public void deleteItem(String itemId) {
-        connections.findByPluggyItemId(itemId).ifPresent(connections::delete);
+        connections.findByPluggyItemId(itemId).ifPresent(c -> {
+            connections.delete(c);
+            connections.flush();
+            bankInvoices.sync(c.getUserId());
+        });
     }
 
-    /** O banco removeu transações: some só o que ainda não virou ou não foi reconhecido como lançamento. */
+    /**
+     * O banco removeu transações. Na conta, some só o que ainda não virou ou não foi reconhecido como lançamento; no
+     * cartão, a compra sai do total da fatura.
+     */
     @Transactional
     public void removeTransactions(List<String> pluggyTransactionIds) {
         if (pluggyTransactionIds == null || pluggyTransactionIds.isEmpty()) {
             return;
         }
         for (BankTransaction t : bankTransactions.findByPluggyTransactionIdIn(pluggyTransactionIds)) {
-            if (t.getOutcome() != PostingOutcome.POSTED && t.getOutcome() != PostingOutcome.MATCHED) {
+            if (bankAccounts.findById(t.getBankAccountId()).orElseThrow().getType() == BankAccountType.CREDIT) {
+                bankInvoices.remove(t);
+            } else if (t.getOutcome() != PostingOutcome.POSTED && t.getOutcome() != PostingOutcome.MATCHED) {
                 bankTransactions.delete(t);
             }
         }
@@ -175,7 +212,7 @@ public class SyncService {
      * guarda no item (RF-03).
      */
     private BankConnection connectionFor(PluggyItem item) {
-        return connections.findByPluggyItemId(item.id()).orElseGet(() -> {
+        return connections.lockByPluggyItemId(item.id()).orElseGet(() -> {
             UUID userId = parseUser(item.clientUserId());
             if (userId == null || !appUsers.existsById(userId)) {
                 throw new IllegalStateException("Item da Pluggy sem usuário conhecido do CashMe");
@@ -200,13 +237,82 @@ public class SyncService {
         // saldo só informativo (não entra em conta nenhuma); um valor com mais casas não deve travar a sincronização
         a.setBalance(pa.balance() == null ? null : pa.balance().setScale(Money.SCALE, RoundingMode.HALF_EVEN));
         a.setCurrencyCode(cut(pa.currencyCode(), 3));
+        if (pa.creditData() != null) {
+            CreditData credit = pa.creditData();
+            a.setCreditLimit(cents(credit.creditLimit()));
+            a.setAvailableLimit(cents(credit.availableCreditLimit()));
+            a.setCloseDate(BankInvoiceRules.day(credit.balanceCloseDate()));
+            a.setDueDate(BankInvoiceRules.day(credit.balanceDueDate()));
+        }
         return bankAccounts.saveAndFlush(a);
+    }
+
+    /** Liga o cartão do banco à fatura do mesmo banco, se o usuário ainda não escolheu a ligação. */
+    private void linkToSameBank(BankConnection c, BankAccount a) {
+        if (a.isLinkDecided() || a.getLinkedCardId() != null) {
+            return;
+        }
+        String known = BankName.inCardName(c.getConnectorName());
+        String key = BankName.key(known != null ? known : c.getConnectorName());
+        if (key != null) {
+            cards.findByUserIdAndBankKeyAndArchivedFalse(c.getUserId(), key)
+                    .ifPresent(card -> a.setLinkedCardId(card.getId()));
+        }
+    }
+
+    /** Lê as faturas do banco. Nem todo banco as informa: sem elas, a fatura é a soma das compras. */
+    private void readBills(BankAccount a) {
+        List<PluggyBill> list;
+        try {
+            list = pluggy.listBills(a.getPluggyAccountId());
+        } catch (PluggyException e) {
+            log.warn("Faturas da conta {} não foram lidas: {}", a.getId(), e.getMessage());
+            return;
+        }
+        Map<String, BankBill> current = bankBills.findByBankAccountIdIn(List.of(a.getId())).stream()
+                .collect(Collectors.toMap(BankBill::getPluggyBillId, b -> b));
+        for (PluggyBill pb : list) {
+            LocalDate due = BankInvoiceRules.day(pb.dueDate());
+            if (due == null || pb.totalAmount() == null) {
+                continue;
+            }
+            BankBill b = current.getOrDefault(pb.id(), new BankBill());
+            b.setBankAccountId(a.getId());
+            b.setPluggyBillId(pb.id());
+            b.setDueDate(due);
+            b.setClosingDate(BankInvoiceRules.day(pb.billClosingDate()));
+            b.setTotal(cents(pb.totalAmount()));
+            bankBills.save(b);
+        }
+        bankBills.flush();
+    }
+
+    /** O que a Pluggy não devolve mais saiu do banco. Uma lista vazia é falha da leitura, não um cartão sem compras. */
+    private void forgetMissing(BankAccount a, List<PluggyTransaction> list) {
+        if (list.isEmpty()) {
+            return;
+        }
+        Set<String> ids = list.stream().map(PluggyTransaction::id).collect(Collectors.toSet());
+        for (BankTransaction t : bankTransactions.findByBankAccountId(a.getId())) {
+            if (!ids.contains(t.getPluggyTransactionId())) {
+                bankInvoices.remove(t);
+            }
+        }
+    }
+
+    private static BigDecimal amountOf(PluggyTransaction pt) {
+        return BankTransactionRules.inAccountCurrency(pt.amount(), pt.amountInAccountCurrency());
+    }
+
+    private static BigDecimal cents(BigDecimal value) {
+        return value == null ? null : value.setScale(Money.SCALE, RoundingMode.HALF_EVEN);
     }
 
     private void upsertTransaction(BankAccount a, PluggyTransaction pt, ZoneId zone) {
         BankTransaction t = bankTransactions.findByPluggyTransactionId(pt.id()).orElse(null);
-        if (t != null && (t.getOutcome() == PostingOutcome.POSTED || t.getOutcome() == PostingOutcome.MATCHED)) {
-            // já virou ou foi reconhecida como lançamento: o lançamento é a verdade (RF-16)
+        boolean credit = a.getType() == BankAccountType.CREDIT;
+        if (!credit && t != null && (t.getOutcome() == PostingOutcome.POSTED || t.getOutcome() == PostingOutcome.MATCHED)) {
+            // já virou ou foi reconhecida como lançamento: na conta, o lançamento é a verdade (RF-16)
             return;
         }
         if (t != null && t.getOutcome() == PostingOutcome.BEFORE_CUTOFF) {
@@ -221,7 +327,7 @@ public class SyncService {
         }
         t.setOccurredOn(BankTransactionRules.localDate(pt.date(), zone));
         t.setDescription(cut(pt.description(), 200));
-        t.setAmount(BankTransactionRules.amount(pt.amount()));
+        t.setAmount(BankTransactionRules.amount(amountOf(pt)));
         t.setDirection(BankTransactionRules.direction(a.getType(), pt.type(), pt.amount()));
         t.setBankStatus("PENDING".equalsIgnoreCase(pt.status()) ? BankTxBankStatus.PENDING : BankTxBankStatus.POSTED);
         CreditCardMetadata meta = pt.creditCardMetadata();
@@ -231,6 +337,13 @@ public class SyncService {
                 : meta.totalInstallments().shortValue());
         t.setPurchaseDate(meta == null || meta.purchaseDate() == null ? null
                 : BankTransactionRules.localDate(meta.purchaseDate(), zone));
+        if (credit) {
+            t.setPluggyBillId(meta == null ? null : cut(meta.billId(), 64));
+            t.setBillForecast(meta == null ? null : cut(meta.billForecastDate(), 7));
+            t.setCardEnding(meta == null ? null : BankInvoiceRules.ending(meta.cardNumber()));
+            t.setBillPayment(BankInvoiceRules.isBillPayment(t.getDirection() == BankTxDirection.CREDIT,
+                    pt.operationType(), pt.description()));
+        }
         bankTransactions.save(t);
     }
 

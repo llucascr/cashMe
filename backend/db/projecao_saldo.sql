@@ -24,13 +24,12 @@ fluxos as (
     where m.kind = 'TRANSFER' and m.occurred_on >= c.initial_balance_date
     union all
     -- faturas ainda não pagas viram saída no vencimento
-    select i.due_date, -sum(m.amount)
+    select i.due_date, -greatest(ia.total, 0)
     from invoice i
     join credit_card cc on cc.id = i.card_id and cc.payment_account_id in (select id from contas)
-    join movement m on m.invoice_id = i.id
+    join invoice_amount ia on ia.invoice_id = i.id
     where i.status <> 'PAID'
       and not exists (select 1 from movement p where p.paid_invoice_id = i.id)
-    group by i.id, i.due_date
 ),
 saldo_base as (
     select coalesce(sum(initial_balance), 0) as base from contas

@@ -184,6 +184,25 @@ class PluggyCompraSimulacaoTest {
         assertThat(saldo("2026-12-16")).isEqualTo(95410);
     }
 
+    @Test
+    @DisplayName("faturas e limite do cartão são lidos do JSON da Pluggy, página por página")
+    void faturasDoBancoSaoLidas() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        String visa = id(call(post("/api/cards"), """
+                {"name":"Nubank","bank":"Nubank","limitCents":5000,"closingDay":10,"dueDay":20,"paymentAccountId":"%s"}"""
+                .formatted(nubank)));
+        compra(CARTAO, "k1", "2026-12-16T13:00:00.000Z", "89.90", "DEBIT", "MERCADO BOM PRECO");
+        registrar();
+
+        assertThat(jdbc.queryForList("""
+                select i.bank_total::text from invoice i where i.card_id = ?::uuid and i.bank_total is not null
+                order by i.due_date""", String.class, visa)).containsExactly("100.00", "250.75");
+        assertThat(jdbc.queryForMap("""
+                select limit_amount::text as limite, bank_available_limit::text as livre, closing_day::int as fecha,
+                due_day::int as vence from credit_card where id = ?::uuid""", visa).values().toString())
+                .isEqualTo("[10000.00, 9910.10, 3, 15]");
+    }
+
     // ------------------------------------------------------------------ os erros do diagnóstico
 
     @Test
@@ -268,6 +287,16 @@ class PluggyCompraSimulacaoTest {
                     "balanceCloseDate":"2027-01-03","balanceDueDate":"2027-01-15","availableCreditLimit":9910.1,
                     "creditLimit":10000,"minimumPayment":null}}]}"""
                     .formatted(CONTA, ITEM, CARTAO, ITEM);
+        } else if (path.equals("/bills")) {
+            // duas páginas, com as datas sem fuso, como no exemplo da documentação
+            boolean primeira = query.contains("page=1");
+            body = """
+                    {"page":%d,"total":2,"totalPages":2,"results":[{"id":"%s","dueDate":"%sT00:00:00",
+                    "billClosingDate":"%sT00:00:00","totalAmount":%s,"totalAmountCurrencyCode":"BRL",
+                    "minimumPaymentAmount":50,"allowsInstallments":true,"financeCharges":[],"payments":[]}]}"""
+                    .formatted(primeira ? 1 : 2, primeira ? "bill-11" : "bill-12",
+                            primeira ? "2026-11-15" : "2026-12-15", primeira ? "2026-11-03" : "2026-12-03",
+                            primeira ? "100" : "250.75");
         } else if (path.equals("/v2/transactions")) {
             String account = query == null ? "" : query.replaceAll(".*accountId=([^&]+).*", "$1");
             body = "{\"results\":[" + String.join(",", transacoes.getOrDefault(account, List.of()))

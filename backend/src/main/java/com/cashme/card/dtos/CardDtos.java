@@ -62,8 +62,13 @@ public final class CardDtos {
     public record MergeRequest(@NotNull UUID targetCardId) {
     }
 
+    /**
+     * bankSynced: a fatura vem do banco conectado e só soma o que está nele. bankAdjustmentCents: quanto o total que o
+     * banco deu passa da soma das contas (juros, encargos ou saldo anterior); zero se bate.
+     */
     public record InvoiceResponse(UUID id, UUID cardId, String referenceMonth, LocalDate closingDate,
-            LocalDate dueDate, InvoiceStatus status, long totalCents, UUID paymentMovementId) {
+            LocalDate dueDate, InvoiceStatus status, long totalCents, UUID paymentMovementId, boolean bankSynced,
+            long bankAdjustmentCents) {
     }
 
     /** Subtotal de um cartão numa fatura; cardNumberId e lastDigits nulos são as compras sem cartão informado. */

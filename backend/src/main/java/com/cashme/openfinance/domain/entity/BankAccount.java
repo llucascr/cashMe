@@ -2,6 +2,7 @@ package com.cashme.openfinance.domain.entity;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import org.hibernate.annotations.CreationTimestamp;
@@ -49,6 +50,16 @@ public class BankAccount {
     private UUID linkedAccountId;
     /** Cartão do CashMe que recebe as compras (contas do banco do tipo CREDIT). */
     private UUID linkedCardId;
+
+    /** Limite total e livre do cartão, e o fechamento e o vencimento da fatura atual, como o banco informou. */
+    @Column(precision = 15, scale = 2)
+    private BigDecimal creditLimit;
+    @Column(precision = 15, scale = 2)
+    private BigDecimal availableLimit;
+    private LocalDate closeDate;
+    private LocalDate dueDate;
+    /** O usuário já escolheu a ligação: a automática não mexe mais. */
+    private boolean linkDecided;
 
     @CreationTimestamp
     @Column(updatable = false)

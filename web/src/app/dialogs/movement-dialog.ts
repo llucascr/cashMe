@@ -285,7 +285,9 @@ export class MovementDialog implements OnInit {
       return;
     }
     const [type, id, numberId] = this.source().split(':');
-    const kind = this.kind();
+    // estorno do banco continua estorno ao ser editado
+    const current = this.editing();
+    const kind = current?.cardId && type === 'c' ? current.kind : this.kind();
     const base = {
       kind,
       amountCents: cents,

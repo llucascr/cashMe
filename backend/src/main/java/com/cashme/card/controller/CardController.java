@@ -2,7 +2,6 @@ package com.cashme.card.controller;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
 
@@ -188,18 +187,16 @@ public class CardController {
     }
 
     private CardResponse toResponse(CreditCard c) {
-        BigDecimal used = invoices.usedLimitOf(c.getId());
+        BigDecimal available = c.getBankAvailableLimit() != null ? c.getBankAvailableLimit()
+                : c.getLimitAmount().subtract(invoices.usedLimitOf(c.getId()));
         return new CardResponse(c.getId(), c.getName(), Money.toCents(c.getLimitAmount()),
-                Money.toCents(c.getLimitAmount().subtract(used)),
+                Money.toCents(available),
                 c.getClosingDay(), c.getDueDay(), c.getPaymentAccountId(), c.isArchived(), c.getLastDigits(),
                 c.getColor(), c.isVirtual(), c.getBank(), numbers.findByCardIdOrderByPositionAsc(c.getId()).stream()
                         .map(n -> new CardNumberResponse(n.getId(), n.getLastDigits(), n.isVirtual())).toList());
     }
 
     private InvoiceResponse toResponse(Invoice i, LocalDate today) {
-        UUID paymentId = movements.findByPaidInvoiceId(i.getId()).map(Movement::getId).orElse(null);
-        return new InvoiceResponse(i.getId(), i.getCardId(), YearMonth.from(i.getReferenceMonth()).toString(),
-                i.getClosingDate(), i.getDueDate(), i.effectiveStatus(today), Money.toCents(invoices.totalOf(i.getId())),
-                paymentId);
+        return invoiceService.toResponses(List.of(i), today).getFirst();
     }
 }

@@ -25,6 +25,7 @@ import com.cashme.card.repository.CardNumberRepository;
 import com.cashme.card.repository.InvoiceRepository;
 import com.cashme.common.Money;
 import com.cashme.movement.domain.entity.Movement;
+import com.cashme.movement.domain.enums.MovementKind;
 import com.cashme.movement.repository.MovementRepository;
 import com.cashme.movement.service.MovementService;
 import com.cashme.user.service.UserService;
@@ -66,25 +67,25 @@ public class InvoiceMonthService {
         Map<UUID, CardNumber> numberById = numbers.findByUserIdOrderByPositionAsc(userId).stream()
                 .collect(Collectors.toMap(CardNumber::getId, n -> n));
 
-        BigDecimal toPay = Money.ZERO;
+        long toPayCents = 0;
         List<InvoiceDetail> details = new ArrayList<>();
         List<InvoiceResponse> responses = invoiceService.toResponses(list, today);
         for (int i = 0; i < list.size(); i++) {
             List<Movement> own = items.getOrDefault(list.get(i).getId(), List.of());
-            if (own.isEmpty()) {
+            if (own.isEmpty() && list.get(i).getBankTotal() == null) {
                 continue;
             }
             if (list.get(i).getStatus() != InvoiceStatus.PAID) {
-                toPay = toPay.add(sum(own));
+                toPayCents += Math.max(0, responses.get(i).totalCents());
             }
-            details.add(new InvoiceDetail(responses.get(i), subtotals(own, numberById),
+            details.add(new InvoiceDetail(responses.get(i), subtotals(list.get(i), own, numberById),
                     movementService.toResponses(own)));
         }
-        return new InvoiceMonthResponse(month.toString(), Money.toCents(toPay), details);
+        return new InvoiceMonthResponse(month.toString(), toPayCents, details);
     }
 
     /** Subtotal de cada cartão que tem compra na fatura; as compras sem cartão informado ficam por último. */
-    private static List<NumberTotal> subtotals(List<Movement> own, Map<UUID, CardNumber> numberById) {
+    private static List<NumberTotal> subtotals(Invoice invoice, List<Movement> own, Map<UUID, CardNumber> numberById) {
         Map<UUID, List<Movement>> byNumber = new LinkedHashMap<>();
         for (Movement m : own) {
             byNumber.computeIfAbsent(m.getCardNumberId(), k -> new ArrayList<>()).add(m);
@@ -94,11 +95,15 @@ public class InvoiceMonthService {
                         : numberById.get(e.getKey()).getPosition()))
                 .map(e -> new NumberTotal(e.getKey(),
                         e.getKey() == null ? null : numberById.get(e.getKey()).getLastDigits(),
-                        Money.toCents(sum(e.getValue())), e.getValue().size()))
+                        Money.toCents(sum(invoice, e.getValue())),
+                        (int) e.getValue().stream().filter(m -> !m.outsideBank(invoice.isBankSynced())).count()))
                 .toList();
     }
 
-    private static BigDecimal sum(List<Movement> list) {
-        return list.stream().map(Movement::getAmount).reduce(Money.ZERO, BigDecimal::add);
+    /** A mesma regra da view invoice_amount, para uma parte da fatura. */
+    private static BigDecimal sum(Invoice invoice, List<Movement> list) {
+        return list.stream().filter(m -> !m.outsideBank(invoice.isBankSynced()))
+                .map(m -> m.getKind() == MovementKind.INCOME ? m.getAmount().negate() : m.getAmount())
+                .reduce(Money.ZERO, BigDecimal::add);
     }
 }

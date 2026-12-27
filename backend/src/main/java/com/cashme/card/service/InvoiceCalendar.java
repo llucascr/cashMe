@@ -29,4 +29,9 @@ public final class InvoiceCalendar {
         YearMonth dueMonth = dueDay > closingDay ? ym : ym.plusMonths(1);
         return dueMonth.atDay(Math.min(dueDay, dueMonth.lengthOfMonth()));
     }
+
+    /** Competência da fatura que vence no mês. */
+    public static YearMonth referenceMonthDueIn(YearMonth dueMonth, int closingDay, int dueDay) {
+        return dueDay > closingDay ? dueMonth : dueMonth.minusMonths(1);
+    }
 }

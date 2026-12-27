@@ -116,6 +116,21 @@ public class CardService {
         return n;
     }
 
+    /** O cartão da fatura com este final; entra na lista se ainda não estiver nela. Sem final, o único da fatura. */
+    public UUID numberFor(CreditCard card, String ending) {
+        List<CardNumber> list = numbers.findByCardIdOrderByPositionAsc(card.getId());
+        if (ending == null) {
+            return list.size() == 1 ? list.getFirst().getId() : null;
+        }
+        return list.stream().filter(n -> n.getLastDigits().equals(ending)).findFirst().orElseGet(() -> {
+            CardNumber n = newNumber(card, list.size());
+            n.setLastDigits(ending);
+            numbers.saveAndFlush(n);
+            showFirstNumber(card);
+            return n;
+        }).getId();
+    }
+
     /** lastDigits e virtual do cadastro são os do primeiro cartão, para o cliente que ainda não lê a lista. */
     void showFirstNumber(CreditCard card) {
         List<CardNumber> list = numbers.findByCardIdOrderByPositionAsc(card.getId());

@@ -103,6 +103,23 @@ public class PluggyHttpClient implements PluggyClient {
         }
     }
 
+    @Override
+    public List<PluggyBill> listBills(String accountId) {
+        List<PluggyBill> all = new ArrayList<>();
+        for (int number = 1;; number++) {
+            int wanted = number;
+            BillPage page = call(() -> http.get()
+                    .uri(b -> b.path("/bills").queryParam("accountId", accountId).queryParam("page", wanted).build())
+                    .header("X-API-KEY", apiKey()).retrieve().body(BillPage.class));
+            if (page.results() != null) {
+                all.addAll(page.results());
+            }
+            if (page.totalPages() == null || number >= page.totalPages()) {
+                return all;
+            }
+        }
+    }
+
     private String baseUrl() {
         return props.baseUrl() == null || props.baseUrl().isBlank() ? "https://api.pluggy.ai" : props.baseUrl();
     }
@@ -141,6 +158,9 @@ public class PluggyHttpClient implements PluggyClient {
     }
 
     record AccountPage(List<PluggyAccount> results) {
+    }
+
+    record BillPage(List<PluggyBill> results, Integer totalPages) {
     }
 
     record TransactionPage(List<PluggyTransaction> results, String next) {

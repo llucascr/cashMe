@@ -75,19 +75,20 @@ public final class MovementDtos {
         }
     }
 
+    /** outsideBank: compra que o banco da fatura não informou; ela não soma no total. */
     public record MovementResponse(UUID id, MovementKind kind, MovementStatus status, long amountCents,
             LocalDate occurredOn, String description, UUID accountId, UUID cardId, UUID invoiceId,
             UUID destinationAccountId, UUID paidInvoiceId, UUID recurrenceId, UUID installmentGroupId,
             Short installmentNumber, Short installmentsCount, Set<UUID> tagIds, UUID chargedCardId,
-            UUID cardNumberId) {
+            UUID cardNumberId, boolean outsideBank) {
 
-        public static MovementResponse of(Movement m, Short installmentsCount) {
+        public static MovementResponse of(Movement m, Short installmentsCount, boolean outsideBank) {
             return new MovementResponse(m.getId(), m.getKind(), m.getStatus(), Money.toCents(m.getAmount()),
                     m.getOccurredOn(),
                     m.getDescription(), m.getAccountId(), m.getCardId(), m.getInvoiceId(), m.getDestinationAccountId(),
                     m.getPaidInvoiceId(), m.getRecurrenceId(), m.getInstallmentGroupId(), m.getInstallmentNumber(),
                     installmentsCount, Set.copyOf(m.getTagIds()), m.getChargedCardId(),
-                    m.getCardNumberId());
+                    m.getCardNumberId(), outsideBank);
         }
     }
 }

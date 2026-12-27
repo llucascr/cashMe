@@ -50,6 +50,8 @@ cashme:
     process-delay: 10s
     # rotina de reserva que relê todas as conexões, caso um aviso da Pluggy se perca
     resync-interval: 6h
+    # primeira passada da rotina depois de a API subir
+    first-resync: 1m
 
 management:
   endpoints:
