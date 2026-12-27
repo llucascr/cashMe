@@ -6,8 +6,13 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.cashme.common.Money;
 import com.cashme.openfinance.client.PluggyClient;
@@ -21,6 +26,7 @@ import com.cashme.openfinance.domain.entity.BankTransaction;
 import com.cashme.openfinance.domain.enums.BankAccountType;
 import com.cashme.openfinance.domain.enums.BankTxBankStatus;
 import com.cashme.openfinance.domain.enums.PostingOutcome;
+import com.cashme.openfinance.dtos.OpenFinanceDtos.ConnectionResponse;
 import com.cashme.openfinance.repository.BankAccountRepository;
 import com.cashme.openfinance.repository.BankConnectionRepository;
 import com.cashme.openfinance.repository.BankTransactionRepository;
@@ -34,6 +40,8 @@ import com.cashme.user.service.UserService;
 @Service
 public class SyncService {
 
+    private static final Logger log = LoggerFactory.getLogger(SyncService.class);
+
     private final PluggyClient pluggy;
     private final BankConnectionRepository connections;
     private final BankAccountRepository bankAccounts;
@@ -43,10 +51,12 @@ public class SyncService {
     private final AppUserRepository appUsers;
     private final UserService users;
     private final Clock clock;
+    private final TransactionTemplate tx;
 
     public SyncService(PluggyClient pluggy, BankConnectionRepository connections, BankAccountRepository bankAccounts,
             BankTransactionRepository bankTransactions, ConnectionService connectionService,
-            AutoPostingService autoPosting, AppUserRepository appUsers, UserService users, Clock clock) {
+            AutoPostingService autoPosting, AppUserRepository appUsers, UserService users, Clock clock,
+            PlatformTransactionManager txManager) {
         this.pluggy = pluggy;
         this.connections = connections;
         this.bankAccounts = bankAccounts;
@@ -56,6 +66,50 @@ public class SyncService {
         this.appUsers = appUsers;
         this.users = users;
         this.clock = clock;
+        this.tx = new TransactionTemplate(txManager);
+    }
+
+    /**
+     * Registra a conexão depois do onSuccess do Pluggy Connect e já sincroniza, sem depender do aviso da Pluggy: as
+     * contas do banco aparecem para ligar na resposta. Se a sincronização falhar, a conexão fica registrada e o aviso
+     * ou a rotina de reserva a completam.
+     */
+    public ConnectionResponse registerAndSync(UUID userId, String itemId) {
+        ConnectionResponse registered = connectionService.register(userId, itemId);
+        return syncQuietly(itemId) ? connectionService.get(userId, registered.id()) : registered;
+    }
+
+    /**
+     * Sincroniza na hora, numa transação própria, sem deixar a falha subir: usado logo depois de registrar a conexão
+     * (as contas aparecem para ligar sem esperar o aviso da Pluggy) e pela rotina de reserva. Devolve se deu certo.
+     */
+    public boolean syncQuietly(String itemId) {
+        try {
+            tx.executeWithoutResult(status -> syncItem(itemId));
+            return true;
+        } catch (RuntimeException e) {
+            log.warn("Sincronização do item {} falhou: {}: {}", itemId, e.getClass().getSimpleName(), e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Rotina de reserva: relê todas as conexões de tempos em tempos, para que um aviso perdido da Pluggy não deixe
+     * compras de fora. Só lê o que a Pluggy já tem; buscar de novo no banco é a atualização automática da Pluggy.
+     */
+    @Scheduled(initialDelayString = "${cashme.pluggy.resync-interval:6h}",
+            fixedDelayString = "${cashme.pluggy.resync-interval:6h}")
+    public void resyncAll() {
+        int ok = 0;
+        List<BankConnection> all = connections.findAll();
+        for (BankConnection c : all) {
+            if (syncQuietly(c.getPluggyItemId())) {
+                ok++;
+            }
+        }
+        if (!all.isEmpty()) {
+            log.info("Sincronização de reserva: {} de {} conexões", ok, all.size());
+        }
     }
 
     /** Relê o item, as contas e as transações e lança o que puder. */
@@ -72,6 +126,13 @@ public class SyncService {
             }
             BankAccount a = upsertAccount(c, pa, type);
             for (PluggyTransaction pt : pluggy.listTransactions(pa.id())) {
+                String invalid = BankTransactionRules.invalidReason(pt.date(), pt.amount());
+                if (invalid != null) {
+                    // uma transação fora do padrão não pode impedir as outras de entrar; volta a ser lida a cada
+                    // sincronização, caso a Pluggy a corrija
+                    log.warn("Transação {} da Pluggy ignorada: {}", pt.id(), invalid);
+                    continue;
+                }
                 upsertTransaction(a, pt, zone);
             }
         }
@@ -147,6 +208,10 @@ public class SyncService {
         if (t != null && (t.getOutcome() == PostingOutcome.POSTED || t.getOutcome() == PostingOutcome.MATCHED)) {
             // já virou ou foi reconhecida como lançamento: o lançamento é a verdade (RF-16)
             return;
+        }
+        if (t != null && t.getOutcome() == PostingOutcome.BEFORE_CUTOFF) {
+            // a data pode ter mudado (correção do banco ou da regra de data): a elegibilidade é refeita
+            t.setOutcome(null);
         }
         if (t == null) {
             t = new BankTransaction();

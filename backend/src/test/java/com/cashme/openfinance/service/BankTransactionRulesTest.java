@@ -37,6 +37,28 @@ class BankTransactionRulesTest {
     }
 
     @Test
+    void meiaNoiteUtcEmPontoEDataSemHoraEValeODiaComoVeio() {
+        // spec 004, C1: 16/12 00:00:00 UTC é só a data 16/12 (não 15/12 21:00 em Brasília)
+        assertThat(BankTransactionRules.localDate(Instant.parse("2026-12-16T00:00:00Z"), SP))
+                .isEqualTo(LocalDate.of(2026, 12, 16));
+        // spec 004, C2: um segundo depois já é hora de verdade: 15/12 21:00:01 em Brasília
+        assertThat(BankTransactionRules.localDate(Instant.parse("2026-12-16T00:00:01Z"), SP))
+                .isEqualTo(LocalDate.of(2026, 12, 15));
+    }
+
+    @Test
+    void transacaoSemDataSemValorOuComMaisDeDuasCasasNaoEGravada() {
+        // spec 004, C3
+        Instant hoje = Instant.parse("2026-12-16T14:20:00Z");
+        assertThat(BankTransactionRules.invalidReason(hoje, new BigDecimal("-45.90"))).isNull();
+        assertThat(BankTransactionRules.invalidReason(hoje, new BigDecimal("-45.900"))).isNull();
+        assertThat(BankTransactionRules.invalidReason(hoje, new BigDecimal("-10.555")))
+                .isEqualTo("valor com mais de 2 casas decimais");
+        assertThat(BankTransactionRules.invalidReason(null, BigDecimal.TEN)).isEqualTo("sem data");
+        assertThat(BankTransactionRules.invalidReason(hoje, null)).isEqualTo("sem valor");
+    }
+
+    @Test
     void debitoComValorNegativoViraSaidaPositiva() {
         // C3
         BigDecimal pluggy = new BigDecimal("-152.37");

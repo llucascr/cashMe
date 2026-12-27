@@ -1,6 +1,6 @@
 # Diagnóstico e plano: compras do banco não chegam ao CashMe
 
-**Status:** Diagnóstico. O plano espera aprovação antes da spec 004 e da correção (RP-03).
+**Status:** Passos 1, 2 (só a rotina de reserva), 4 e 5 implementados. Aprovado pelo Lucas sem spec, plano e tarefas formais.
 **Data:** 27/12/2026
 **Reprodução:** `src/test/java/com/cashme/PluggyCompraSimulacaoTest.java`
 
@@ -62,5 +62,7 @@ Cada passo faz um teste da simulação passar e segue o fluxo SDD (spec 004, pla
 | 4 | **Data sem hora.** Quando a hora é exatamente `00:00:00Z`, vale o dia da data como veio. Fora disso, continua a conversão para o fuso do usuário (RN-01). | BUG 2 |
 | 5 | **Uma transação não derruba as outras.** Valor com mais de duas casas ou dado inválido fica como `NEEDS_ATTENTION` com o motivo, sem arredondar dinheiro. As demais seguem. | BUG 3 |
 | 6 | **Visível na tela.** A tela Bancos mostra "última atualização há X horas" e avisa quando passar de 24 h sem aviso ou quando houver conta sem ligação com compras esperando. O webhook grava log de aviso recusado (401). | novo: alerta com 24 h sem aviso |
+
+**Feito:** 1, 4, 5 e a rotina de reserva do 2; os três testes de erro passam. **Fica para depois:** o botão "Atualizar agora" do 2 e os avisos na tela do 6 (o desenho passa antes pelo Paper) e o 3 (webhook por conexão, desnecessário agora que o webhook está no painel).
 
 Ordem sugerida: 1, 4 e 5 juntos (pequenos e independentes), depois 2 e 3, e por fim 6. Os itens 2 e 3 mudam o contrato com a Pluggy e precisam ser validados no sandbox com as suas credenciais.

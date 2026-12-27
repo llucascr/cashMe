@@ -48,6 +48,8 @@ cashme:
     base-url: ${PLUGGY_BASE_URL:https://api.pluggy.ai}
     # intervalo da rotina que processa os avisos gravados
     process-delay: 10s
+    # rotina de reserva que relê todas as conexões, caso um aviso da Pluggy se perca
+    resync-interval: 6h
 
 management:
   endpoints:

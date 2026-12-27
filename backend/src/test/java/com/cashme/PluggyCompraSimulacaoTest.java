@@ -40,6 +40,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import com.cashme.openfinance.FakePluggyClient;
 import com.cashme.openfinance.client.PluggyHttpClient;
 import com.cashme.openfinance.client.PluggyProperties;
+import com.cashme.openfinance.service.SyncService;
 import com.cashme.openfinance.service.WebhookProcessor;
 import com.jayway.jsonpath.JsonPath;
 import com.sun.net.httpserver.HttpExchange;
@@ -50,8 +51,8 @@ import com.sun.net.httpserver.HttpServer;
  * em HTTP com o JSON no formato da documentação (/auth, /items, /accounts, /v2/transactions), o cliente HTTP de
  * verdade lê esse JSON, o aviso entra pelo webhook e o saldo é conferido pela projeção.
  *
- * <p>Relógio parado em 16/12/2026 12:00 de Brasília. Os testes marcados "BUG" descrevem o comportamento esperado e
- * falham hoje: são a reprodução dos problemas do diagnóstico em {@code specs/004-open-finance-compras-nao-chegam}.
+ * <p>Relógio parado em 16/12/2026 12:00 de Brasília. Os testes da segunda parte reproduzem os erros do diagnóstico em
+ * {@code specs/004-open-finance-compras-nao-chegam} e falhavam antes da correção.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -80,6 +81,8 @@ class PluggyCompraSimulacaoTest {
     WebhookProcessor processor;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    SyncService sync;
 
     /** A Pluggy simulada. */
     HttpServer pluggy;
@@ -169,30 +172,34 @@ class PluggyCompraSimulacaoTest {
     }
 
     @Test
-    @DisplayName("sem aviso da Pluggy nenhuma compra chega, por mais que existam no banco")
-    void semAvisoNadaChega() throws Exception {
-        conta("Nubank", 100000);
-        compra(CONTA, "c1", "2026-12-16T14:20:00.000Z", "-45.90", "DEBIT", "PADARIA PAO QUENTE");
+    @DisplayName("sem aviso da Pluggy, a rotina de reserva traz a compra feita depois de conectar")
+    void rotinaDeReservaTrazACompraSemAviso() throws Exception {
+        String nubank = conta("Nubank", 100000);
         registrar();
-        // o webhook nunca chamou o CashMe: é o que os logs de produção mostram
-        processor.processPending();
-        assertThat(jdbc.queryForObject("select count(*) from bank_transaction", Long.class)).isZero();
+        ligarConta(nubank);
+        compra(CONTA, "c1", "2026-12-16T14:20:00.000Z", "-45.90", "DEBIT", "PADARIA PAO QUENTE");
+        // o aviso da Pluggy se perdeu
+        sync.resyncAll();
+        assertThat(outcome("c1")).isEqualTo("POSTED");
+        assertThat(saldo("2026-12-16")).isEqualTo(95410);
     }
 
-    // ------------------------------------------------------------------ BUG: reprodução dos erros
+    // ------------------------------------------------------------------ os erros do diagnóstico
 
     @Test
-    @DisplayName("BUG 1: ao registrar a conexão, as contas do banco já aparecem para ligar, sem depender do aviso")
+    @DisplayName("erro 1: ao registrar a conexão, as contas do banco já aparecem para ligar, sem depender do aviso")
     void registrarJaTrazAsContas() throws Exception {
         conta("Nubank", 100000);
         compra(CONTA, "c1", "2026-12-16T14:20:00.000Z", "-45.90", "DEBIT", "PADARIA PAO QUENTE");
         String res = registrar().andReturn().getResponse().getContentAsString();
         List<?> contas = JsonPath.read(res, "$.accounts");
         assertThat(contas).as("contas do banco logo depois de conectar").hasSize(2);
+        // a compra já está lá, esperando a conta ser ligada
+        assertThat(outcome("c1")).isEqualTo("WAITING_LINK");
     }
 
     @Test
-    @DisplayName("BUG 2: compra do dia da conexão com data 00:00 UTC (só a data) entra no dia certo")
+    @DisplayName("erro 2: compra do dia da conexão com data 00:00 UTC (só a data) entra no dia certo")
     void compraComDataSemHoraEntraNoDiaCerto() throws Exception {
         String nubank = conta("Nubank", 100000);
         registrar();
@@ -210,7 +217,7 @@ class PluggyCompraSimulacaoTest {
     }
 
     @Test
-    @DisplayName("BUG 3: uma transação com valor fora do padrão não impede as outras de entrar")
+    @DisplayName("erro 3: uma transação com valor fora do padrão não impede as outras de entrar")
     void transacaoEstranhaNaoDerrubaAsOutras() throws Exception {
         String nubank = conta("Nubank", 100000);
         registrar();
@@ -223,6 +230,9 @@ class PluggyCompraSimulacaoTest {
 
         assertThat(outcome("c1")).isEqualTo("POSTED");
         assertThat(saldo("2026-12-16")).isEqualTo(95410);
+        // a transação fora do padrão não foi gravada (dinheiro não é arredondado)
+        assertThat(jdbc.queryForObject("select count(*) from bank_transaction where pluggy_transaction_id = 'c2'",
+                Long.class)).isZero();
     }
 
     // ------------------------------------------------------------------ Pluggy simulada
