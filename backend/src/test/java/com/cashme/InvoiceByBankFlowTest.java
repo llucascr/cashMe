@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import com.cashme.card.service.BankInvoiceOrganizer;
 import com.jayway.jsonpath.JsonPath;
 
 /** Uma fatura por banco (spec 005), com os valores da seção 8.1 do plano. Hoje é 27/12/2026. */
@@ -50,6 +51,9 @@ class InvoiceByBankFlowTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    BankInvoiceOrganizer organizer;
 
     String token;
     String conta;
@@ -349,6 +353,64 @@ class InvoiceByBankFlowTest {
         call(put("/api/cards/" + meu), corpo("Nubank", "Nubank", 8, 15,
                 ",\"numbers\":[{\"id\":\"%s\",\"lastDigits\":\"1111\"}]".formatted(numero)))
                 .andExpect(status().isNotFound());
+    }
+
+    // RF-09
+
+    @Test
+    void cadastrosAntigosDoMesmoBancoViramUmaFaturaSo() throws Exception {
+        String virtual = antigo("Cartão Virtual Nubank", "0592", true, 5, 10, 30000);
+        String fisico = antigo("Cartão Físico Nubank", "3108", false, 5, 10, 80000);
+        String outro = antigo("Cartão da loja", "1234", false, 5, 10, 10000);
+        compra(fisico, null, 43657, "2026-12-21", "Mercado");
+        compra(virtual, null, 20171, "2026-12-21", "Jornal");
+
+        organizer.organize();
+        organizer.organize();
+
+        call(get("/api/cards/" + fisico)).andExpect(jsonPath("$.bank").value("Nubank"))
+                .andExpect(jsonPath("$.name").value("Nubank"))
+                .andExpect(jsonPath("$.limitCents").value(80000))
+                .andExpect(jsonPath("$.numbers[0].lastDigits").value("3108"))
+                .andExpect(jsonPath("$.numbers[1].lastDigits").value("0592"));
+        call(get("/api/cards/" + virtual)).andExpect(jsonPath("$.archived").value(true));
+        call(get("/api/cards/" + outro)).andExpect(jsonPath("$.bank").isEmpty())
+                .andExpect(jsonPath("$.archived").value(false));
+        call(get("/api/invoices/month?month=2027-01")).andExpect(jsonPath("$.toPayCents").value(63828))
+                .andExpect(jsonPath("$.invoices.length()").value(1))
+                .andExpect(jsonPath("$.invoices[0].numbers[0].totalCents").value(43657))
+                .andExpect(jsonPath("$.invoices[0].numbers[1].totalCents").value(20171));
+    }
+
+    @Test
+    void cadastrosAntigosComVencimentoDiferenteEsperamOUsuario() throws Exception {
+        String fisico = antigo("Nubank", "3108", false, 5, 10, 80000);
+        String virtual = antigo("Nubank virtual", "0592", true, 5, 20, 80000);
+        organizer.organize();
+        call(get("/api/cards/" + fisico)).andExpect(jsonPath("$.bank").value("Nubank"));
+        call(get("/api/cards/" + virtual)).andExpect(jsonPath("$.bank").isEmpty())
+                .andExpect(jsonPath("$.archived").value(false));
+    }
+
+    @Test
+    void cadastroAntigoQueNaoPodeSerJuntadoFicaComoEsta() throws Exception {
+        String fisico = antigo("Nubank", "3108", false, 5, 10, 80000);
+        String virtual = antigo("Nubank virtual", "0592", true, 5, 10, 90000);
+        String mercado = compra(fisico, null, 1000, "2026-12-15", "Mercado");
+        String paga = JsonPath.read(body(call(get("/api/movements/" + mercado))), "$.invoiceId");
+        call(post("/api/invoices/" + paga + "/payment"), "{}").andExpect(status().isOk());
+        String farmacia = compra(virtual, null, 6430, "2026-12-20", "Farmácia");
+        organizer.organize();
+        call(get("/api/movements/" + farmacia)).andExpect(jsonPath("$.cardId").value(virtual));
+        call(get("/api/cards/" + virtual)).andExpect(jsonPath("$.archived").value(false));
+        call(get("/api/cards/" + fisico)).andExpect(jsonPath("$.limitCents").value(80000));
+    }
+
+    private String antigo(String nome, String fim, boolean virtual, int fecha, int vence, int limite) throws Exception {
+        return id(call(post("/api/cards"), """
+                {"name":"%s","limitCents":%d,"closingDay":%d,"dueDay":%d,"paymentAccountId":"%s","lastDigits":"%s",
+                 "virtual":%s}""".formatted(nome, limite, fecha, vence, conta, fim, virtual))
+                .andExpect(status().isCreated()));
     }
 
     private ResultActions juntar(String origem, String destino) throws Exception {
