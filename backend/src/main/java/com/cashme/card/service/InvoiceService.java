@@ -3,6 +3,9 @@ package com.cashme.card.service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -12,9 +15,11 @@ import com.cashme.account.service.AccountService;
 import com.cashme.card.domain.entity.CreditCard;
 import com.cashme.card.domain.entity.Invoice;
 import com.cashme.card.domain.enums.InvoiceStatus;
+import com.cashme.card.dtos.CardDtos.InvoiceResponse;
 import com.cashme.card.repository.CreditCardRepository;
 import com.cashme.card.repository.InvoiceRepository;
 import com.cashme.common.BusinessException;
+import com.cashme.common.Money;
 import com.cashme.common.NotFoundException;
 import com.cashme.movement.domain.entity.Movement;
 import com.cashme.movement.domain.enums.MovementKind;
@@ -69,6 +74,20 @@ public class InvoiceService {
         invoice.setStatus(InvoiceStatus.PAID);
         invoices.flush();
         return payment;
+    }
+
+    /** Faturas para a resposta, com totais e pagamentos de todas as faturas em duas consultas. */
+    public List<InvoiceResponse> toResponses(List<Invoice> list, LocalDate today) {
+        if (list.isEmpty()) return List.of();
+        List<UUID> ids = list.stream().map(Invoice::getId).toList();
+        Map<UUID, BigDecimal> totals = new HashMap<>();
+        for (Object[] row : invoices.totalsOf(ids)) totals.put((UUID) row[0], (BigDecimal) row[1]);
+        Map<UUID, UUID> payments = new HashMap<>();
+        for (Object[] row : movements.paymentIdsOf(ids)) payments.put((UUID) row[0], (UUID) row[1]);
+        return list.stream().map(i -> new InvoiceResponse(i.getId(), i.getCardId(),
+                YearMonth.from(i.getReferenceMonth()).toString(), i.getClosingDate(), i.getDueDate(),
+                i.effectiveStatus(today), Money.toCents(totals.getOrDefault(i.getId(), Money.ZERO)),
+                payments.get(i.getId()))).toList();
     }
 
     /** Fatura onde entra uma compra feita no cartão em {@code purchaseDate}; cria se ainda não existir. */

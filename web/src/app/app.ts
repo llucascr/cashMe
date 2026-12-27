@@ -18,7 +18,7 @@ import { Dialogs } from './ui';
         <nav class="nav">
           <a routerLink="/saldos" routerLinkActive="ativo">Saldos</a>
           <a routerLink="/lancamentos" routerLinkActive="ativo">Lançamentos</a>
-          <a routerLink="/cartoes" routerLinkActive="ativo">Cartões</a>
+          <a routerLink="/faturas" routerLinkActive="ativo">Faturas</a>
           <a routerLink="/economias" routerLinkActive="ativo">Economias</a>
           <a routerLink="/tags" routerLinkActive="ativo">Tags</a>
         </nav>

@@ -32,7 +32,8 @@ public final class RecurrenceDtos {
             @Min(1) @Max(52) Integer intervalCount,
             @NotNull LocalDate startDate,
             LocalDate endDate,
-            Set<UUID> tagIds) {
+            Set<UUID> tagIds,
+            UUID cardNumberId) {
 
         /** Valor em reais (o contrato é em centavos). */
         public BigDecimal amount() {
@@ -43,6 +44,6 @@ public final class RecurrenceDtos {
     public record RecurrenceResponse(UUID id, MovementKind kind, long amountCents, String description, UUID accountId,
             UUID cardId, UUID destinationAccountId, Frequency frequency, int intervalCount, LocalDate startDate,
             LocalDate endDate, LocalDate generatedUntil, boolean active, Set<UUID> tagIds,
-            LocalDate nextOccurrence) {
+            LocalDate nextOccurrence, UUID cardNumberId) {
     }
 }

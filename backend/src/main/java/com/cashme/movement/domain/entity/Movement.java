@@ -54,6 +54,8 @@ public class Movement {
 
     private UUID accountId;
     private UUID cardId;
+    /** Cartão usado na compra (o final), se informado. */
+    private UUID cardNumberId;
     private UUID invoiceId;
     private UUID destinationAccountId;
     private UUID paidInvoiceId;

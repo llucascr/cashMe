@@ -49,6 +49,7 @@ public class Recurrence {
     private String description;
     private UUID accountId;
     private UUID cardId;
+    private UUID cardNumberId;
     private UUID destinationAccountId;
 
     @Enumerated(EnumType.STRING)

@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
+import { invoiceName } from './bank';
 import { Account, Card, Invoice, Movement, MovementRequest, Projection, Recurrence, Tag, Today } from './models';
 
 /** Categorias da tela de Saldos (e cores do design). */
@@ -179,6 +180,7 @@ export class Store {
       installmentsCount: base?.installmentsCount ?? null,
       tagIds: req.tagIds ?? base?.tagIds ?? [],
       chargedCardId: req.cardId || !req.accountId || req.kind !== 'EXPENSE' ? null : req.chargedCardId ?? base?.chargedCardId ?? null,
+      cardNumberId: req.cardId ? req.cardNumberId ?? (base?.cardId === req.cardId ? base.cardNumberId : null) ?? null : null,
     };
   }
 
@@ -203,7 +205,7 @@ export class Store {
     return {
       key: 'i:' + inv.id, date: inv.dueDate, movement: null, invoice: inv, category: 'cartao',
       signedCents: -inv.totalCents, planned: true,
-      title: `Fatura do ${card?.name.toLowerCase().startsWith('cartão') ? card.name.charAt(0).toLowerCase() + card.name.slice(1) : 'cartão ' + (card?.name ?? '')}`,
+      title: `Fatura ${invoiceName(card)}`,
       subtitle: `${account?.name ?? 'Conta'} · fecha dia ${Number(inv.closingDate.slice(8, 10))}`,
       tagIds: [],
     };
@@ -227,19 +229,19 @@ export class Store {
       const inv = m.invoiceId ? this.invoiceById().get(m.invoiceId) : undefined;
       category = 'cartao';
       signed = -m.amountCents;
-      subtitle = `${card?.name ?? 'Cartão'}${inv ? ' · fatura de ' + monthAbbr(inv.referenceMonth) : ''}`;
+      subtitle = `${invoiceName(card)}${inv ? ' · fatura de ' + monthAbbr(inv.referenceMonth) : ''}`;
     } else if (m.chargedCardId && m.kind === 'EXPENSE') {
       // compra no cartão cobrada no dia: sai da conta nesta data, mas aparece na coluna do cartão
       const card = this.cardById().get(m.chargedCardId);
       category = 'cartao';
       signed = -m.amountCents;
-      subtitle = `${card?.name ?? 'Cartão'} · cobrada no dia`;
+      subtitle = `${invoiceName(card)} · cobrada no dia`;
     } else if (m.paidInvoiceId) {
       const inv = this.invoiceById().get(m.paidInvoiceId);
       const card = inv ? this.cardById().get(inv.cardId) : undefined;
       category = 'cartao';
       signed = -m.amountCents;
-      title = card ? `Fatura do ${card.name.charAt(0).toLowerCase() + card.name.slice(1)}` : title;
+      title = card ? `Fatura ${invoiceName(card)}` : title;
       subtitle = `${account?.name ?? ''} · paga`;
     } else if (m.kind === 'TRANSFER') {
       const dest = m.destinationAccountId ? accounts.get(m.destinationAccountId) : undefined;
@@ -257,7 +259,7 @@ export class Store {
       category = account?.type === 'WALLET' ? 'diario' : 'saida';
     }
     if (m.recurrenceId && !m.cardId) subtitle += ' · todo mês';
-    else if (m.recurrenceId) subtitle = `${this.cardById().get(m.cardId!)?.name ?? 'Cartão'} · todo mês`;
+    else if (m.recurrenceId) subtitle = `${invoiceName(this.cardById().get(m.cardId!))} · todo mês`;
     if (account && reserves.has(account.id) && m.kind !== 'TRANSFER') category = 'economia';
     return {
       key: 'm:' + m.id, date: m.occurredOn, movement: m, invoice: null, category, signedCents: signed, planned, title, subtitle,

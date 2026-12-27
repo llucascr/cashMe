@@ -1,6 +1,7 @@
 import { Component, OnInit, OutputEmitterRef, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../api.service';
+import { BANK_NAMES, bankKey, bankLabel, cardOptions, invoiceName, knownBank } from '../bank';
 import { money, monthName, parseCents, dayMonthSpace } from '../fmt';
 import { Account, Card, CardColor, Frequency, Invoice, Movement, Recurrence, Tag } from '../models';
 import { Store, TAG_PALETTE, tagStyle } from '../store';
@@ -82,7 +83,7 @@ export class TagDialog extends Base implements OnInit {
   }
 }
 
-/** Novo cartão / editar cartão. */
+/** Nova fatura / editar fatura: o banco, os cartões que caem nela, limite e datas. Um banco só tem uma fatura. */
 @Component({
   selector: 'app-card-dialog',
   imports: [FormsModule],
@@ -90,47 +91,79 @@ export class TagDialog extends Base implements OnInit {
     <div class="fundo-dialogo" (click)="close.emit()">
       <form class="dialogo largo" (click)="$event.stopPropagation()" (ngSubmit)="save()">
         <div class="topo">
-          <h2>{{ card() ? 'Editar cartão' : 'Novo cartão' }}</h2><span class="spacer"></span>
+          <h2>{{ card() ? 'Editar fatura' : 'Nova fatura' }}</h2><span class="spacer"></span>
           <button type="button" class="fechar" (click)="close.emit()" aria-label="Fechar">✕</button>
         </div>
         @if (error()) { <div class="erro">{{ error() }}</div> }
-        <div class="linha-campos">
-          <label class="campo"><span>Apelido</span><input [(ngModel)]="name" name="name" placeholder="Cartão principal" /></label>
-          <label class="campo" style="flex:0 0 120px"><span>Final</span><input [(ngModel)]="lastDigits" name="last" maxlength="4" placeholder="1234" /></label>
-        </div>
-        <div class="linha-campos">
-          <label class="campo"><span>Limite (R$)</span><input [(ngModel)]="limit" name="limit" inputmode="decimal" /></label>
-          <label class="campo"><span>Fecha dia</span><input type="number" min="1" max="31" [(ngModel)]="closingDay" name="closing" /></label>
-          <label class="campo"><span>Vence dia</span><input type="number" min="1" max="31" [(ngModel)]="dueDay" name="due" /></label>
-        </div>
-        <div class="linha-campos">
+        <label class="campo"><span>Banco</span>
+          <input [ngModel]="bank()" (ngModelChange)="bank.set($event)" name="bank" maxlength="40" list="bancos" placeholder="Nubank" autocomplete="off" autofocus />
+          <datalist id="bancos">@for (b of banks; track b) { <option [value]="b"></option> }</datalist>
+        </label>
+
+        @if (same(); as other) {
+          <div class="ja-existe">
+            @if (card()) {
+              <b>Já existe uma fatura {{ other.bank }}.</b>
+              <span>Juntando as duas, os cartões, as compras ainda não pagas e as assinaturas daqui passam para ela, com fechamento
+                no dia {{ other.closingDay }} e vencimento no dia {{ other.dueDay }}. As faturas já pagas ficam como estão. Não dá para desfazer.</span>
+            } @else {
+              <b>Já existe uma fatura {{ other.bank }}.</b><span>Abra essa fatura em “Editar fatura” e adicione o cartão nela.</span>
+            }
+          </div>
+        } @else {
+          <div class="campo">
+            <span>Cartões desta fatura (4 últimos números)</span>
+            @for (n of numbers; track n; let i = $index) {
+              <div class="numero">
+                <input [(ngModel)]="n.lastDigits" [name]="'n' + i" maxlength="4" inputmode="numeric" placeholder="1234" [attr.aria-label]="'Final do cartão ' + (i + 1)" />
+                <label><input type="checkbox" [(ngModel)]="n.virtual" [name]="'v' + i" /> virtual</label>
+                <span class="spacer"></span>
+                <button type="button" class="link suave" (click)="removeNumber(i)" [attr.aria-label]="'Tirar o cartão ' + (n.lastDigits || i + 1)">Tirar</button>
+              </div>
+            }
+            <button type="button" class="link adicionar" (click)="numbers.push({ id: null, lastDigits: '', virtual: false })">+ Adicionar cartão</button>
+          </div>
+          <div class="linha-campos">
+            <label class="campo"><span>Limite (R$)</span><input [(ngModel)]="limit" name="limit" inputmode="decimal" /></label>
+            <label class="campo"><span>Fecha dia</span><input type="number" min="1" max="31" [(ngModel)]="closingDay" name="closing" /></label>
+            <label class="campo"><span>Vence dia</span><input type="number" min="1" max="31" [(ngModel)]="dueDay" name="due" /></label>
+          </div>
           <label class="campo"><span>Paga pela conta</span>
             <select [(ngModel)]="paymentAccountId" name="acc">
               @for (a of accounts(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
             </select>
           </label>
-          <label class="campo"><span>Tipo</span>
-            <select [(ngModel)]="virtual" name="virtual">
-              <option [ngValue]="false">crédito</option>
-              <option [ngValue]="true">virtual</option>
-            </select>
-          </label>
-        </div>
-        <div class="campo" style="gap:8px">
-          <span>Cor</span>
-          <div class="cores">
-            @for (c of colors; track c.v) {
-              <button type="button" [style.background]="c.css" [class.ativo]="color === c.v" [attr.aria-label]="c.l" (click)="color = c.v"></button>
-            }
-          </div>
-        </div>
+          @if (bank().trim() && !known()) {
+            <div class="campo" style="gap:8px">
+              <span>Cor</span>
+              <div class="cores">
+                @for (c of colors; track c.v) {
+                  <button type="button" [style.background]="c.css" [class.ativo]="color === c.v" [attr.aria-label]="c.l" (click)="color = c.v"></button>
+                }
+              </div>
+            </div>
+          }
+        }
         <div class="acoes">
           @if (card(); as c) { <button type="button" class="btn perigo" (click)="archive(c)" [disabled]="busy()">Arquivar</button><span class="spacer"></span> }
           <button type="button" class="btn secundario" (click)="close.emit()">Cancelar</button>
-          <button type="submit" class="btn primario" [disabled]="busy()">{{ card() ? 'Salvar' : 'Criar cartão' }}</button>
+          @if (same(); as other) {
+            @if (card(); as c) { <button type="button" class="btn primario" (click)="merge(c, other)" [disabled]="busy()">Juntar as duas</button> }
+          } @else {
+            <button type="submit" class="btn primario" [disabled]="busy()">{{ card() ? 'Salvar' : 'Criar fatura' }}</button>
+          }
         </div>
       </form>
     </div>
+  `,
+  styles: `
+    .numero { display: flex; align-items: center; gap: 14px; }
+    .numero > input { width: 110px; }
+    .numero label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+    .numero label input { width: auto; }
+    .adicionar { align-self: flex-start; padding: 4px 0; }
+    .ja-existe { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; background: var(--diarios-suave); font-size: 13px; line-height: 1.5; }
+    .ja-existe b { font-weight: 600; }
   `,
 })
 export class CardDialog extends Base implements OnInit {
@@ -142,33 +175,62 @@ export class CardDialog extends Base implements OnInit {
     { v: 'GREEN', l: 'Verde', css: 'var(--cartao-verde)' },
     { v: 'GRAPHITE', l: 'Grafite', css: 'var(--cartao-grafite)' },
   ];
-  name = '';
-  lastDigits = '';
+  protected readonly banks = BANK_NAMES;
+  protected readonly bank = signal('');
+  protected readonly known = computed(() => knownBank(this.bank()));
+  /** Outra fatura ativa do mesmo banco: em vez de salvar, oferece juntar as duas. */
+  protected readonly same = computed(() => {
+    const key = bankKey(this.bank());
+    return key ? this.store.cards().find((c) => !c.archived && c.id !== this.card()?.id && bankKey(c.bank) === key) : undefined;
+  });
+  numbers: { id: string | null; lastDigits: string; virtual: boolean }[] = [];
   limit = '';
   closingDay = 1;
   dueDay = 10;
   paymentAccountId = '';
-  virtual = false;
   color: CardColor = 'VIOLET';
 
   ngOnInit() {
     const c = this.card();
     this.paymentAccountId = c?.paymentAccountId ?? this.accounts()[0]?.id ?? '';
-    if (!c) return;
+    if (!c) {
+      this.numbers.push({ id: null, lastDigits: '', virtual: false });
+      return;
+    }
+    // cadastro antigo com o nome do banco no apelido ("Nubank") já vem preenchido
+    this.bank.set(c.bank ?? (knownBank(c.name) ? c.name : ''));
+    this.numbers = c.numbers.map((n) => ({ ...n }));
     Object.assign(this, {
-      name: c.name, lastDigits: c.lastDigits ?? '', limit: (c.limitCents / 100).toFixed(2).replace('.', ','),
-      closingDay: c.closingDay, dueDay: c.dueDay, virtual: c.virtual, color: c.color,
+      limit: (c.limitCents / 100).toFixed(2).replace('.', ','), closingDay: c.closingDay, dueDay: c.dueDay, color: c.color,
     });
   }
+
+  removeNumber(i: number) {
+    const n = this.numbers[i];
+    if (n.id && !confirm(`Tirar o cartão ${n.lastDigits} desta fatura?\n\nAs compras dele continuam na fatura, sem o número do cartão.`)) return;
+    this.numbers.splice(i, 1);
+  }
+
   save() {
+    if (this.same()) return;
     return this.run(async () => {
-      if (this.lastDigits && !/^\d{4}$/.test(this.lastDigits)) throw new Error('O final do cartão tem 4 números');
+      const bank = bankLabel(this.bank());
+      if (!bank) throw new Error('Informe o banco da fatura');
+      const numbers = this.numbers.filter((n) => n.id || n.lastDigits.trim());
+      if (numbers.some((n) => !/^\d{4}$/.test(n.lastDigits))) throw new Error('O final do cartão tem 4 números');
+      const first = numbers[0];
       await this.api.saveCard({
-        name: this.name.trim(), limitCents: parseCents(this.limit) || 0, closingDay: this.closingDay, dueDay: this.dueDay,
-        paymentAccountId: this.paymentAccountId, archived: false, lastDigits: this.lastDigits || null, color: this.color, virtual: this.virtual,
+        name: bank, bank, numbers, limitCents: parseCents(this.limit) || 0, closingDay: this.closingDay, dueDay: this.dueDay,
+        paymentAccountId: this.paymentAccountId, archived: false, lastDigits: first?.lastDigits ?? null, color: this.color, virtual: !!first?.virtual,
       }, this.card()?.id);
     });
   }
+
+  merge(source: Card, target: Card) {
+    if (!confirm(`Juntar esta fatura à fatura ${target.bank}?\n\nNão dá para desfazer.`)) return;
+    return this.run(() => this.api.mergeCard(source.id, target.id));
+  }
+
   archive(c: Card) { return this.run(() => this.api.archiveCard(c.id)); }
 }
 
@@ -231,7 +293,7 @@ export class ReserveDialog extends Base implements OnInit {
     <div class="fundo-dialogo" (click)="close.emit()">
       <div class="dialogo largo" (click)="$event.stopPropagation()">
         <div class="topo">
-          <h2>{{ card()?.name }}</h2><span class="spacer"></span>
+          <h2>Fatura {{ name() }}</h2><span class="spacer"></span>
           <button type="button" class="fechar" (click)="close.emit()" aria-label="Fechar">✕</button>
         </div>
         @if (error()) { <div class="erro">{{ error() }}</div> }
@@ -280,6 +342,7 @@ export class InvoiceDialog extends Base implements OnInit {
   /** Fatura que abre selecionada; sem ela, a do mês atual. */
   readonly invoiceId = input<string | undefined>(undefined);
   protected readonly card = computed(() => this.store.cardById().get(this.cardId()));
+  protected readonly name = computed(() => invoiceName(this.card()));
   protected readonly invoices = computed(() => this.store.invoices().filter((i) => i.cardId === this.cardId()));
   protected readonly selected = signal<Invoice | null>(null);
   protected readonly items = signal<Movement[]>([]);
@@ -329,7 +392,7 @@ export class InvoiceDialog extends Base implements OnInit {
 }
 
 /**
- * Nova assinatura / editar assinatura, aberto na tela de Cartões: a assinatura já nasce vinculada ao cartão
+ * Nova assinatura / editar assinatura, aberto na tela de Faturas: a assinatura já nasce vinculada à fatura
  * (uma recorrência de saída no cartão). A API gera os lançamentos previstos dela nas próximas faturas.
  */
 @Component({
@@ -343,11 +406,19 @@ export class InvoiceDialog extends Base implements OnInit {
           <button type="button" class="fechar" (click)="close.emit()" aria-label="Fechar">✕</button>
         </div>
         @if (error()) { <div class="erro">{{ error() }}</div> }
-        <p class="cartao-alvo">no cartão <b>{{ cardName() }}</b></p>
+        <p class="cartao-alvo">na fatura <b>{{ cardName() }}</b></p>
 
         <input class="valor-grande" [(ngModel)]="amount" name="amount" placeholder="R$ 0,00" inputmode="decimal" autofocus />
 
         <label class="campo"><span>Nome</span><input [(ngModel)]="name" name="name" maxlength="120" placeholder="Netflix" /></label>
+
+        @if (options().length > 1) {
+          <label class="campo"><span>Cartão</span>
+            <select [(ngModel)]="number" name="number">
+              @for (o of options(); track o.value) { <option [value]="o.value">{{ o.label }}</option> }
+            </select>
+          </label>
+        }
 
         <div class="campo">
           <span>Cobrança</span>
@@ -382,7 +453,7 @@ export class InvoiceDialog extends Base implements OnInit {
         <p class="nota">
           {{ subscription()
             ? 'A mudança vale de hoje em diante: as cobranças previstas a partir de hoje são refeitas. O que já passou fica como está.'
-            : 'As cobranças entram como previstas nas faturas deste cartão pelos próximos 12 meses.' }}
+            : 'As cobranças entram como previstas nesta fatura pelos próximos 12 meses.' }}
         </p>
 
         <div class="acoes">
@@ -408,7 +479,9 @@ export class SubscriptionDialog extends Base implements OnInit {
   readonly close = output<void>();
   readonly cardId = input.required<string>();
   readonly subscription = input<Recurrence | null>(null);
-  protected readonly cardName = computed(() => this.store.cards().find((c) => c.id === this.cardId())?.name ?? 'cartão');
+  protected readonly cardName = computed(() => invoiceName(this.card()));
+  protected readonly card = computed(() => this.store.cardById().get(this.cardId()));
+  protected readonly options = computed(() => { const c = this.card(); return c?.numbers.length ? cardOptions([c]) : []; });
   protected readonly frequencies: { v: Frequency; l: string }[] = [
     { v: 'MONTHLY', l: 'Mensal' }, { v: 'YEARLY', l: 'Anual' }, { v: 'WEEKLY', l: 'Semanal' },
   ];
@@ -419,9 +492,12 @@ export class SubscriptionDialog extends Base implements OnInit {
   frequency: Frequency = 'MONTHLY';
   startDate = '';
   endDate = '';
+  number = '';
   private interval = 1;
 
   ngOnInit() {
+    const n = this.subscription()?.cardNumberId;
+    this.number = (this.options().find((o) => o.value.endsWith(':' + n)) ?? this.options()[0])?.value ?? '';
     this.startDate = this.store.todayIso();
     const s = this.subscription();
     if (!s) return;
@@ -447,6 +523,7 @@ export class SubscriptionDialog extends Base implements OnInit {
       if (this.endDate && this.endDate < this.startDate) throw new Error('A data final é anterior à inicial');
       await this.api.saveRecurrence({
         kind: 'EXPENSE', amountCents: cents, description: this.name.trim(), accountId: null, cardId: this.cardId(),
+        cardNumberId: this.number.split(':')[2] || null,
         destinationAccountId: null, frequency: this.frequency, intervalCount: this.interval,
         startDate: this.startDate, endDate: this.endDate || null, tagIds: this.tagIds(),
       }, this.subscription()?.id);

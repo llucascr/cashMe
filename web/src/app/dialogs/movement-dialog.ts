@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../api.service';
+import { cardOptions } from '../bank';
 import { parseCents } from '../fmt';
 import { Account, Movement, MovementKind, MovementRequest, MovementStatus } from '../models';
 import { Category, MovementChange, Store, tagStyle } from '../store';
@@ -41,7 +42,7 @@ import { Dialogs, MovementPreset } from '../ui';
           <label class="campo"><span>{{ sourceLabel() }}</span>
             <select [ngModel]="source()" (ngModelChange)="setSource($event)" name="source">
               @if (category() === 'cartao') {
-                @for (c of cards(); track c.id) { <option [value]="'c:' + c.id">{{ c.name }}</option> }
+                @for (c of options(); track c.value) { <option [value]="c.value">{{ c.label }}</option> }
                 @empty { <option value="">Nenhum cartão</option> }
               } @else {
                 @for (a of sourceAccounts(); track a.id) { <option [value]="'a:' + a.id">{{ a.name }}</option> }
@@ -143,6 +144,14 @@ export class MovementDialog implements OnInit {
   protected readonly accounts = computed(() => this.store.accounts().filter((a) => !a.archived));
   protected readonly cards = computed(() => this.store.cards().filter((c) => !c.archived));
 
+  /** Um item por cartão; a compra antiga sem cartão informado continua assim até alguém escolher um. */
+  protected readonly options = computed(() => {
+    const m = this.editing();
+    const list = cardOptions(this.cards());
+    const missing = m?.cardId && !m.cardNumberId ? this.cards().find((c) => c.id === m.cardId && c.numbers.length) : undefined;
+    return missing ? [{ value: `c:${missing.id}:`, label: `${missing.bank || missing.name} (sem número)` }, ...list] : list;
+  });
+
   /** Contas que valem como origem para a categoria escolhida (mesma regra do iOS e da tela de Saldos). */
   protected readonly sourceAccounts = computed(() => {
     const active = this.accounts();
@@ -206,7 +215,7 @@ export class MovementDialog implements OnInit {
       );
       this.amount = (m.amountCents / 100).toFixed(2).replace('.', ',');
       this.description = m.description ?? '';
-      this.source.set(m.cardId ? 'c:' + m.cardId : 'a:' + m.accountId);
+      this.source.set(m.cardId ? `c:${m.cardId}:${m.cardNumberId ?? ''}` : 'a:' + m.accountId);
       this.destination = m.destinationAccountId ?? '';
       this.date = m.occurredOn;
       this.status = m.status;
@@ -217,7 +226,7 @@ export class MovementDialog implements OnInit {
     this.repeat = !!p.repeat;
     this.category.set(p.category ?? this.presetCategory(p.kind, p.accountId, p.cardId));
     if (p.date) this.date = p.date;
-    if (p.cardId) this.source.set('c:' + p.cardId);
+    if (p.cardId) this.source.set(this.options().find((o) => o.value.startsWith(`c:${p.cardId}:`))?.value ?? '');
     else if (p.accountId) this.source.set('a:' + p.accountId);
     if (p.destinationAccountId) this.destination = p.destinationAccountId;
     this.normalize();
@@ -245,10 +254,7 @@ export class MovementDialog implements OnInit {
   /** Mantém origem e destino válidos para a categoria, escolhendo um padrão quando falta. */
   private normalize() {
     if (this.category() === 'cartao') {
-      if (!this.cards().some((c) => 'c:' + c.id === this.source())) {
-        const first = this.cards()[0];
-        this.source.set(first ? 'c:' + first.id : '');
-      }
+      if (!this.options().some((o) => o.value === this.source())) this.source.set(this.options()[0]?.value ?? '');
     } else {
       const options = this.sourceAccounts();
       if (!options.some((a) => 'a:' + a.id === this.source())) {
@@ -278,7 +284,7 @@ export class MovementDialog implements OnInit {
       this.error.set('Informe um valor maior que zero');
       return;
     }
-    const [type, id] = this.source().split(':');
+    const [type, id, numberId] = this.source().split(':');
     const kind = this.kind();
     const base = {
       kind,
@@ -286,6 +292,7 @@ export class MovementDialog implements OnInit {
       description: this.description.trim() || null,
       accountId: type === 'a' && id ? id : null,
       cardId: type === 'c' && id ? id : null,
+      cardNumberId: type === 'c' && numberId ? numberId : null,
       destinationAccountId: kind === 'TRANSFER' ? this.destination || null : null,
       tagIds: this.tagIds(),
     };

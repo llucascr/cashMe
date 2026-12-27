@@ -46,12 +46,16 @@ const reserva = await account('Reserva de emergência', 'RESERVE', 8750, '2026-0
 const invest = await account('Investimentos', 'RESERVE', 4420, '2026-01-01', { description: 'Tesouro e CDB' });
 const viagem = await account('Viagem 2027', 'RESERVE', 1000, '2026-01-01', { goalCents: reais(6000), description: 'Conta separada · até jul/27' });
 
-// Cartões
-const card = async (name, limit, closingDay, dueDay, lastDigits, color, virtual = false) =>
-  (await call('POST', '/api/cards', { name, limitCents: reais(limit), closingDay, dueDay, paymentAccountId: corrente, archived: false, lastDigits, color, virtual })).id;
-const principal = await card('Cartão principal', 10000, 8, 15, '3108', 'VIOLET');
-const cViagem = await card('Cartão viagem', 4000, 3, 10, '7741', 'GREEN');
-const cVirtual = await card('Cartão virtual', 1000, 12, 20, '0592', 'GRAPHITE', true);
+// Faturas: uma por banco. Os dois cartões do Nubank (físico e virtual) caem na mesma.
+const fatura = async (bank, limit, closingDay, dueDay, numbers, color) =>
+  call('POST', '/api/cards', {
+    name: bank, bank, numbers, limitCents: reais(limit), closingDay, dueDay, paymentAccountId: corrente, archived: false, color, virtual: false,
+  });
+const nubank = await fatura('Nubank', 10000, 8, 15, [{ lastDigits: '3108', virtual: false }, { lastDigits: '0592', virtual: true }], 'VIOLET');
+const itau = await fatura('Itaú', 4000, 3, 10, [{ lastDigits: '7741', virtual: false }], 'GREEN');
+const principal = { cardId: nubank.id, cardNumberId: nubank.numbers[0].id };
+const cVirtual = { cardId: nubank.id, cardNumberId: nubank.numbers[1].id };
+const cViagem = { cardId: itau.id, cardNumberId: itau.numbers[0].id };
 
 const mov = (kind, value, date, description, src, tags = [], extra = {}) =>
   call('POST', '/api/movements', {
@@ -80,21 +84,21 @@ for (let m = 1; m <= 11; m++) {
 await mov('EXPENSE', 1960, '2026-01-20', 'IPTU 2026', { accountId: corrente }, ['casa', 'impostos']);
 
 // Compras parceladas
-await mov('EXPENSE', 4120, '2026-10-04', 'Notebook', { cardId: principal }, [], { installments: 10 });
-await mov('EXPENSE', 599.7, '2026-11-04', 'Tênis', { cardId: principal }, ['roupas'], { installments: 3 });
-await mov('EXPENSE', 1609.8, '2026-09-02', 'Passagem aérea', { cardId: cViagem }, ['viagem'], { installments: 6 });
+await mov('EXPENSE', 4120, '2026-10-04', 'Notebook', principal, [], { installments: 10 });
+await mov('EXPENSE', 599.7, '2026-11-04', 'Tênis', principal, ['roupas'], { installments: 3 });
+await mov('EXPENSE', 1609.8, '2026-09-02', 'Passagem aérea', cViagem, ['viagem'], { installments: 6 });
 
 // Dezembro, já realizado
 await mov('EXPENSE', 312.45, '2026-12-01', 'Mercado', { accountId: corrente }, ['mercado']);
-await mov('EXPENSE', 48.9, '2026-12-02', 'Farmácia', { cardId: principal });
-await mov('EXPENSE', 23.5, '2026-12-03', 'Uber', { cardId: principal }, ['transporte']);
+await mov('EXPENSE', 48.9, '2026-12-02', 'Farmácia', principal);
+await mov('EXPENSE', 23.5, '2026-12-03', 'Uber', principal, ['transporte']);
 await mov('EXPENSE', 45.9, '2026-12-06', 'Padaria', { accountId: carteira }, ['alimentação']);
-await mov('EXPENSE', 268.2, '2026-11-20', 'Hotel', { cardId: cViagem }, ['viagem']);
+await mov('EXPENSE', 268.2, '2026-11-20', 'Hotel', cViagem, ['viagem']);
 
 // Previstos
 await mov('INCOME', 1800, '2026-12-12', 'Freela · site da padaria', { accountId: corrente }, ['trabalho'], { status: 'PLANNED' });
-await mov('EXPENSE', 120, '2026-12-20', 'Presente de Natal', { cardId: principal }, ['presentes', 'natal'], { status: 'PLANNED' });
-await mov('EXPENSE', 3400, '2026-12-21', 'Hotel de Ano-Novo', { cardId: principal }, ['viagem'], { status: 'PLANNED' });
+await mov('EXPENSE', 120, '2026-12-20', 'Presente de Natal', principal, ['presentes', 'natal'], { status: 'PLANNED' });
+await mov('EXPENSE', 3400, '2026-12-21', 'Hotel de Ano-Novo', principal, ['viagem'], { status: 'PLANNED' });
 await mov('EXPENSE', 980, '2027-01-20', 'IPTU 2027', { accountId: corrente }, ['casa', 'impostos'], { status: 'PLANNED' });
 
 // Recorrências (geram os previstos dos próximos 12 meses)
@@ -107,21 +111,21 @@ await rec('INCOME', 5200, 'Salário', { accountId: corrente }, 5, ['trabalho']);
 await rec('EXPENSE', 189.9, 'Internet e luz', { accountId: corrente }, 8, ['casa']);
 await rec('EXPENSE', 1450, 'Aluguel', { accountId: corrente }, 10, ['casa']);
 await rec('TRANSFER', 300, 'Reserva de emergência', { accountId: corrente, destinationAccountId: reserva }, 18, ['reserva']);
-await rec('EXPENSE', 55.9, 'Streaming de vídeo', { cardId: principal }, 3, ['streaming'], '2027-01');
-await rec('EXPENSE', 21.9, 'Música', { cardId: principal }, 10, ['streaming']);
-await rec('EXPENSE', 12.1, 'Armazenamento na nuvem', { cardId: principal }, 22, ['streaming']);
-await rec('EXPENSE', 109.9, 'Academia', { cardId: cViagem }, 5, [], '2027-01');
-await rec('EXPENSE', 34.9, 'App de idiomas', { cardId: cVirtual }, 14);
-await rec('EXPENSE', 9.9, 'Jornal digital', { cardId: cVirtual }, 18);
-await mov('EXPENSE', 55.9, '2026-12-03', 'Streaming de vídeo', { cardId: principal }, ['streaming']);
-await mov('EXPENSE', 109.9, '2026-12-05', 'Academia', { cardId: cViagem });
+await rec('EXPENSE', 55.9, 'Streaming de vídeo', principal, 3, ['streaming'], '2027-01');
+await rec('EXPENSE', 21.9, 'Música', principal, 10, ['streaming']);
+await rec('EXPENSE', 12.1, 'Armazenamento na nuvem', principal, 22, ['streaming']);
+await rec('EXPENSE', 109.9, 'Academia', cViagem, 5, [], '2027-01');
+await rec('EXPENSE', 34.9, 'App de idiomas', cVirtual, 14);
+await rec('EXPENSE', 9.9, 'Jornal digital', cVirtual, 18);
+await mov('EXPENSE', 55.9, '2026-12-03', 'Streaming de vídeo', principal, ['streaming']);
+await mov('EXPENSE', 109.9, '2026-12-05', 'Academia', cViagem);
 
 // Previstos de hoje para trás viram realizados
 for (const p of await call('GET', '/api/movements/pending')) await call('POST', `/api/movements/${p.id}/confirm`, {});
 
 // Faturas que já venceram ficam pagas no vencimento
 const today = new Date().toISOString().slice(0, 10);
-for (const c of [principal, cViagem, cVirtual]) {
+for (const c of [nubank.id, itau.id]) {
   for (const inv of await call('GET', `/api/cards/${c}/invoices`)) {
     if (inv.dueDate < today && inv.status !== 'PAID' && inv.totalCents > 0) {
       await call('POST', `/api/invoices/${inv.id}/payment`, { paidOn: inv.dueDate });

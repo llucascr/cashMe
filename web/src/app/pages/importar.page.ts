@@ -195,9 +195,9 @@ const STATUS: Record<ItemStatus, string> = {
               <span class="rotulo"><span class="ponto" style="background:var(--cartao)"></span>Cartão</span>
               <select [ngModel]="p.targets.cardId ?? ''" (ngModelChange)="escolher_('card', $event)" [class.falta]="!p.targets.cardId">
                 @if (!p.targets.cardId) { <option value="">Nenhum cartão</option> }
-                @for (c of cartoes(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+                @for (c of cartoes(); track c.id) { <option [value]="c.id">{{ c.bank || c.name }}</option> }
               </select>
-              <button type="button" class="link" (click)="abrir('cartao')">+ Novo cartão</button>
+              <button type="button" class="link" (click)="abrir('cartao')">+ Nova fatura</button>
             </label>
           </div>
         </div>
@@ -426,7 +426,7 @@ export class ImportarPage {
       out.push({ tipo: 'reserva', titulo: 'Destino das economias', texto: 'Reserva para onde vai o que você guarda', celulas: n(['SAVING']), botao: 'Criar destino' });
     }
     if (!p.targets.cardId && n(['CARD'])) {
-      out.push({ tipo: 'cartao', titulo: 'Cartão de crédito', texto: 'Recebe as compras da coluna cartão', celulas: n(['CARD']), botao: 'Criar cartão' });
+      out.push({ tipo: 'cartao', titulo: 'Cartão de crédito', texto: 'Recebe as compras da coluna cartão', celulas: n(['CARD']), botao: 'Criar fatura' });
     }
     return out;
   });
@@ -494,7 +494,7 @@ export class ImportarPage {
     return null;
   }
   protected botaoDe(f: Falta) {
-    return { conta: 'criar conta', carteira: 'criar carteira', reserva: 'criar destino', cartao: 'criar cartão' }[f];
+    return { conta: 'criar conta', carteira: 'criar carteira', reserva: 'criar destino', cartao: 'criar fatura' }[f];
   }
 
   protected escolher_(campo: 'main' | 'daily' | 'saving' | 'card', id: string) {
