@@ -80,7 +80,7 @@ const NO_NUMBER = 'sem';
                     <span class="txt"><b>{{ title(m) }}</b><small>{{ day(m.occurredOn) }} · {{ kind(m, true) }}{{ digits(b, m, '••', ' · ') }}</small></span>
                     <span class="v">{{ money(m.amountCents) }}</span>
                   </button>
-                } @empty { <div class="vazio-lista">Nenhuma conta nesta fatura</div> }
+                } @empty { <div class="vazio-lista">{{ number() === all ? 'Nenhuma conta nesta fatura' : 'Nenhuma compra deste cartão nesta fatura' }}</div> }
                 @if (rows().length) {
                   <div class="soma"><span>Total · {{ count(total().count) }}</span><span>{{ money(total().cents) }}</span></div>
                 }
@@ -136,7 +136,7 @@ const NO_NUMBER = 'sem';
                     <span class="suave">{{ digits(b, m, '••••') || '—' }}</span>
                     <span class="v">{{ money(m.amountCents) }}</span>
                   </button>
-                } @empty { <div class="vazio-lista">Nenhuma conta deste banco vence em {{ monthOnly() }}</div> }
+                } @empty { <div class="vazio-lista">{{ number() === all ? 'Nenhuma conta deste banco vence em ' + monthOnly() : 'Nenhuma compra deste cartão nesta fatura' }}</div> }
                 @if (rows().length) {
                   <div class="linha soma"><span>Total</span><span>{{ count(total().count) }}</span><span></span><span class="v">{{ money(total().cents) }}</span></div>
                 }
@@ -293,7 +293,7 @@ export class FaturasPage {
     const byId = this.store.cardById();
     const view = (card: Card, rest: Pick<BankInvoice, 'key' | 'invoice' | 'numbers' | 'movements'>): BankInvoice => {
       const name = invoiceName(card);
-      return { ...rest, card, name, initials: name.slice(0, 2), ...pickColor(card) };
+      return { ...rest, numbers: allNumbers(card, rest), card, name, initials: name.slice(0, 2), ...pickColor(card) };
     };
     const details = (this.data()?.invoices ?? []).filter((d) => byId.has(d.invoice.cardId));
     const withInvoice = new Set(details.map((d) => d.invoice.cardId));
@@ -408,6 +408,14 @@ export class FaturasPage {
   protected usedPercent(c: Card): number {
     return c.limitCents ? Math.max(0, Math.min(100, 100 - (c.availableLimitCents / c.limitCents) * 100)) : 0;
   }
+}
+
+/** Todos os cartões da fatura, mesmo sem compra no mês, e por último as compras sem cartão informado. */
+function allNumbers(card: Card, { numbers, movements }: Pick<BankInvoice, 'numbers' | 'movements'>): NumberTotal[] {
+  if (!movements.length) return [];
+  const own = card.numbers.map((n) => numbers.find((x) => x.cardNumberId === n.id)
+    ?? { cardNumberId: n.id, lastDigits: n.lastDigits, totalCents: 0, count: 0 });
+  return [...own, ...numbers.filter((x) => !own.includes(x))];
 }
 
 function pickColor(card: Card): { color: string; soft: string } {

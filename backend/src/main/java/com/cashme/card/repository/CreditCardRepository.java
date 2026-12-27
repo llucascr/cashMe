@@ -25,6 +25,9 @@ public interface CreditCardRepository extends JpaRepository<CreditCard, UUID> {
 
     Optional<CreditCard> findByUserIdAndBankKeyAndArchivedFalse(UUID userId, String bankKey);
 
+    /** De todos os usuários: só para a organização feita pela própria API ao subir, nunca para responder a alguém. */
+    List<CreditCard> findByBankKeyIsNullAndArchivedFalse();
+
     /** Trava os cadastros que vão ser juntados, sempre na mesma ordem. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from CreditCard c where c.userId = ?1 and c.id in ?2 order by c.id")
