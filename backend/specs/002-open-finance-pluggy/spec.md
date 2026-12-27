@@ -118,6 +118,8 @@ Nos exemplos: usuário com fuso America/Sao_Paulo; hoje é 16/12/2026; o banco f
 
 ## 5. Requisitos funcionais
 
+> Nos cartões, a spec `006-fatura-igual-ao-banco` vale mais que RF-09 a RF-12, RF-15, RF-16 e RF-19: a fatura segue o banco.
+
 - **RF-01:** O sistema DEVE abrir a janela de conexão da Pluggy com uma autorização temporária (até 30 minutos) gerada no servidor e vinculada ao usuário logado.
 - **RF-02:** O sistema NÃO DEVE entregar ao web, ao iOS ou aos logs as credenciais do CashMe na Pluggy nem guardar a autorização temporária.
 - **RF-03:** O sistema DEVE registrar a conexão quando a janela da Pluggy termina com sucesso, conferindo com a Pluggy que ela pertence àquele usuário, e DEVE registrá-la também quando o aviso da Pluggy chega antes, usando o usuário que a Pluggy informa.

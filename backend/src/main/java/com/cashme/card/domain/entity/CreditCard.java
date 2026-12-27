@@ -35,6 +35,9 @@ public class CreditCard {
     private String bankKey;
     @Column(precision = 15, scale = 2)
     private BigDecimal limitAmount;
+    /** Limite livre informado pelo banco conectado; nulo sem conexão (vale limite menos faturas não pagas). */
+    @Column(precision = 15, scale = 2)
+    private BigDecimal bankAvailableLimit;
     private short closingDay;
     private short dueDay;
     private UUID paymentAccountId;

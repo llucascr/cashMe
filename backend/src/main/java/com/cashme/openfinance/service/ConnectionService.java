@@ -40,9 +40,11 @@ public class ConnectionService {
     private final BankAccountRepository bankAccounts;
     private final BankTransactionRepository bankTransactions;
     private final UserService users;
+    private final BankInvoiceService bankInvoices;
 
     public ConnectionService(PluggyClient pluggy, PluggyProperties props, BankConnectionRepository connections,
-            BankAccountRepository bankAccounts, BankTransactionRepository bankTransactions, UserService users) {
+            BankAccountRepository bankAccounts, BankTransactionRepository bankTransactions, UserService users, BankInvoiceService bankInvoices) {
+        this.bankInvoices = bankInvoices;
         this.pluggy = pluggy;
         this.props = props;
         this.connections = connections;
@@ -163,6 +165,9 @@ public class ConnectionService {
             }
         }
         connections.delete(c);
+        connections.flush();
+        // sem o banco, as faturas voltam a ser a soma do que está nelas
+        bankInvoices.sync(userId);
     }
 
     /** Histórico de uma conta do banco: cada transação com o que o lançamento automático fez (RF-17). */

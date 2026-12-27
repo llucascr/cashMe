@@ -28,6 +28,9 @@ public interface PluggyClient {
     /** Todas as transações da conta, seguindo as páginas até o fim. */
     List<PluggyTransaction> listTransactions(String accountId);
 
+    /** Faturas do cartão, seguindo as páginas até o fim. Só vêm de alguns bancos. */
+    List<PluggyBill> listBills(String accountId);
+
     record PluggyItem(String id, String status, String executionStatus, String clientUserId, Connector connector,
             ItemError error) {
     }
@@ -39,15 +42,25 @@ public interface PluggyClient {
     }
 
     record PluggyAccount(String id, String type, String subtype, String name, String number, BigDecimal balance,
-            String currencyCode) {
+            String currencyCode, CreditData creditData) {
     }
 
+    /** Limites e datas da fatura atual. As datas vêm com ou sem hora. */
+    record CreditData(String balanceCloseDate, String balanceDueDate, BigDecimal creditLimit,
+            BigDecimal availableCreditLimit) {
+    }
+
+    record PluggyBill(String id, String dueDate, String billClosingDate, BigDecimal totalAmount) {
+    }
+
+    /** amountInAccountCurrency: valor em reais de uma compra em outra moeda. */
     record PluggyTransaction(String id, String accountId, Instant date, String description, BigDecimal amount,
-            String type, String status, CreditCardMetadata creditCardMetadata) {
+            String type, String status, CreditCardMetadata creditCardMetadata, BigDecimal amountInAccountCurrency,
+            String operationType) {
     }
 
     record CreditCardMetadata(Integer installmentNumber, Integer totalInstallments, BigDecimal totalAmount,
-            Instant purchaseDate, String billId) {
+            Instant purchaseDate, String billId, String cardNumber, String billForecastDate) {
     }
 
     /** Falha ao falar com a Pluggy. */

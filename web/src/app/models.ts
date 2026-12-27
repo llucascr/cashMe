@@ -35,6 +35,10 @@ export type CardColor = 'VIOLET' | 'GREEN' | 'GRAPHITE';
 export interface Invoice {
   id: string; cardId: string; referenceMonth: string; closingDate: string; dueDate: string;
   status: 'OPEN' | 'CLOSED' | 'PAID'; totalCents: number; paymentMovementId: string | null;
+  /** Vem do banco conectado: só soma o que está nele. */
+  bankSynced: boolean;
+  /** Quanto o total do banco passa da soma das contas (juros, encargos, saldo anterior). */
+  bankAdjustmentCents: number;
 }
 
 /** Subtotal de um cartão na fatura; sem cardNumberId são as compras sem cartão informado. */
@@ -49,6 +53,8 @@ export interface Movement {
   destinationAccountId: string | null; paidInvoiceId: string | null; recurrenceId: string | null;
   installmentGroupId: string | null; installmentNumber: number | null; installmentsCount: number | null;
   tagIds: string[];
+  /** Compra que o banco da fatura não informou: não soma no total. */
+  outsideBank?: boolean;
   /** Compra no cartão cobrada no próprio dia, direto da conta (não entra na fatura). */
   chargedCardId?: string | null;
   /** Cartão da compra, entre os da fatura. */

@@ -1,5 +1,6 @@
 package com.cashme.card.domain.entity;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -40,6 +41,12 @@ public class Invoice {
 
     @Enumerated(EnumType.STRING)
     private InvoiceStatus status = InvoiceStatus.OPEN;
+
+    /** O banco conectado informa esta fatura: só soma o que está no banco (spec 006). */
+    private boolean bankSynced;
+    /** Total da fatura fechada, como o banco informou. */
+    @Column(precision = 15, scale = 2)
+    private BigDecimal bankTotal;
 
     @CreationTimestamp
     @Column(updatable = false)

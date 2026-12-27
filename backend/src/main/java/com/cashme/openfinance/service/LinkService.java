@@ -73,6 +73,7 @@ public class LinkService {
         }
         a.setLinkedAccountId(accountId);
         a.setLinkedCardId(cardId);
+        a.setLinkDecided(true);
         bankAccounts.saveAndFlush(a);
         autoPosting.postPending(userId);
         return BankAccountResponse.of(a,

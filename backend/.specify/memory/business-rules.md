@@ -30,5 +30,6 @@
 - **RN-06:** Recorrências geram lançamentos previstos até o fim do 12º mês à frente, e o horizonte é estendido todo dia. Editar uma recorrência altera "esta e as próximas": os previstos de hoje em diante são regenerados; os passados e os confirmados ficam.
 - **RN-07:** A reserva fica fora do saldo projetado; guardar dinheiro é uma transferência para ela.
 - **RN-08:** Diário disponível = (saldo previsto no fim do mês + o que já saiu das contas hoje − meta de sobra) ÷ dias restantes contando hoje, arredondado para baixo no centavo. O quanto ainda dá para gastar hoje é o diário menos o gasto de hoje (contas e cartão).
+- **RN-11:** Na fatura ligada a um banco conectado, o banco é a verdade: total, datas, limite e compras são os dele, e o que só existe no CashMe não soma nem é apagado. Estorno abate no total. (spec `006-fatura-igual-ao-banco`)
 - **RN-09:** [Ex.: Um lançamento realizado não volta a ser previsto; desfazer é excluir e lançar de novo.]
 - **RN-10:** [Ex.: O usuário pode excluir a própria conta e todos os dados (LGPD).]

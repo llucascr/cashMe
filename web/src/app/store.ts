@@ -228,7 +228,8 @@ export class Store {
       const card = this.cardById().get(m.cardId);
       const inv = m.invoiceId ? this.invoiceById().get(m.invoiceId) : undefined;
       category = 'cartao';
-      signed = -m.amountCents;
+      // estorno abate na fatura
+      signed = m.kind === 'INCOME' ? m.amountCents : -m.amountCents;
       subtitle = `${invoiceName(card)}${inv ? ' · fatura de ' + monthAbbr(inv.referenceMonth) : ''}`;
     } else if (m.chargedCardId && m.kind === 'EXPENSE') {
       // compra no cartão cobrada no dia: sai da conta nesta data, mas aparece na coluna do cartão

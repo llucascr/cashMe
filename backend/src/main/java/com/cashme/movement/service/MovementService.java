@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.cashme.account.service.AccountService;
 import com.cashme.card.domain.entity.CardNumber;
 import com.cashme.card.domain.entity.CreditCard;
+import com.cashme.card.domain.entity.Invoice;
 import com.cashme.card.domain.enums.InvoiceStatus;
 import com.cashme.card.repository.CardNumberRepository;
 import com.cashme.card.repository.CreditCardRepository;
@@ -30,6 +32,7 @@ import com.cashme.common.Money;
 import com.cashme.common.NotFoundException;
 import com.cashme.movement.domain.entity.InstallmentGroup;
 import com.cashme.movement.domain.entity.Movement;
+import com.cashme.movement.domain.enums.BankState;
 import com.cashme.movement.domain.enums.MovementKind;
 import com.cashme.movement.domain.enums.MovementStatus;
 import com.cashme.movement.dtos.MovementDtos.ConfirmRequest;
@@ -179,6 +182,9 @@ public class MovementService {
         if (m.getPaidInvoiceId() != null) {
             throw new BusinessException("Pagamento de fatura não pode ser editado; desfaça o pagamento na fatura");
         }
+        if (m.getBankState() == BankState.IN_BANK && m.getCardId() != null) {
+            return updateBankPurchase(m, req);
+        }
         m.setStatus(req.status());
         m.setAmount(req.amount());
         m.setOccurredOn(req.occurredOn());
@@ -186,6 +192,20 @@ public class MovementService {
         m.setTagIds(tags.validate(userId, req.tagIds()));
         applySource(userId, m, req.accountId(), req.cardId(), req.destinationAccountId(), req.cardNumberId());
         applyChargedCard(userId, m, req.chargedCardId());
+        return toResponses(List.of(movements.save(m))).getFirst();
+    }
+
+    /** Compra que está no banco: descrição, tags e final são do usuário; o resto é o que o banco informou (spec 006). */
+    private MovementResponse updateBankPurchase(Movement m, MovementUpdateRequest req) {
+        if (req.amount().compareTo(m.getAmount()) != 0 || !req.occurredOn().equals(m.getOccurredOn())
+                || !m.getCardId().equals(req.cardId())) {
+            throw new BusinessException("O valor, a data e a fatura desta compra vêm do banco e não podem ser alterados");
+        }
+        m.setDescription(blankToNull(req.description()));
+        m.setTagIds(tags.validate(m.getUserId(), req.tagIds()));
+        if (req.cardNumberId() != null) {
+            m.setCardNumberId(cardNumberOf(m.getUserId(), m.getCardId(), req.cardNumberId()));
+        }
         return toResponses(List.of(movements.save(m))).getFirst();
     }
 
@@ -218,6 +238,11 @@ public class MovementService {
                 .orElseThrow(() -> new NotFoundException("Parcelamento não encontrado"));
         movements.deleteAll(movements.findByInstallmentGroupIdOrderByInstallmentNumberAsc(groupId));
         groups.delete(group);
+    }
+
+    private UUID cardNumberOf(UUID userId, UUID cardId, UUID cardNumberId) {
+        return cardNumbers.findByIdAndUserId(cardNumberId, userId).filter(n -> n.getCardId().equals(cardId))
+                .orElseThrow(() -> new NotFoundException("Cartão não encontrado nesta fatura")).getId();
     }
 
     private UUID onlyNumberOf(UUID cardId) {
@@ -271,13 +296,13 @@ public class MovementService {
             }
             m.setCardId(card.getId());
             m.setCardNumberId(cardNumberId == null ? previousNumber != null ? previousNumber : onlyNumberOf(cardId)
-                    : cardNumbers.findByIdAndUserId(cardNumberId, userId).filter(n -> n.getCardId().equals(cardId))
-                            .orElseThrow(() -> new NotFoundException("Cartão não encontrado nesta fatura")).getId());
+                    : cardNumberOf(userId, cardId, cardNumberId));
             if (m.getOccurredOn() != null) {
                 m.setInvoiceId(invoiceService.invoiceFor(card, m.getOccurredOn()).getId());
             }
             return;
         }
+        m.setBankState(BankState.NONE);
         m.setAccountId(accounts.getActive(userId, accountId).getId());
     }
 
@@ -316,7 +341,13 @@ public class MovementService {
                         .collect(Collectors.toMap(InstallmentGroup::getId, InstallmentGroup::getInstallmentsCount));
         Function<Movement, Short> countOf = m -> m.getInstallmentGroupId() == null ? null
                 : counts.get(m.getInstallmentGroupId());
-        return list.stream().map(m -> MovementResponse.of(m, countOf.apply(m))).toList();
+        Set<UUID> invoiceIds = list.stream().map(Movement::getInvoiceId).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<UUID> synced = invoiceIds.isEmpty() ? new HashSet<>()
+                : invoices.findAllById(invoiceIds).stream().filter(Invoice::isBankSynced).map(Invoice::getId)
+                        .collect(Collectors.toSet());
+        return list.stream().map(m -> MovementResponse.of(m, countOf.apply(m),
+                m.outsideBank(synced.contains(m.getInvoiceId())))).toList();
     }
 
     static MovementStatus defaultStatus(LocalDate date, LocalDate today) {

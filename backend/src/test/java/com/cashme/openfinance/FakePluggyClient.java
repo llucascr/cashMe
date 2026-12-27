@@ -27,6 +27,7 @@ public class FakePluggyClient implements PluggyClient {
     public final Map<String, PluggyItem> items = new LinkedHashMap<>();
     public final Map<String, List<PluggyAccount>> accounts = new LinkedHashMap<>();
     public final Map<String, List<PluggyTransaction>> transactions = new LinkedHashMap<>();
+    public final Map<String, List<PluggyBill>> bills = new LinkedHashMap<>();
     public final Set<String> deleted = new HashSet<>();
     public boolean failing;
     /** Quando preenchido, as chamadas vão para ele (o cliente HTTP de verdade contra uma Pluggy simulada). */
@@ -37,6 +38,7 @@ public class FakePluggyClient implements PluggyClient {
         items.clear();
         accounts.clear();
         transactions.clear();
+        bills.clear();
         deleted.clear();
         failing = false;
         delegate = null;
@@ -88,6 +90,15 @@ public class FakePluggyClient implements PluggyClient {
         }
         failIfNeeded();
         return List.copyOf(transactions.getOrDefault(accountId, List.of()));
+    }
+
+    @Override
+    public synchronized List<PluggyBill> listBills(String accountId) {
+        if (delegate != null) {
+            return delegate.listBills(accountId);
+        }
+        failIfNeeded();
+        return List.copyOf(bills.getOrDefault(accountId, List.of()));
     }
 
     private void failIfNeeded() {

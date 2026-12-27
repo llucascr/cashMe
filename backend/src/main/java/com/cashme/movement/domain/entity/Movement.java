@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import com.cashme.movement.domain.enums.BankState;
 import com.cashme.movement.domain.enums.MovementKind;
 import com.cashme.movement.domain.enums.MovementStatus;
 
@@ -62,6 +63,10 @@ public class Movement {
     /** Cartão da compra cobrada no dia (sai da conta, não entra na fatura). */
     private UUID chargedCardId;
 
+    /** Só muda nas compras no cartão de um banco conectado (spec 006). */
+    @Enumerated(EnumType.STRING)
+    private BankState bankState = BankState.NONE;
+
     private UUID recurrenceId;
     private LocalDate recurrenceDate;
 
@@ -79,4 +84,10 @@ public class Movement {
 
     @UpdateTimestamp
     private Instant updatedAt;
+
+    /** Não soma na fatura: o banco a retirou, ou a fatura vem do banco ({@code bankSynced}) e ele não a informou. */
+    public boolean outsideBank(boolean bankSynced) {
+        return cardId != null
+                && (bankState == BankState.REMOVED || bankSynced && bankState == BankState.NONE);
+    }
 }

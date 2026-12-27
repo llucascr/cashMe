@@ -22,7 +22,7 @@ public final class BankName {
     }
 
     /** Banco citado no nome do cartão ("Cartão Físico Nubank"), ou nulo se não há nenhum ou há mais de um. */
-    static String inCardName(String name) {
+    public static String inCardName(String name) {
         String key = key(name);
         if (key == null) {
             return null;

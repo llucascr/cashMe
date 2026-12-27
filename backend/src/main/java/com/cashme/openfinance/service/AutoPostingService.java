@@ -1,7 +1,6 @@
 package com.cashme.openfinance.service;
 
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -24,7 +23,6 @@ import com.cashme.card.domain.entity.Invoice;
 import com.cashme.card.domain.enums.InvoiceStatus;
 import com.cashme.card.repository.CreditCardRepository;
 import com.cashme.card.repository.InvoiceRepository;
-import com.cashme.card.service.InvoiceCalendar;
 import com.cashme.card.service.InvoiceService;
 import com.cashme.common.Money;
 import com.cashme.movement.domain.entity.Movement;
@@ -47,7 +45,7 @@ import com.cashme.openfinance.service.MovementMatcher.Mode;
 import com.cashme.openfinance.service.MovementMatcher.Target;
 
 /**
- * Lançamento automático (US-04): cada transação do banco que pode virar lançamento é reconhecida como um lançamento
+ * Lançamento automático nas contas (US-04); os cartões ficam com o {@link BankInvoiceService}. Cada transação do banco que pode virar lançamento é reconhecida como um lançamento
  * que já existe ou vira um lançamento realizado novo. O que já está lançado é a verdade: nada existente é alterado
  * (RF-10). Os lançamentos novos passam pelos caminhos de sempre ({@link MovementService#create} e
  * {@link InvoiceService#pay}), com as mesmas regras de fatura e de saldo.
@@ -68,11 +66,13 @@ public class AutoPostingService {
     private final MovementRepository movements;
     private final MovementService movementService;
     private final InvoiceService invoiceService;
+    private final BankInvoiceService bankInvoices;
 
     public AutoPostingService(BankTransactionRepository bankTransactions, BankAccountRepository bankAccounts,
             BankConnectionRepository connections, AccountRepository accounts, CreditCardRepository cards,
             InvoiceRepository invoices, MovementRepository movements, MovementService movementService,
-            InvoiceService invoiceService) {
+            InvoiceService invoiceService, BankInvoiceService bankInvoices) {
+        this.bankInvoices = bankInvoices;
         this.bankTransactions = bankTransactions;
         this.bankAccounts = bankAccounts;
         this.connections = connections;
@@ -84,9 +84,13 @@ public class AutoPostingService {
         this.invoiceService = invoiceService;
     }
 
-    /** Lança o que estiver pendente em todas as contas do banco do usuário. */
+    /**
+     * Confere as faturas com o banco e lança o que estiver pendente nas contas. As faturas vêm antes: o débito na conta
+     * só é reconhecido como pagamento pelo total delas.
+     */
     @Transactional
     public void postPending(UUID userId) {
+        bankInvoices.sync(userId);
         new Run(userId).execute();
     }
 
@@ -97,7 +101,6 @@ public class AutoPostingService {
         private final Map<UUID, BankAccount> bankAccountById = new HashMap<>();
         private final Map<UUID, LocalDate> cutoffByConnection = new HashMap<>();
         private final Map<UUID, Optional<Account>> accountCache = new HashMap<>();
-        private final Map<UUID, Optional<CreditCard>> cardCache = new HashMap<>();
         /** Lados já usados: "movementId:direção". */
         private final Set<String> used = new HashSet<>();
         private final Set<UUID> done = new HashSet<>();
@@ -111,7 +114,9 @@ public class AutoPostingService {
 
         void execute() {
             for (BankAccount a : bankAccounts.findByUserId(userId)) {
-                bankAccountById.put(a.getId(), a);
+                if (a.getType() == BankAccountType.BANK) {
+                    bankAccountById.put(a.getId(), a);
+                }
             }
             if (bankAccountById.isEmpty()) {
                 return;
@@ -142,24 +147,12 @@ public class AutoPostingService {
         private PostingOutcome eligibility(BankTransaction t) {
             BankAccount a = bankAccountById.get(t.getBankAccountId());
             LocalDate cutoff = cutoffByConnection.get(a.getConnectionId());
-            boolean invoiceTotal = a.getType() == BankAccountType.CREDIT && t.getDirection() == BankTxDirection.CREDIT
-                    && linkedCard(a).map(card -> invoiceWithTotal(card, t).isPresent()).orElse(false);
-            return BankTransactionRules.eligibility(t, a.getType(), cutoff, linkUsable(a), invoiceTotal);
-        }
-
-        private boolean linkUsable(BankAccount a) {
-            if (a.getType() == BankAccountType.CREDIT) {
-                return linkedCard(a).filter(c -> !c.isArchived()).isPresent();
-            }
-            return linkedAccount(a).filter(acc -> !acc.isArchived()).isPresent();
+            boolean linkUsable = linkedAccount(a).filter(acc -> !acc.isArchived()).isPresent();
+            return BankTransactionRules.eligibility(t, cutoff, linkUsable);
         }
 
         private void post(BankTransaction t) {
             BankAccount a = bankAccountById.get(t.getBankAccountId());
-            if (a.getType() == BankAccountType.CREDIT) {
-                postCardPurchase(t, linkedCard(a).orElseThrow());
-                return;
-            }
             Account account = linkedAccount(a).orElseThrow();
             if (counterpartWaitingLink(t)) {
                 // a outra metade de uma possível economia está numa conta ainda sem ligação: espera, para virar uma
@@ -188,7 +181,7 @@ public class AutoPostingService {
             if (matchAndLink(t, target, found)) {
                 return;
             }
-            UUID id = create(target.kind(), t, account.getId(), null, null);
+            UUID id = create(target.kind(), t, account.getId(), null);
             link(t, id, PostingOutcome.POSTED);
         }
 
@@ -205,7 +198,7 @@ public class AutoPostingService {
                     continue;
                 }
                 BankAccount oa = bankAccountById.get(o.getBankAccountId());
-                if (oa.getType() != BankAccountType.BANK || eligibility(o) != null) {
+                if (eligibility(o) != null) {
                     continue;
                 }
                 Account oAccount = linkedAccount(oa).orElseThrow();
@@ -228,8 +221,7 @@ public class AutoPostingService {
                         || !o.getOccurredOn().equals(t.getOccurredOn()) || o.getAmount().compareTo(t.getAmount()) != 0) {
                     continue;
                 }
-                BankAccount oa = bankAccountById.get(o.getBankAccountId());
-                if (oa.getType() == BankAccountType.BANK && eligibility(o) == PostingOutcome.WAITING_LINK) {
+                if (eligibility(o) == PostingOutcome.WAITING_LINK) {
                     return true;
                 }
             }
@@ -254,7 +246,7 @@ public class AutoPostingService {
                 link(credit, hit.get().id(), PostingOutcome.MATCHED);
                 return;
             }
-            UUID id = create(MovementKind.TRANSFER, debit, from, null, to);
+            UUID id = create(MovementKind.TRANSFER, debit, from, to);
             link(debit, id, PostingOutcome.POSTED);
             link(credit, id, PostingOutcome.POSTED);
         }
@@ -305,27 +297,6 @@ public class AutoPostingService {
             return Optional.empty();
         }
 
-        /** Compra no cartão ligado (RF-12): reconhece a compra de mesmo valor na mesma fatura ou lança uma nova. */
-        private void postCardPurchase(BankTransaction t, CreditCard card) {
-            YearMonth ym = InvoiceCalendar.referenceMonthFor(t.getOccurredOn(), card.getClosingDay());
-            Optional<Invoice> invoice = invoices.findByCardIdAndReferenceMonth(card.getId(), ym.atDay(1));
-            if (invoice.isPresent()) {
-                Target target = new Target(Mode.CARD, MovementKind.EXPENSE, t.getAmount(), t.getOccurredOn(),
-                        invoice.get().getId());
-                if (matchAndLink(t, target,
-                        movements.findCardCandidates(userId, card.getId(), invoice.get().getId(), t.getAmount()))) {
-                    return;
-                }
-                if (invoice.get().getStatus() == InvoiceStatus.PAID) {
-                    // não dá para lançar numa fatura paga sem mexer nela: o usuário decide
-                    t.setOutcome(PostingOutcome.NEEDS_ATTENTION);
-                    return;
-                }
-            }
-            UUID id = create(MovementKind.EXPENSE, t, null, card.getId(), null);
-            link(t, id, PostingOutcome.POSTED);
-        }
-
         private boolean matchAndLink(BankTransaction t, Target target, List<Movement> found) {
             Optional<Candidate> hit = MovementMatcher.match(target, candidates(found, t.getDirection()));
             hit.ifPresent(c -> link(t, c.id(), PostingOutcome.MATCHED));
@@ -339,9 +310,9 @@ public class AutoPostingService {
                     .toList();
         }
 
-        private UUID create(MovementKind kind, BankTransaction t, UUID accountId, UUID cardId, UUID destinationId) {
+        private UUID create(MovementKind kind, BankTransaction t, UUID accountId, UUID destinationId) {
             MovementRequest req = new MovementRequest(kind, MovementStatus.DONE, Money.toCents(t.getAmount()),
-                    t.getOccurredOn(), t.getDescription(), accountId, cardId, destinationId, null, null, null, null);
+                    t.getOccurredOn(), t.getDescription(), accountId, null, destinationId, null, null, null, null);
             return movementService.create(userId, req).get(0).id();
         }
 
@@ -363,13 +334,6 @@ public class AutoPostingService {
             }
             return accountCache.computeIfAbsent(a.getLinkedAccountId(),
                     id -> accounts.findByIdAndUserId(id, userId));
-        }
-
-        private Optional<CreditCard> linkedCard(BankAccount a) {
-            if (a.getLinkedCardId() == null) {
-                return Optional.empty();
-            }
-            return cardCache.computeIfAbsent(a.getLinkedCardId(), id -> cards.findByIdAndUserId(id, userId));
         }
     }
 

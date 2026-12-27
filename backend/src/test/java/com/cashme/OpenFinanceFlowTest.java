@@ -320,7 +320,7 @@ class OpenFinanceFlowTest {
         // C23
         String nubank = conta("Nubank", "CHECKING", 100000, "2026-12-01");
         PluggyTransaction pendente = new PluggyTransaction("pd", "acc-1", Instant.parse("2026-12-15T15:00:00Z"),
-                "Mercado", new BigDecimal("-30.00"), "DEBIT", "PENDING", null);
+                "Mercado", new BigDecimal("-30.00"), "DEBIT", "PENDING", null, null, null);
         String contaBanco = cenarioConta(new ArrayList<>(List.of(pendente)), nubank);
         assertThat(outcome(contaBanco, "pd")).isEqualTo("WAITING_BANK");
         pluggy.transactions.put("acc-1", List.of(tx("pd", "acc-1", "2026-12-15T15:00:00Z", "-30.00", "DEBIT")));
@@ -347,24 +347,24 @@ class OpenFinanceFlowTest {
                 tx("k21", "cc-1", "2026-12-14T15:00:00Z", "-35.00", "CREDIT")));                  // C21
         conectarComCorte("item-1");
         String cartaoBanco = contaDoBanco("cc-1");
-        // o estorno (C21) já aparece como "precisa de atenção" assim que o cartão é ligado
+        // o estorno (C21) abate na fatura (spec 006): nada fica para o usuário decidir
         link(cartaoBanco, "{\"cardId\":\"%s\"}".formatted(visa)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.needsAttentionCount").value(1));
+                .andExpect(jsonPath("$.needsAttentionCount").value(0));
         sincronizar("item-1");
 
         assertThat(outcome(cartaoBanco, "k14")).isEqualTo("POSTED");
         assertThat(outcome(cartaoBanco, "k15")).isEqualTo("MATCHED");
         assertThat(outcome(cartaoBanco, "k16")).isEqualTo("POSTED");
-        assertThat(outcome(cartaoBanco, "k17")).isEqualTo("BEFORE_CUTOFF");
-        assertThat(outcome(cartaoBanco, "k21")).isEqualTo("NEEDS_ATTENTION");
+        assertThat(outcome(cartaoBanco, "k17")).isEqualTo("POSTED");
+        assertThat(outcome(cartaoBanco, "k21")).isEqualTo("POSTED");
 
-        // fatura 2027-01: parcela 3 (99,90) + 300,00 + 50,00 = 449,90
+        // fatura 2027-01 (spec 006): 99,90 + 300,00 + 50,00 + 70,00 (parcela de compra antiga) - 35,00 = 484,90
         call(get("/api/cards/" + visa + "/invoices"))
-                .andExpect(jsonPath("$[?(@.referenceMonth=='2027-01')].totalCents").value(44990));
+                .andExpect(jsonPath("$[?(@.referenceMonth=='2027-01')].totalCents").value(48490));
         // C16: só a parcela 1, sem gerar as outras
         assertThat(jdbc.queryForObject("select count(*) from movement where user_id = ?::uuid and amount = 50.00",
                 Long.class, userId)).isEqualTo(1);
-        call(get("/api/open-finance/connections")).andExpect(jsonPath("$[0].accounts[0].needsAttentionCount").value(1));
+        call(get("/api/open-finance/connections")).andExpect(jsonPath("$[0].accounts[0].needsAttentionCount").value(0));
     }
 
     @Test
@@ -427,7 +427,7 @@ class OpenFinanceFlowTest {
         pluggy.items.put("item-1", item("item-1", userId, "UPDATED"));
         pluggy.accounts.put("item-1", List.of(contaCorrente("acc-1", "0.00"),
                 new PluggyAccount("sav-1", "BANK", "SAVINGS_ACCOUNT", "Poupança", "0001-5678", BigDecimal.ZERO,
-                        "BRL")));
+                        "BRL", null)));
         pluggy.transactions.put("acc-1", List.of(tx("e1", "acc-1", "2026-12-14T15:00:00Z", "-500.00", "DEBIT")));
         pluggy.transactions.put("sav-1", List.of(tx("e2", "sav-1", "2026-12-14T15:00:00Z", "500.00", "CREDIT")));
         conectarComCorte("item-1");
@@ -646,23 +646,23 @@ class OpenFinanceFlowTest {
 
     private static PluggyAccount contaCorrente(String id, String balance) {
         return new PluggyAccount(id, "BANK", "CHECKING_ACCOUNT", "Conta Corrente", "0001-1234",
-                new BigDecimal(balance), "BRL");
+                new BigDecimal(balance), "BRL", null);
     }
 
     private static PluggyAccount cartaoBanco(String id) {
-        return new PluggyAccount(id, "CREDIT", "CREDIT_CARD", "Visa", "9876", BigDecimal.ZERO, "BRL");
+        return new PluggyAccount(id, "CREDIT", "CREDIT_CARD", "Visa", "9876", BigDecimal.ZERO, "BRL", null);
     }
 
     private static PluggyTransaction tx(String id, String accountId, String date, String amount, String type) {
         return new PluggyTransaction(id, accountId, Instant.parse(date), "Transação " + id, new BigDecimal(amount),
-                type, "POSTED", null);
+                type, "POSTED", null, null, null);
     }
 
     private static PluggyTransaction cardTx(String id, String date, String amount, int n, int total,
             String purchaseDate) {
         return new PluggyTransaction(id, "cc-1", Instant.parse(date), "Parcela " + id, new BigDecimal(amount),
                 "DEBIT", "POSTED", new CreditCardMetadata(n, total, null,
-                        purchaseDate == null ? null : Instant.parse(purchaseDate), null));
+                        purchaseDate == null ? null : Instant.parse(purchaseDate), null, null, null), null, null);
     }
 
     private ResultActions call(MockHttpServletRequestBuilder req) throws Exception {

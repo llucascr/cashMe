@@ -254,8 +254,8 @@ export class LancamentosPage {
       let income = 0, account = 0, card = 0;
       for (const e of all) {
         if (e.category === 'neutro') continue;
-        if (e.signedCents > 0) income += e.signedCents;
-        else if (e.movement?.cardId) card += e.signedCents;
+        if (e.movement?.cardId) card += e.signedCents;
+        else if (e.signedCents > 0) income += e.signedCents;
         else account += e.signedCents;
       }
       const future = month > cur;

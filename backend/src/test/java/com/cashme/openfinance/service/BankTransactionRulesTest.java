@@ -93,32 +93,13 @@ class BankTransactionRulesTest {
     @Test
     void anteriorAoCorteNaoViraLancamento() {
         // C7: 05/12 com corte em 12/12
-        assertThat(eligibility(tx("2026-12-05", BankTxDirection.CREDIT), BankAccountType.BANK, true, false))
+        assertThat(eligibility(tx("2026-12-05", BankTxDirection.CREDIT), true))
                 .isEqualTo(PostingOutcome.BEFORE_CUTOFF);
     }
 
     @Test
     void noDiaDoCorteJaViraLancamento() {
-        assertThat(eligibility(tx("2026-12-12", BankTxDirection.DEBIT), BankAccountType.BANK, true, false)).isNull();
-    }
-
-    @Test
-    void parcelaDeCompraFeitaAntesDoCorteNaoViraLancamento() {
-        // C17: parcela 5/6 de uma compra de 10/08/2026
-        BankTransaction t = tx("2026-12-13", BankTxDirection.DEBIT);
-        t.setInstallmentNumber((short) 5);
-        t.setTotalInstallments((short) 6);
-        t.setPurchaseDate(LocalDate.of(2026, 8, 10));
-        assertThat(eligibility(t, BankAccountType.CREDIT, true, false)).isEqualTo(PostingOutcome.BEFORE_CUTOFF);
-    }
-
-    @Test
-    void primeiraParcelaDepoisDoCorteViraLancamento() {
-        BankTransaction t = tx("2026-12-13", BankTxDirection.DEBIT);
-        t.setInstallmentNumber((short) 1);
-        t.setTotalInstallments((short) 4);
-        t.setPurchaseDate(LocalDate.of(2026, 12, 13));
-        assertThat(eligibility(t, BankAccountType.CREDIT, true, false)).isNull();
+        assertThat(eligibility(tx("2026-12-12", BankTxDirection.DEBIT), true)).isNull();
     }
 
     @Test
@@ -126,33 +107,26 @@ class BankTransactionRulesTest {
         // C23
         BankTransaction t = tx("2026-12-14", BankTxDirection.DEBIT);
         t.setBankStatus(BankTxBankStatus.PENDING);
-        assertThat(eligibility(t, BankAccountType.BANK, true, false)).isEqualTo(PostingOutcome.WAITING_BANK);
+        assertThat(eligibility(t, true)).isEqualTo(PostingOutcome.WAITING_BANK);
     }
 
     @Test
     void semLigacaoEspera() {
         // C24
-        assertThat(eligibility(tx("2026-12-14", BankTxDirection.DEBIT), BankAccountType.BANK, false, false))
+        assertThat(eligibility(tx("2026-12-14", BankTxDirection.DEBIT), false))
                 .isEqualTo(PostingOutcome.WAITING_LINK);
     }
 
     @Test
-    void pagamentoDoLadoDoCartaoNaoELancado() {
-        // C20: -800,00 no cartão, igual ao total de uma fatura
-        assertThat(eligibility(tx("2026-12-15", BankTxDirection.CREDIT), BankAccountType.CREDIT, true, true))
-                .isEqualTo(PostingOutcome.NOT_POSTABLE);
+    void compraEmOutraMoedaValeOValorConvertido() {
+        BigDecimal dez = new BigDecimal("10.00");
+        assertThat(BankTransactionRules.inAccountCurrency(dez, new BigDecimal("52.3478"))).isEqualByComparingTo("52.35");
+        assertThat(BankTransactionRules.inAccountCurrency(dez.negate(), new BigDecimal("52.30"))).isEqualByComparingTo("-52.30");
+        assertThat(BankTransactionRules.inAccountCurrency(dez, null)).isEqualByComparingTo("10.00");
     }
 
-    @Test
-    void estornoNoCartaoPrecisaDeAtencao() {
-        // C21: -35,00 no cartão, sem fatura com esse total
-        assertThat(eligibility(tx("2026-12-14", BankTxDirection.CREDIT), BankAccountType.CREDIT, true, false))
-                .isEqualTo(PostingOutcome.NEEDS_ATTENTION);
-    }
-
-    private static PostingOutcome eligibility(BankTransaction t, BankAccountType type, boolean linked,
-            boolean invoiceTotal) {
-        return BankTransactionRules.eligibility(t, type, CORTE, linked, invoiceTotal);
+    private static PostingOutcome eligibility(BankTransaction t, boolean linked) {
+        return BankTransactionRules.eligibility(t, CORTE, linked);
     }
 
     private static BankTransaction tx(String date, BankTxDirection direction) {

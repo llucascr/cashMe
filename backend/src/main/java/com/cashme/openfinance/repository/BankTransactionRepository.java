@@ -39,6 +39,13 @@ public interface BankTransactionRepository extends JpaRepository<BankTransaction
             """)
     List<BankTransaction> lockOpenOf(Collection<UUID> bankAccountIds);
 
+    /** Todas as transações das contas, travadas: a fatura do cartão é conferida por inteiro (spec 006). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from BankTransaction t where t.bankAccountId in ?1 order by t.occurredOn, t.createdAt, t.id")
+    List<BankTransaction> lockAllOf(Collection<UUID> bankAccountIds);
+
+    List<BankTransaction> findByBankAccountId(UUID bankAccountId);
+
     /**
      * Lançamentos já vinculados a alguma transação do banco, com o lado (direção): um lançamento não é reconhecido de
      * novo pelo mesmo lado. Linhas [movementId, direction].
