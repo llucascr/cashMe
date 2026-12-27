@@ -1,0 +1,364 @@
+package com.cashme;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import com.cashme.openfinance.FakePluggyClient;
+import com.cashme.openfinance.client.PluggyHttpClient;
+import com.cashme.openfinance.client.PluggyProperties;
+import com.cashme.openfinance.service.WebhookProcessor;
+import com.jayway.jsonpath.JsonPath;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+/**
+ * Simulação de compras feitas no banco chegando pela API da Pluggy, de ponta a ponta: uma Pluggy de mentira responde
+ * em HTTP com o JSON no formato da documentação (/auth, /items, /accounts, /v2/transactions), o cliente HTTP de
+ * verdade lê esse JSON, o aviso entra pelo webhook e o saldo é conferido pela projeção.
+ *
+ * <p>Relógio parado em 16/12/2026 12:00 de Brasília. Os testes marcados "BUG" descrevem o comportamento esperado e
+ * falham hoje: são a reprodução dos problemas do diagnóstico em {@code specs/004-open-finance-compras-nao-chegam}.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class PluggyCompraSimulacaoTest {
+
+    @TestConfiguration
+    static class FixedClock {
+        @Bean
+        @Primary
+        Clock fixedClock() {
+            return Clock.fixed(Instant.parse("2026-12-16T15:00:00Z"), ZoneOffset.UTC);
+        }
+    }
+
+    static final String SECRET = "segredo-do-webhook";
+    static final String ITEM = "6d3ab7d1-0000-4000-8000-000000000001";
+    static final String CONTA = "a1b2c3d4-0000-4000-8000-000000000010";
+    static final String CARTAO = "a1b2c3d4-0000-4000-8000-000000000020";
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    FakePluggyClient fake;
+    @Autowired
+    WebhookProcessor processor;
+    @Autowired
+    JdbcTemplate jdbc;
+
+    /** A Pluggy simulada. */
+    HttpServer pluggy;
+    /** Transações que a Pluggy devolve por conta, no JSON dela. */
+    final Map<String, List<String>> transacoes = new LinkedHashMap<>();
+    String token;
+    String userId;
+
+    @BeforeEach
+    void sobe() throws Exception {
+        fake.reset();
+        jdbc.update("delete from pluggy_webhook_event");
+        jdbc.update("delete from bank_connection");
+        transacoes.clear();
+        transacoes.put(CONTA, new ArrayList<>());
+        transacoes.put(CARTAO, new ArrayList<>());
+        novoUsuario();
+
+        pluggy = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        pluggy.createContext("/", this::responde);
+        pluggy.start();
+        PluggyProperties props = new PluggyProperties("teste-client-id", "teste-client-secret", SECRET, true,
+                "http://127.0.0.1:" + pluggy.getAddress().getPort(), Duration.ofDays(3650));
+        fake.delegate = new PluggyHttpClient(props, Clock.systemUTC());
+    }
+
+    @AfterEach
+    void desce() {
+        pluggy.stop(0);
+        fake.reset();
+    }
+
+    // ------------------------------------------------------------------ o caminho que funciona
+
+    @Test
+    @DisplayName("compra no débito chega pelo aviso da Pluggy e baixa o saldo")
+    void compraNoDebitoBaixaOSaldo() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        registrar();
+        aviso("item/updated");
+        ligarConta(nubank);
+        assertThat(saldo("2026-12-16")).isEqualTo(100000);
+
+        // compra feita hoje às 11:20 de Brasília
+        compra(CONTA, "c1", "2026-12-16T14:20:00.000Z", "-45.90", "DEBIT", "PADARIA PAO QUENTE");
+        aviso("transactions/created");
+
+        assertThat(outcome("c1")).isEqualTo("POSTED");
+        assertThat(saldo("2026-12-16")).isEqualTo(95410); // 1.000,00 - 45,90
+    }
+
+    @Test
+    @DisplayName("compra no cartão chega pelo aviso e vira lançamento no cartão")
+    void compraNoCartaoViraLancamentoNoCartao() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        String visa = id(call(post("/api/cards"), """
+                {"name":"Visa","limitCents":1000000,"closingDay":3,"dueDay":15,"paymentAccountId":"%s"}"""
+                .formatted(nubank)));
+        registrar();
+        aviso("item/updated");
+        call(put("/api/open-finance/accounts/" + contaDoBanco(CARTAO) + "/link"),
+                "{\"cardId\":\"%s\"}".formatted(visa)).andExpect(status().isOk());
+
+        compra(CARTAO, "k1", "2026-12-16T13:00:00.000Z", "89.90", "DEBIT", "MERCADO BOM PRECO");
+        aviso("transactions/created");
+
+        assertThat(outcome("k1")).isEqualTo("POSTED");
+        assertThat(jdbc.queryForObject("""
+                select m.card_id::text from bank_transaction t join movement m on m.id = t.movement_id
+                where t.pluggy_transaction_id = 'k1'""", String.class)).isEqualTo(visa);
+    }
+
+    @Test
+    @DisplayName("conta do banco sem ligação: a compra espera e entra quando a conta é ligada")
+    void semLigacaoACompraEspera() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        registrar();
+        compra(CONTA, "c1", "2026-12-16T14:20:00.000Z", "-45.90", "DEBIT", "PADARIA PAO QUENTE");
+        aviso("item/updated");
+
+        assertThat(outcome("c1")).isEqualTo("WAITING_LINK");
+        assertThat(saldo("2026-12-16")).isEqualTo(100000);
+
+        ligarConta(nubank);
+        assertThat(outcome("c1")).isEqualTo("POSTED");
+        assertThat(saldo("2026-12-16")).isEqualTo(95410);
+    }
+
+    @Test
+    @DisplayName("sem aviso da Pluggy nenhuma compra chega, por mais que existam no banco")
+    void semAvisoNadaChega() throws Exception {
+        conta("Nubank", 100000);
+        compra(CONTA, "c1", "2026-12-16T14:20:00.000Z", "-45.90", "DEBIT", "PADARIA PAO QUENTE");
+        registrar();
+        // o webhook nunca chamou o CashMe: é o que os logs de produção mostram
+        processor.processPending();
+        assertThat(jdbc.queryForObject("select count(*) from bank_transaction", Long.class)).isZero();
+    }
+
+    // ------------------------------------------------------------------ BUG: reprodução dos erros
+
+    @Test
+    @DisplayName("BUG 1: ao registrar a conexão, as contas do banco já aparecem para ligar, sem depender do aviso")
+    void registrarJaTrazAsContas() throws Exception {
+        conta("Nubank", 100000);
+        compra(CONTA, "c1", "2026-12-16T14:20:00.000Z", "-45.90", "DEBIT", "PADARIA PAO QUENTE");
+        String res = registrar().andReturn().getResponse().getContentAsString();
+        List<?> contas = JsonPath.read(res, "$.accounts");
+        assertThat(contas).as("contas do banco logo depois de conectar").hasSize(2);
+    }
+
+    @Test
+    @DisplayName("BUG 2: compra do dia da conexão com data 00:00 UTC (só a data) entra no dia certo")
+    void compraComDataSemHoraEntraNoDiaCerto() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        registrar();
+        aviso("item/updated");
+        ligarConta(nubank);
+
+        // vários bancos do Open Finance mandam só a data: a Pluggy devolve 16/12 00:00 UTC (= 15/12 21:00 em Brasília)
+        compra(CONTA, "c1", "2026-12-16T00:00:00.000Z", "-45.90", "DEBIT", "PADARIA PAO QUENTE");
+        aviso("transactions/created");
+
+        assertThat(jdbc.queryForObject("select occurred_on::text from bank_transaction where pluggy_transaction_id = 'c1'",
+                String.class)).isEqualTo("2026-12-16");
+        assertThat(outcome("c1")).isEqualTo("POSTED");
+        assertThat(saldo("2026-12-16")).isEqualTo(95410);
+    }
+
+    @Test
+    @DisplayName("BUG 3: uma transação com valor fora do padrão não impede as outras de entrar")
+    void transacaoEstranhaNaoDerrubaAsOutras() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        registrar();
+        aviso("item/updated");
+        ligarConta(nubank);
+
+        compra(CONTA, "c1", "2026-12-16T14:20:00.000Z", "-45.90", "DEBIT", "PADARIA PAO QUENTE");
+        compra(CONTA, "c2", "2026-12-16T14:30:00.000Z", "-10.555", "DEBIT", "COMPRA EM DOLAR CONVERTIDA");
+        aviso("transactions/created");
+
+        assertThat(outcome("c1")).isEqualTo("POSTED");
+        assertThat(saldo("2026-12-16")).isEqualTo(95410);
+    }
+
+    // ------------------------------------------------------------------ Pluggy simulada
+
+    private void responde(HttpExchange ex) throws IOException {
+        String path = ex.getRequestURI().getPath();
+        String query = ex.getRequestURI().getQuery();
+        String body;
+        if (path.equals("/auth")) {
+            body = "{\"apiKey\":\"api-key-simulada\"}";
+        } else if (!"api-key-simulada".equals(ex.getRequestHeaders().getFirst("X-API-KEY"))) {
+            send(ex, 403, "{\"message\":\"Forbidden\"}");
+            return;
+        } else if (path.equals("/items/" + ITEM)) {
+            body = """
+                    {"id":"%s","connector":{"id":601,"name":"Nubank","imageUrl":"https://cdn.pluggy.ai/nubank.svg",
+                    "primaryColor":"8A05BE","type":"PERSONAL_BANK","country":"BR","isOpenFinance":true},
+                    "createdAt":"2026-12-16T14:00:00.000Z","updatedAt":"2026-12-16T14:05:00.000Z",
+                    "status":"UPDATED","executionStatus":"SUCCESS","lastUpdatedAt":"2026-12-16T14:05:00.000Z",
+                    "webhookUrl":null,"error":null,"clientUserId":"%s","consecutiveFailedLoginAttempts":0,
+                    "statusDetail":null,"parameter":null,"userAction":null,"nextAutoSyncAt":"2026-12-17T14:05:00.000Z",
+                    "autoSyncDisabledAt":null,"consentExpiresAt":"2027-12-16T14:00:00.000Z","products":["ACCOUNTS"]}"""
+                    .formatted(ITEM, userId);
+        } else if (path.equals("/accounts")) {
+            body = """
+                    {"total":2,"totalPages":1,"page":1,"results":[
+                    {"id":"%s","type":"BANK","subtype":"CHECKING_ACCOUNT","number":"0001/12345-0","name":"Conta Corrente",
+                    "marketingName":"NuConta","balance":1000,"currencyCode":"BRL","itemId":"%s","taxNumber":null,
+                    "owner":"Fulano","bankData":{"transferNumber":"0001/12345-0","closingBalance":1000},"creditData":null},
+                    {"id":"%s","type":"CREDIT","subtype":"CREDIT_CARD","number":"1234","name":"Nubank Ultravioleta",
+                    "marketingName":null,"balance":89.9,"currencyCode":"BRL","itemId":"%s","taxNumber":null,
+                    "owner":"Fulano","bankData":null,"creditData":{"level":"BLACK","brand":"MASTERCARD",
+                    "balanceCloseDate":"2027-01-03","balanceDueDate":"2027-01-15","availableCreditLimit":9910.1,
+                    "creditLimit":10000,"minimumPayment":null}}]}"""
+                    .formatted(CONTA, ITEM, CARTAO, ITEM);
+        } else if (path.equals("/v2/transactions")) {
+            String account = query == null ? "" : query.replaceAll(".*accountId=([^&]+).*", "$1");
+            body = "{\"results\":[" + String.join(",", transacoes.getOrDefault(account, List.of()))
+                    + "],\"next\":null}";
+        } else {
+            send(ex, 404, "{\"message\":\"Not found\"}");
+            return;
+        }
+        send(ex, 200, body);
+    }
+
+    private static void send(HttpExchange ex, int status, String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
+        ex.sendResponseHeaders(status, bytes.length);
+        try (OutputStream out = ex.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
+    /** Uma transação no JSON da Pluggy (campos de {@code GET /v2/transactions}). */
+    private void compra(String account, String id, String date, String amount, String type, String description) {
+        String meta = account.equals(CARTAO)
+                ? ",\"creditCardMetadata\":{\"installmentNumber\":1,\"totalInstallments\":1,\"totalAmount\":"
+                        + amount + ",\"purchaseDate\":\"" + date + "\",\"payeeMCC\":5411}"
+                : "";
+        transacoes.get(account).add("""
+                {"id":"%s","createdAt":"2026-12-16T14:40:00.000Z","updatedAt":"2026-12-16T14:40:00.000Z",
+                "description":"%s","descriptionRaw":"%s","currencyCode":"BRL","amount":%s,
+                "amountInAccountCurrency":null,"date":"%s","balance":null,"category":"Groceries",
+                "categoryId":"07010000","accountId":"%s","providerCode":null,"status":"POSTED",
+                "paymentData":null,"type":"%s","operationType":"COMPRA_CARTAO","merchant":null,"providerId":null%s}"""
+                .formatted(id, description, description, amount, date, account, type, meta));
+    }
+
+    // ------------------------------------------------------------------ ajudantes
+
+    private void aviso(String event) throws Exception {
+        mvc.perform(post("/api/webhooks/pluggy").header("X-Webhook-Secret", SECRET)
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"event":"%s","eventId":"%s","clientId":"teste-client-id","itemId":"%s","triggeredBy":"SYNC"}"""
+                        .formatted(event, UUID.randomUUID(), ITEM)))
+                .andExpect(status().isOk());
+        processor.processPending();
+        String falha = jdbc.query("select last_error from pluggy_webhook_event where status = 'FAILED' limit 1",
+                rs -> rs.next() ? rs.getString(1) : null);
+        assertThat(falha).as("aviso da Pluggy falhou no processamento").isNull();
+    }
+
+    private ResultActions registrar() throws Exception {
+        return call(post("/api/open-finance/connections"), "{\"itemId\":\"%s\"}".formatted(ITEM))
+                .andExpect(status().isCreated());
+    }
+
+    private void ligarConta(String accountId) throws Exception {
+        call(put("/api/open-finance/accounts/" + contaDoBanco(CONTA) + "/link"),
+                "{\"accountId\":\"%s\"}".formatted(accountId)).andExpect(status().isOk());
+    }
+
+    private String contaDoBanco(String pluggyAccountId) {
+        return jdbc.queryForObject("select id::text from bank_account where pluggy_account_id = ?", String.class,
+                pluggyAccountId);
+    }
+
+    private String outcome(String pluggyId) {
+        return jdbc.queryForObject("select outcome from bank_transaction where pluggy_transaction_id = ?",
+                String.class, pluggyId);
+    }
+
+    private String conta(String name, long cents) throws Exception {
+        return id(call(post("/api/accounts"), """
+                {"name":"%s","type":"CHECKING","initialBalanceCents":%d,"initialBalanceDate":"2026-12-01"}"""
+                .formatted(name, cents)));
+    }
+
+    private long saldo(String date) throws Exception {
+        String res = call(get("/api/projection?from=%s&to=%s".formatted(date, date))).andReturn().getResponse()
+                .getContentAsString();
+        return ((Number) JsonPath.read(res, "$.days[0].balanceCents")).longValue();
+    }
+
+    private void novoUsuario() throws Exception {
+        String body = """
+                {"name":"Teste","email":"%s@teste.com","password":"senha-forte-1"}
+                """.formatted(UUID.randomUUID());
+        String res = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        token = JsonPath.read(res, "$.accessToken");
+        userId = JsonPath.read(res, "$.user.id");
+    }
+
+    private ResultActions call(MockHttpServletRequestBuilder req) throws Exception {
+        return mvc.perform(req.header("Authorization", "Bearer " + token));
+    }
+
+    private ResultActions call(MockHttpServletRequestBuilder req, String json) throws Exception {
+        return mvc.perform(req.header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    private static String id(ResultActions result) throws Exception {
+        return JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$.id");
+    }
+}

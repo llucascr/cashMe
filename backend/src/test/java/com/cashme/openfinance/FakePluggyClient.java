@@ -29,6 +29,8 @@ public class FakePluggyClient implements PluggyClient {
     public final Map<String, List<PluggyTransaction>> transactions = new LinkedHashMap<>();
     public final Set<String> deleted = new HashSet<>();
     public boolean failing;
+    /** Quando preenchido, as chamadas vão para ele (o cliente HTTP de verdade contra uma Pluggy simulada). */
+    public PluggyClient delegate;
 
     public synchronized void reset() {
         tokenCalls.clear();
@@ -37,10 +39,14 @@ public class FakePluggyClient implements PluggyClient {
         transactions.clear();
         deleted.clear();
         failing = false;
+        delegate = null;
     }
 
     @Override
     public synchronized String createConnectToken(String clientUserId, String itemId) {
+        if (delegate != null) {
+            return delegate.createConnectToken(clientUserId, itemId);
+        }
         failIfNeeded();
         tokenCalls.add(new TokenCall(clientUserId, itemId));
         return "token-de-teste-" + tokenCalls.size();
@@ -48,6 +54,9 @@ public class FakePluggyClient implements PluggyClient {
 
     @Override
     public synchronized PluggyItem getItem(String itemId) {
+        if (delegate != null) {
+            return delegate.getItem(itemId);
+        }
         failIfNeeded();
         PluggyItem item = items.get(itemId);
         if (item == null) {
@@ -65,12 +74,18 @@ public class FakePluggyClient implements PluggyClient {
 
     @Override
     public synchronized List<PluggyAccount> listAccounts(String itemId) {
+        if (delegate != null) {
+            return delegate.listAccounts(itemId);
+        }
         failIfNeeded();
         return List.copyOf(accounts.getOrDefault(itemId, List.of()));
     }
 
     @Override
     public synchronized List<PluggyTransaction> listTransactions(String accountId) {
+        if (delegate != null) {
+            return delegate.listTransactions(accountId);
+        }
         failIfNeeded();
         return List.copyOf(transactions.getOrDefault(accountId, List.of()));
     }
