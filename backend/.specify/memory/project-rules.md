@@ -5,9 +5,14 @@
 
 ## Fluxo de desenvolvimento (SDD)
 
-### RP-01 — Nenhum código sem spec e plan aprovados
+### RP-01 — Triagem: mudança simples vai direto, complexa passa por spec e plan aprovados
 
-Toda mudança nova passa por spec, plano e tarefas, nessa ordem, antes do código, em `specs/###-nome/`. Correções pequenas (erro de digitação, mensagem de erro, bug com causa óbvia e teste que o reproduz) dispensam spec.
+Antes de começar, classifique o pedido e diga ao usuário qual classificação escolheu:
+
+- **Simples**: implemente direto, sem spec, plano e tarefas, mas com teste (RP-10 continua valendo). Exemplos: erro de digitação, mensagem de erro, bug com causa óbvia, ajuste pequeno em um arquivo só, sem regra de negócio nova.
+- **Complexo**: passa por spec, plano e tarefas, nessa ordem, antes do código, em `specs/###-nome/`. É complexo o que cria ou muda uma regra de negócio (RN), entidade, migration Flyway, contrato da API, segurança/autenticação, dinheiro, Open Finance, ou mexe em mais de um domínio.
+
+Na dúvida, trate como complexo.
 
 ### RP-02 — Onde ficam as specs
 
