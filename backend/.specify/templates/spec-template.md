@@ -20,17 +20,10 @@
 <!-- O resultado esperado, do ponto de vista do usuário ou do negócio. -->
 [Uma ou duas frases.]
 
-### Métricas de sucesso
+## 3. Métricas de sucesso
 <!-- Como saberemos que deu certo? Prefira números verificáveis. -->
 - [ ] [Ex.: o saldo projetado do dia bate com a conta feita à mão nos casos da seção 4]
 - [ ] [Ex.: a tela Hoje responde em menos de 300 ms com 2 anos de lançamentos]
-
-## 3. Usuários / atores
-
-| Ator | Descrição | O que precisa |
-|------|-----------|---------------|
-| [Ex.: Usuário do app] | [pessoa que controla as próprias finanças no web ou no iOS] | [necessidade principal] |
-| [Ex.: Rotina diária] | [processo automático da API] | [necessidade principal] |
 
 ## 4. Histórias de usuário
 <!-- Ordene por prioridade. Cada história deve ser testável de forma independente. -->
@@ -64,25 +57,7 @@
 - **RNF-03 (Compatibilidade):** [Ex.: as versões atuais do web e do iOS continuam funcionando]
 - **RNF-04 (Privacidade/LGPD):** [Ex.: o usuário pode excluir a própria conta e os dados]
 
-## 7. Entidades principais
-<!-- Os conceitos do domínio e como se relacionam. Sem tipos de dados ou tabelas. Use os termos do glossário de business-rules.md. -->
-- **[Entidade]:** [o que representa, atributos importantes em linguagem de negócio]
-- **[Entidade]:** [...]
-
-## 8. Casos de borda e erros
+## 7. Casos de borda e erros
 - [Ex.: O que acontece no dia de fechamento do cartão? E num mês com menos dias que o dia de fechamento?]
 - [Ex.: O que acontece com centavos que sobram numa divisão?]
 - [Ex.: Qual a mensagem quando a regra é violada?]
-
-## 9. Fora do escopo
-<!-- Tão importante quanto o escopo: evita que a feature cresça sem controle. -->
-- [Ex.: As telas do web e do iOS ficam para outra entrega]
-- [Ex.: Importação de OFX não faz parte desta entrega]
-
-## 10. Premissas e dependências
-- **Premissa:** [algo que estamos considerando verdadeiro]
-- **Dependência:** [outra feature, o web, o iOS ou um serviço externo]
-
-## 11. Pontos em aberto
-- [ ] [PRECISA ESCLARECER: ...]
-- [ ] [PRECISA ESCLARECER: ...]
