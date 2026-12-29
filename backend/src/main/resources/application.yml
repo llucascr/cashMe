@@ -27,6 +27,8 @@ spring:
 
 server:
   port: ${PORT:8080}
+  # atrás do proxy do Railway: usa o X-Forwarded-Proto para o Swagger montar os links com https
+  forward-headers-strategy: framework
 
 cashme:
   jwt:
