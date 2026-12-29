@@ -41,9 +41,9 @@ import com.cashme.openfinance.repository.BankAccountRepository;
 import com.cashme.openfinance.repository.BankConnectionRepository;
 import com.cashme.openfinance.repository.BankTransactionRepository;
 import com.cashme.openfinance.service.MovementMatcher.Candidate;
-import com.cashme.user.service.UserService;
 import com.cashme.openfinance.service.MovementMatcher.Mode;
 import com.cashme.openfinance.service.MovementMatcher.Target;
+import com.cashme.user.service.UserService;
 
 /**
  * Lançamento automático nas contas (US-04); os cartões ficam com o {@link BankInvoiceService}. Cada transação do banco que pode virar lançamento é reconhecida como um lançamento

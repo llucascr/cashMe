@@ -5,8 +5,10 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -30,6 +32,8 @@ import com.cashme.openfinance.domain.entity.BankBill;
 import com.cashme.openfinance.domain.enums.BankTxDirection;
 import com.cashme.openfinance.repository.BankBillRepository;
 import com.cashme.movement.service.MovementService;
+import com.cashme.movement.repository.MovementRepository;
+import com.cashme.movement.domain.enums.MovementKind;
 import com.cashme.openfinance.client.PluggyClient.CreditCardMetadata;
 import com.cashme.openfinance.client.PluggyClient.PluggyAccount;
 import com.cashme.openfinance.client.PluggyClient.PluggyItem;
@@ -68,6 +72,7 @@ public class SyncService {
     private final TransactionTemplate tx;
     private final BankInvoiceService bankInvoices;
     private final MovementService movementService;
+    private final MovementRepository movements;
     private final BankBillRepository bankBills;
     private final CreditCardRepository cards;
 
@@ -75,8 +80,10 @@ public class SyncService {
             BankTransactionRepository bankTransactions, ConnectionService connectionService,
             AutoPostingService autoPosting, AppUserRepository appUsers, UserService users, Clock clock,
             PlatformTransactionManager txManager, BankInvoiceService bankInvoices,
-            BankBillRepository bankBills, CreditCardRepository cards, MovementService movementService) {
+            BankBillRepository bankBills, CreditCardRepository cards, MovementService movementService,
+            MovementRepository movements) {
         this.movementService = movementService;
+        this.movements = movements;
         this.bankInvoices = bankInvoices;
         this.bankBills = bankBills;
         this.cards = cards;
@@ -202,13 +209,17 @@ public class SyncService {
         if (pluggyTransactionIds == null || pluggyTransactionIds.isEmpty()) {
             return;
         }
+        Set<UUID> users = new java.util.HashSet<>();
         for (BankTransaction t : bankTransactions.findByPluggyTransactionIdIn(pluggyTransactionIds)) {
             if (bankAccounts.findById(t.getBankAccountId()).orElseThrow().getType() == BankAccountType.CREDIT) {
                 bankInvoices.remove(t);
             } else {
                 forgetOnAccount(t);
+                users.add(t.getUserId());
             }
         }
+        // a outra metade de uma transferência desfeita volta a ser avaliada já
+        users.forEach(autoPosting::postPending);
     }
 
     /**
@@ -231,17 +242,65 @@ public class SyncService {
         }
     }
 
-    /** Pendente da conta que a Pluggy não devolve mais saiu do banco. Uma lista vazia é falha da leitura. */
+    /**
+     * Pendente da conta que a Pluggy não devolve mais saiu do banco. Se chegou uma transação nova de mesmo valor e
+     * direção a até 3 dias (a definitiva com outro id), ela herda o lançamento, e o que o usuário mudou nele fica. Uma
+     * lista vazia é falha da leitura.
+     */
     private void forgetMissingPending(BankAccount a, List<PluggyTransaction> list) {
         if (list.isEmpty()) {
             return;
         }
         Set<String> ids = list.stream().map(PluggyTransaction::id).collect(Collectors.toSet());
-        for (BankTransaction t : bankTransactions.findByBankAccountId(a.getId())) {
-            if (t.getBankStatus() == BankTxBankStatus.PENDING && !ids.contains(t.getPluggyTransactionId())) {
-                forgetOnAccount(t);
+        List<BankTransaction> all = bankTransactions.findByBankAccountId(a.getId());
+        for (BankTransaction t : all) {
+            if (t.getBankStatus() != BankTxBankStatus.PENDING || ids.contains(t.getPluggyTransactionId())) {
+                continue;
             }
+            Optional<BankTransaction> replacement = t.getOutcome() == PostingOutcome.POSTED && t.getMovementId() != null
+                    ? all.stream().filter(n -> n != t && n.getMovementId() == null && n.getOutcome() == null
+                            && ids.contains(n.getPluggyTransactionId()) && n.getDirection() == t.getDirection()
+                            && n.getAmount().compareTo(t.getAmount()) == 0
+                            && Math.abs(ChronoUnit.DAYS.between(n.getOccurredOn(), t.getOccurredOn()))
+                                    <= MovementMatcher.MAX_DAYS)
+                            .findFirst()
+                    : Optional.empty();
+            if (replacement.isEmpty()) {
+                forgetOnAccount(t);
+                continue;
+            }
+            UUID movementId = t.getMovementId();
+            bankTransactions.delete(t);
+            bankTransactions.flush();
+            BankTransaction n = replacement.get();
+            n.setMovementId(movementId);
+            n.setOutcome(PostingOutcome.POSTED);
+            follow(n, n.getAmount(), n.getOccurredOn());
+            bankTransactions.flush();
         }
+    }
+
+    /**
+     * O lançamento que a transação criou acompanha o valor e a data do banco, se o usuário não o mudou e se é uma
+     * entrada ou saída simples (transferência e pagamento de fatura ficam como estão).
+     */
+    private void follow(BankTransaction t, BigDecimal amount, LocalDate date) {
+        boolean changed = t.getAmount().compareTo(amount) != 0 || !t.getOccurredOn().equals(date);
+        t.setAmount(amount);
+        t.setOccurredOn(date);
+        if (!changed || t.getMovementId() == null) {
+            return;
+        }
+        movements.findById(t.getMovementId()).ifPresent(m -> {
+            boolean simple = (m.getKind() == MovementKind.EXPENSE || m.getKind() == MovementKind.INCOME)
+                    && m.getPaidInvoiceId() == null && m.getCardId() == null;
+            boolean editedByUser = m.getUpdatedAt() != null && m.getCreatedAt() != null
+                    && m.getUpdatedAt().isAfter(m.getCreatedAt().plusSeconds(1));
+            if (simple && !editedByUser) {
+                m.setAmount(amount);
+                m.setOccurredOn(date);
+            }
+        });
     }
 
     /**
@@ -349,7 +408,13 @@ public class SyncService {
         BankTransaction t = bankTransactions.findByPluggyTransactionId(pt.id()).orElse(null);
         boolean credit = a.getType() == BankAccountType.CREDIT;
         if (!credit && t != null && (t.getOutcome() == PostingOutcome.POSTED || t.getOutcome() == PostingOutcome.MATCHED)) {
-            // já virou ou foi reconhecida como lançamento: na conta, o lançamento é a verdade (RF-16)
+            // já virou ou foi reconhecida como lançamento: na conta, o lançamento é a verdade (RF-16). Só o status do
+            // banco é atualizado, e o lançamento criado por ela acompanha valor e data (pendente liquidada por outro
+            // valor, spec 007)
+            t.setBankStatus("PENDING".equalsIgnoreCase(pt.status()) ? BankTxBankStatus.PENDING : BankTxBankStatus.POSTED);
+            if (t.getOutcome() == PostingOutcome.POSTED) {
+                follow(t, BankTransactionRules.amount(amountOf(pt)), BankTransactionRules.localDate(pt.date(), zone));
+            }
             return;
         }
         if (t != null && t.getOutcome() == PostingOutcome.BEFORE_CUTOFF) {

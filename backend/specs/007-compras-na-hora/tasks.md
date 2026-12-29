@@ -26,4 +26,4 @@ Formato: `- [ ] T### [US-xx] Descrição — arquivo`. Caminhos relativos a `bac
 ## Fase 4 — Fechamento
 
 - [x] T011 `backend/CLAUDE.md` (domínio `shortcut`, V8, testes novos), `README.md` (como configurar o atalho no iPhone), `pom.xml` 0.4.0 — docs
-- [ ] T012 `mvn test` completo e PR (RP-07)
+- [x] T012 `mvn test` completo e PR (RP-07)

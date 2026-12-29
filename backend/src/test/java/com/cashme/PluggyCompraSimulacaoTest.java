@@ -324,6 +324,12 @@ class PluggyCompraSimulacaoTest {
         pendente("p1", "2026-12-16T13:10:00.000Z", "-9.00", "PADARIA");
         aviso("transactions/created");
 
+        // o usuário muda a descrição do lançamento criado pela pendente
+        String m1 = jdbc.queryForObject("select movement_id::text from bank_transaction where pluggy_transaction_id = 'p1'",
+                String.class);
+        jdbc.update("update movement set description = 'Pão de queijo', updated_at = created_at + interval '1 minute' "
+                + "where id = ?::uuid", m1);
+
         // o banco troca a pendente pela definitiva, sem aviso de remoção
         sumir("p1");
         compra(CONTA, "d1", "2026-12-16T13:10:00.000Z", "-9.00", "DEBIT", "PADARIA");
@@ -333,6 +339,31 @@ class PluggyCompraSimulacaoTest {
         assertThat(outcome("d1")).isEqualTo("POSTED");
         assertThat(lancamentos()).isEqualTo(1);
         assertThat(saldo("2026-12-16")).isEqualTo(99100);
+        // a definitiva herdou o lançamento, com o que o usuário mudou
+        assertThat(jdbc.queryForObject("select movement_id::text from bank_transaction where pluggy_transaction_id = 'd1'",
+                String.class)).isEqualTo(m1);
+        assertThat(jdbc.queryForObject("select description from movement where id = ?::uuid", String.class, m1))
+                .isEqualTo("Pão de queijo");
+    }
+
+    @Test
+    @DisplayName("pendente liquidada por outro valor: o lançamento acompanha o banco")
+    void pendenteLiquidadaPorOutroValor() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        registrar();
+        ligarConta(nubank);
+        pendente("p1", "2026-12-16T13:10:00.000Z", "-9.00", "POSTO");
+        aviso("transactions/created");
+        assertThat(saldo("2026-12-16")).isEqualTo(99100);
+
+        sumir("p1");
+        compra(CONTA, "p1", "2026-12-16T13:10:00.000Z", "-9.50", "DEBIT", "POSTO");
+        aviso("transactions/updated");
+        assertThat(lancamentos()).isEqualTo(1);
+        assertThat(saldo("2026-12-16")).isEqualTo(99050); // 1.000,00 - 9,50
+        // já liquidada, ela não é mais tratada como pendente que some
+        assertThat(jdbc.queryForObject("select bank_status from bank_transaction where pluggy_transaction_id = 'p1'",
+                String.class)).isEqualTo("POSTED");
     }
 
     @Test
