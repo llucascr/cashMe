@@ -2,7 +2,7 @@
 
 > **Para quem implementa:** siga as tarefas de `tasks.md` em ordem, com teste antes do código (RP-10).
 
-**ID:** 007-compras-na-hora · **Spec:** [./spec.md](./spec.md) · **Status:** Em revisão
+**ID:** 007-compras-na-hora · **Spec:** [./spec.md](./spec.md) · **Status:** Aprovado
 
 **Objetivo:** a compra pendente vira lançamento na hora, o CashMe pede 6 atualizações por dia à Pluggy, e uma chave do atalho do iPhone lança compras do Apple Pay em segundos.
 

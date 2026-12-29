@@ -120,8 +120,18 @@ Para testar as imagens localmente: `docker build -t cashme-api backend` e `docke
 | PUT | `/api/open-finance/accounts/{id}/link` | Ligar a conta do banco a uma conta, reserva ou cartão |
 | GET | `/api/open-finance/transactions?bankAccountId&outcome` | Histórico: o que o lançamento automático fez com cada transação |
 | POST | `/api/webhooks/pluggy` | Avisos da Pluggy (público, protegido pelo header `X-Webhook-Secret`) |
+| POST/GET/DELETE | `/api/shortcut-keys` | Chaves do atalho do iPhone (a chave aparece só ao criar) |
+| POST | `/api/shortcut/purchases` | Compra do Apple Pay enviada pelo atalho (público, protegido pelo header `X-CashMe-Key`) |
 
 O contrato completo fica em `/v3/api-docs` (OpenAPI 3) com a API rodando.
+
+## Atalho do iPhone (compras do Apple Pay na hora)
+
+A cada pagamento por Apple Pay, um atalho do iPhone manda o valor e a loja para o CashMe, e a saída aparece em segundos. Quando a mesma compra chega depois pela Pluggy, ela é reconhecida e não duplica (spec `007-compras-na-hora`).
+
+1. Gere uma chave em `POST /api/shortcut-keys` com `{"name":"Nubank","accountId":"<id da conta>"}` (pelo Swagger, enquanto não há tela). Guarde o campo `key`: ele não aparece de novo.
+2. No app Atalhos: **Automação › Nova automação › Transação**, escolha o cartão e marque **Executar imediatamente**.
+3. Ação **Obter conteúdo de URL**: método `POST`, URL `https://<API>/api/shortcut/purchases`, cabeçalho `X-CashMe-Key` com a chave, corpo JSON com `amount` = *Valor*, `merchant` = *Comerciante* e `card` = *Cartão* (variáveis da automação).
 
 ## Ainda não feito
 

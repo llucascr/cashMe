@@ -335,6 +335,27 @@ class PluggyCompraSimulacaoTest {
         assertThat(saldo("2026-12-16")).isEqualTo(99100);
     }
 
+    @Test
+    @DisplayName("C8: compra do atalho do iPhone é reconhecida quando chega pela Pluggy")
+    void compraDoAtalhoEReconhecidaPelaPluggy() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        registrar();
+        ligarConta(nubank);
+        String res = call(post("/api/shortcut-keys"), "{\"name\":\"Nubank\",\"accountId\":\"%s\"}"
+                .formatted(nubank)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        mvc.perform(post("/api/shortcut/purchases").header("X-CashMe-Key", (String) JsonPath.read(res, "$.key"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amount\":\"R$ 14,90\",\"merchant\":\"Padaria\",\"card\":\"Nubank\"}"))
+                .andExpect(status().isOk());
+        assertThat(saldo("2026-12-16")).isEqualTo(98510);
+
+        pendente("p1", "2026-12-16T13:20:00.000Z", "-14.90", "PADARIA PAO QUENTE");
+        aviso("transactions/created");
+        assertThat(outcome("p1")).isEqualTo("MATCHED");
+        assertThat(lancamentos()).isEqualTo(1);
+        assertThat(saldo("2026-12-16")).isEqualTo(98510);
+    }
+
     // ------------------------------------------------------------------ spec 007: atualização pedida
 
     @Test
