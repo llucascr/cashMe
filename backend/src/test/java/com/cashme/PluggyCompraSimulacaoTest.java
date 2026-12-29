@@ -254,6 +254,82 @@ class PluggyCompraSimulacaoTest {
                 Long.class)).isZero();
     }
 
+    // ------------------------------------------------------------------ spec 007: pendente na hora
+
+    @Test
+    @DisplayName("C1 e C2: compra pendente entra na hora e liquidar não cria outro lançamento")
+    void pendenteEntraNaHora() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        registrar();
+        ligarConta(nubank);
+        pendente("p1", "2026-12-16T13:10:00.000Z", "-9.00", "PADARIA");
+        aviso("transactions/created");
+        assertThat(outcome("p1")).isEqualTo("POSTED");
+        assertThat(saldo("2026-12-16")).isEqualTo(99100);
+
+        sumir("p1");
+        compra(CONTA, "p1", "2026-12-16T13:10:00.000Z", "-9.00", "DEBIT", "PADARIA");
+        aviso("transactions/updated");
+        assertThat(outcome("p1")).isEqualTo("POSTED");
+        assertThat(lancamentos()).isEqualTo(1);
+        assertThat(saldo("2026-12-16")).isEqualTo(99100);
+    }
+
+    @Test
+    @DisplayName("C3: compra pendente cancelada some do saldo")
+    void pendenteCanceladaSome() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        registrar();
+        ligarConta(nubank);
+        pendente("p1", "2026-12-16T13:10:00.000Z", "-9.00", "PADARIA");
+        aviso("transactions/created");
+        assertThat(saldo("2026-12-16")).isEqualTo(99100);
+
+        sumir("p1");
+        avisoRemocao("p1");
+        assertThat(lancamentos()).isZero();
+        assertThat(saldo("2026-12-16")).isEqualTo(100000);
+    }
+
+    @Test
+    @DisplayName("C5: pendente reconhecida e depois cancelada deixa o lançamento que já existia")
+    void canceladaNaoApagaOQueJaExistia() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        call(post("/api/movements"), """
+                {"kind":"EXPENSE","status":"DONE","amountCents":900,"occurredOn":"2026-12-16","accountId":"%s"}"""
+                .formatted(nubank)).andExpect(status().isCreated());
+        registrar();
+        ligarConta(nubank);
+        pendente("p1", "2026-12-16T13:10:00.000Z", "-9.00", "PADARIA");
+        aviso("transactions/created");
+        assertThat(outcome("p1")).isEqualTo("MATCHED");
+
+        sumir("p1");
+        avisoRemocao("p1");
+        assertThat(lancamentos()).isEqualTo(1);
+        assertThat(saldo("2026-12-16")).isEqualTo(99100);
+    }
+
+    @Test
+    @DisplayName("C6: pendente trocada pela definitiva com outro id fica um lançamento só")
+    void pendenteTrocadaPorOutroId() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        registrar();
+        ligarConta(nubank);
+        pendente("p1", "2026-12-16T13:10:00.000Z", "-9.00", "PADARIA");
+        aviso("transactions/created");
+
+        // o banco troca a pendente pela definitiva, sem aviso de remoção
+        sumir("p1");
+        compra(CONTA, "d1", "2026-12-16T13:10:00.000Z", "-9.00", "DEBIT", "PADARIA");
+        aviso("transactions/created");
+        assertThat(jdbc.queryForObject("select count(*) from bank_transaction where pluggy_transaction_id = 'p1'",
+                Long.class)).isZero();
+        assertThat(outcome("d1")).isEqualTo("POSTED");
+        assertThat(lancamentos()).isEqualTo(1);
+        assertThat(saldo("2026-12-16")).isEqualTo(99100);
+    }
+
     // ------------------------------------------------------------------ Pluggy simulada
 
     private void responde(HttpExchange ex) throws IOException {
@@ -319,6 +395,21 @@ class PluggyCompraSimulacaoTest {
 
     /** Uma transação no JSON da Pluggy (campos de {@code GET /v2/transactions}). */
     private void compra(String account, String id, String date, String amount, String type, String description) {
+        transacao(account, id, date, amount, type, description, "POSTED");
+    }
+
+    /** Uma compra no débito que o banco ainda mostra como pendente. */
+    private void pendente(String id, String date, String amount, String description) {
+        transacao(CONTA, id, date, amount, "DEBIT", description, "PENDING");
+    }
+
+    /** A transação deixa de vir da Pluggy. */
+    private void sumir(String id) {
+        transacoes.values().forEach(list -> list.removeIf(json -> json.contains("\"id\":\"" + id + "\"")));
+    }
+
+    private void transacao(String account, String id, String date, String amount, String type, String description,
+            String status) {
         String meta = account.equals(CARTAO)
                 ? ",\"creditCardMetadata\":{\"installmentNumber\":1,\"totalInstallments\":1,\"totalAmount\":"
                         + amount + ",\"purchaseDate\":\"" + date + "\",\"payeeMCC\":5411}"
@@ -327,9 +418,9 @@ class PluggyCompraSimulacaoTest {
                 {"id":"%s","createdAt":"2026-12-16T14:40:00.000Z","updatedAt":"2026-12-16T14:40:00.000Z",
                 "description":"%s","descriptionRaw":"%s","currencyCode":"BRL","amount":%s,
                 "amountInAccountCurrency":null,"date":"%s","balance":null,"category":"Groceries",
-                "categoryId":"07010000","accountId":"%s","providerCode":null,"status":"POSTED",
+                "categoryId":"07010000","accountId":"%s","providerCode":null,"status":"%s",
                 "paymentData":null,"type":"%s","operationType":"COMPRA_CARTAO","merchant":null,"providerId":null%s}"""
-                .formatted(id, description, description, amount, date, account, type, meta));
+                .formatted(id, description, description, amount, date, account, status, type, meta));
     }
 
     // ------------------------------------------------------------------ ajudantes
@@ -344,6 +435,20 @@ class PluggyCompraSimulacaoTest {
         String falha = jdbc.query("select last_error from pluggy_webhook_event where status = 'FAILED' limit 1",
                 rs -> rs.next() ? rs.getString(1) : null);
         assertThat(falha).as("aviso da Pluggy falhou no processamento").isNull();
+    }
+
+    private void avisoRemocao(String... ids) throws Exception {
+        String lista = String.join("\",\"", ids);
+        mvc.perform(post("/api/webhooks/pluggy").header("X-Webhook-Secret", SECRET)
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"event":"transactions/deleted","eventId":"%s","clientId":"teste-client-id","itemId":"%s",
+                        "transactionIds":["%s"]}""".formatted(UUID.randomUUID(), ITEM, lista)))
+                .andExpect(status().isOk());
+        processor.processPending();
+    }
+
+    private long lancamentos() {
+        return jdbc.queryForObject("select count(*) from movement where user_id = ?::uuid", Long.class, userId);
     }
 
     private ResultActions registrar() throws Exception {

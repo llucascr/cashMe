@@ -29,6 +29,7 @@ import com.cashme.openfinance.client.PluggyClient.PluggyException;
 import com.cashme.openfinance.domain.entity.BankBill;
 import com.cashme.openfinance.domain.enums.BankTxDirection;
 import com.cashme.openfinance.repository.BankBillRepository;
+import com.cashme.movement.service.MovementService;
 import com.cashme.openfinance.client.PluggyClient.CreditCardMetadata;
 import com.cashme.openfinance.client.PluggyClient.PluggyAccount;
 import com.cashme.openfinance.client.PluggyClient.PluggyItem;
@@ -66,6 +67,7 @@ public class SyncService {
     private final Clock clock;
     private final TransactionTemplate tx;
     private final BankInvoiceService bankInvoices;
+    private final MovementService movementService;
     private final BankBillRepository bankBills;
     private final CreditCardRepository cards;
 
@@ -73,7 +75,8 @@ public class SyncService {
             BankTransactionRepository bankTransactions, ConnectionService connectionService,
             AutoPostingService autoPosting, AppUserRepository appUsers, UserService users, Clock clock,
             PlatformTransactionManager txManager, BankInvoiceService bankInvoices,
-            BankBillRepository bankBills, CreditCardRepository cards) {
+            BankBillRepository bankBills, CreditCardRepository cards, MovementService movementService) {
+        this.movementService = movementService;
         this.bankInvoices = bankInvoices;
         this.bankBills = bankBills;
         this.cards = cards;
@@ -162,6 +165,8 @@ public class SyncService {
             }
             if (type == BankAccountType.CREDIT) {
                 forgetMissing(a, list);
+            } else {
+                forgetMissingPending(a, list);
             }
         }
         c.setLastSyncedAt(clock.instant());
@@ -190,8 +195,7 @@ public class SyncService {
     }
 
     /**
-     * O banco removeu transações. Na conta, some só o que ainda não virou ou não foi reconhecido como lançamento; no
-     * cartão, a compra sai do total da fatura.
+     * O banco removeu transações. No cartão, a compra sai do total da fatura; na conta, veja {@link #forgetOnAccount}.
      */
     @Transactional
     public void removeTransactions(List<String> pluggyTransactionIds) {
@@ -201,8 +205,41 @@ public class SyncService {
         for (BankTransaction t : bankTransactions.findByPluggyTransactionIdIn(pluggyTransactionIds)) {
             if (bankAccounts.findById(t.getBankAccountId()).orElseThrow().getType() == BankAccountType.CREDIT) {
                 bankInvoices.remove(t);
-            } else if (t.getOutcome() != PostingOutcome.POSTED && t.getOutcome() != PostingOutcome.MATCHED) {
-                bankTransactions.delete(t);
+            } else {
+                forgetOnAccount(t);
+            }
+        }
+    }
+
+    /**
+     * Uma transação da conta saiu do banco (cancelada, ou pendente trocada por outra). O lançamento que ela criou é
+     * apagado; o que ela só reconheceu fica como está, porque já existia (spec 007, RF-03). Se o lançamento apagado
+     * era uma transferência, a outra metade volta a ser avaliada.
+     */
+    private void forgetOnAccount(BankTransaction t) {
+        UUID movementId = t.getMovementId();
+        bankTransactions.delete(t);
+        bankTransactions.flush();
+        if (t.getOutcome() == PostingOutcome.POSTED && movementId != null) {
+            for (BankTransaction other : bankTransactions.findByMovementId(movementId)) {
+                other.setMovementId(null);
+                other.setOutcome(null);
+            }
+            bankTransactions.flush();
+            movementService.delete(t.getUserId(), movementId);
+            log.info("Lançamento {} apagado: a transação {} saiu do banco", movementId, t.getPluggyTransactionId());
+        }
+    }
+
+    /** Pendente da conta que a Pluggy não devolve mais saiu do banco. Uma lista vazia é falha da leitura. */
+    private void forgetMissingPending(BankAccount a, List<PluggyTransaction> list) {
+        if (list.isEmpty()) {
+            return;
+        }
+        Set<String> ids = list.stream().map(PluggyTransaction::id).collect(Collectors.toSet());
+        for (BankTransaction t : bankTransactions.findByBankAccountId(a.getId())) {
+            if (t.getBankStatus() == BankTxBankStatus.PENDING && !ids.contains(t.getPluggyTransactionId())) {
+                forgetOnAccount(t);
             }
         }
     }
