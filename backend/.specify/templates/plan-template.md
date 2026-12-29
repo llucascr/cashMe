@@ -26,48 +26,11 @@
 | Dependências novas | [listar, ou "nenhuma" (PD-03)] |
 | Restrições | [Ex.: o iOS atual continua funcionando sem atualizar] |
 
-## 3. Checagem da constitution
-<!-- Uma subseção por documento de `.specify/memory/`. Cite os IDs; escreva "Nenhum" quando não houver. -->
 
-### 3.1 Inegociáveis (`constitution.md`)
-| Inegociável | Atende? | Observação |
-|-------------|---------|------------|
-| Spec e plan aprovados antes do código (RP-01) | ✅ / ❌ | [...] |
-| Testes antes da implementação, com conta à mão (RP-10) | ✅ / ❌ | [...] |
-| Nenhum ADR quebrado sem variância | ✅ / ❌ | [...] |
-
-### 3.2 Atributos de qualidade afetados (`architecture/quality-attributes.md`)
+## 3. Atributos de qualidade afetados (`architecture/quality-attributes.md`)
 | Atributo de qualidade | Impacto da feature | Como a meta é mantida/verificada |
 |----------------|--------------------|----------------------------------|
 | [AQ-xx] | [Ex.: rota nova com `id` na URL] | [Ex.: teste de integração com usuário de outro dono dá 404] |
-
-### 3.3 ADRs que se aplicam (`architecture/decisions/`)
-| ADR | Atende? | Observação |
-|-----|---------|------------|
-| ADR-0001 Camadas por domínio | ✅ / ❌ | [se ❌, a variância é obrigatória em 3.4] |
-| ADR-0002 Dinheiro em `BigDecimal` | ✅ / ❌ | [para onde vão os centavos que sobram] |
-| ADR-0003 Datas sem hora e um relógio só | ✅ / ❌ | [...] |
-| ADR-0004 Cálculos só na API | ✅ / ❌ | [...] |
-| ADR-0005 Cada usuário só vê os próprios dados | ✅ / ❌ | [...] |
-| ADR-0006 Esquema só por Flyway | ✅ / ❌ | [...] |
-| ADR-0007 Contrato OpenAPI público | ✅ / ❌ | [...] |
-
-### 3.4 Variâncias (`architecture/variances.md`)
-<!-- Todo ❌ em 3.3 vira uma linha aqui e uma VAR registrada em variances.md, com aprovação e prazo. -->
-| VAR | ADR violado | Motivo | Alternativa mais simples rejeitada porque |
-|-----|-------------|--------|-------------------------------------------|
-| [VAR-xx, ou "Nenhuma"] | [ADR-xxxx] | [...] | [...] |
-
-### 3.5 Princípios de design (`architecture/design-principles.md`)
-<!-- Princípios são DEVERIA: fugir deles não exige variância, só o motivo. -->
-| Princípio | Seguido? | Motivo, se não |
-|-----------|----------|----------------|
-| [PD-xx] | ✅ / ❌ | [...] |
-
-### 3.6 Regras de negócio (`business-rules.md`)
-| Regra | Onde é garantida |
-|-------|------------------|
-| [RN-xx] | [Ex.: `Money.split` chamado em `MovementService`] |
 
 ## 4. Arquitetura
 <!-- Componentes, responsabilidades e como conversam. Um diagrama simples ajuda. -->
@@ -154,16 +117,7 @@ Premissas:
 - **Motivo:** [por que]
 - **Alternativas consideradas:** [o que foi descartado e por quê]
 
-## 8. Estratégia de testes
-
-### 8.1 Valores esperados (conta à mão)
-<!-- Escritos antes de qualquer código (RP-10). Em reais, com duas casas. -->
-
-| Caso | Entrada | Esperado | História |
-|------|---------|----------|----------|
-| [Ex.: compra no dia do fechamento] | [compra de R$ 100,00 em 03/12, fechamento dia 3] | [fatura de 2027-01] | US-01 |
-
-### 8.2 Testes
+## 8. Testes
 
 | Nível | O que cobre | Exemplos |
 |-------|-------------|----------|
@@ -173,20 +127,3 @@ Premissas:
 
 **Critério de pronto:** todos os critérios de aceite da spec cobertos por pelo menos um teste, e `mvn test` passando.
 
-## 9. Riscos e mitigação
-
-| Risco | Probabilidade | Impacto | Mitigação |
-|-------|---------------|---------|-----------|
-| [...] | Baixa/Média/Alta | Baixo/Médio/Alto | [...] |
-
-## 10. Implantação e rollback
-
-- **Como sobe:** [Ex.: deploy da API no Railway; o Flyway aplica `V[n]` ao subir]
-- **Como desfaz:** [Ex.: nova migração que desfaz a anterior; reverter o deploy]
-- **Observabilidade:** [logs ou alertas novos, ou "nenhuma"]
-
-## 11. Validação manual (quickstart)
-<!-- Passos para alguém confirmar a feature funcionando, sem ler o código (Swagger em /swagger-ui.html ou curl). Detalhe em quickstart.md se precisar. -->
-1. [Passo]
-2. [Passo]
-3. **Esperado:** [resultado]

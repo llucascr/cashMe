@@ -1,6 +1,6 @@
 # Constitution: CashMe Backend
 
-**Versão:** 2.0.1 · **Ratificada em:** 2026-12-13 · **Última alteração:** 2026-12-22
+**Versão:** 3.0.0 · **Ratificada em:** 2026-12-13 · **Última alteração:** 2026-12-28
 
 > Este arquivo é o índice da constitution. Ele guarda só o que é inegociável e a governança;
 > o resto está nos documentos listados abaixo. Cada regra tem um ID (AQ, ADR, VAR, PD, RN, RP, CS)
@@ -10,7 +10,7 @@ Vale para tudo que está em `backend/`; os caminhos citados nestes documentos s�
 
 ## Inegociáveis
 
-1. Nenhum código sem spec e plan aprovados (RP-01).
+1. Nenhum código sem spec e plan aprovados, salvo as mudanças simples da triagem da RP-01.
 2. Testes antes da implementação, com os valores esperados calculados à mão antes dos testes (RP-10).
 3. Uma decisão de arquitetura (ADR) só é quebrada com uma variância registrada.
 
