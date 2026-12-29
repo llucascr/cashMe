@@ -1,7 +1,7 @@
 # Especificação: Compras e Pix no saldo em até poucas horas (ou na hora)
 
 **ID:** 007-compras-na-hora
-**Status:** Em revisão
+**Status:** Aprovada
 **Autor:** Lucas (pedido) · Claude (redação)
 **Criada em:** 2026-12-29
 **Última atualização:** 2026-12-29
@@ -77,7 +77,7 @@ O saldo da tabela Saldos fica quase sempre igual ao do banco. As compras por App
 
 ## 8. Esclarecimentos
 
-- [PRECISA ESCLARECER: o seu cartão do Nubank na Carteira faz débito e crédito? O atalho recebe o nome do cartão, a loja e o valor, mas não se foi débito ou crédito. Proposta: cada nome de cartão do atalho fica ligado a uma conta ou a um cartão do CashMe na tela de perfil, e para o Nubank você escolhe a conta, porque usa no débito.]
+- **Débito ou crédito no atalho (resolvido em 29/12):** o atalho não sabe se foi débito ou crédito. Cada chave do atalho tem um destino fixo, uma conta ou um cartão do CashMe. A chave do Nubank vai para a conta Nubank, porque o Lucas usa o cartão no débito.
 
 ## 9. Fora do escopo
 
