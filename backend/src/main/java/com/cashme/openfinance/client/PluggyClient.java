@@ -22,6 +22,12 @@ public interface PluggyClient {
     /** Remove o item na Pluggy. Um item que não existe mais não é erro. */
     void deleteItem(String itemId);
 
+    /**
+     * Pede à Pluggy que busque o item no banco de novo ({@code PATCH /items/{id}}). Devolve {@code false} quando a Pluggy
+     * recusa por ser cedo demais desde a última atualização (HTTP 409); o resultado chega depois pelo webhook.
+     */
+    boolean updateItem(String itemId);
+
     /** Contas e cartões do item. */
     List<PluggyAccount> listAccounts(String itemId);
 

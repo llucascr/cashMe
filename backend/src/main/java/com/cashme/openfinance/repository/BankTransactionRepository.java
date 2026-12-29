@@ -46,6 +46,8 @@ public interface BankTransactionRepository extends JpaRepository<BankTransaction
 
     List<BankTransaction> findByBankAccountId(UUID bankAccountId);
 
+    List<BankTransaction> findByMovementId(UUID movementId);
+
     /**
      * Lançamentos já vinculados a alguma transação do banco, com o lado (direção): um lançamento não é reconhecido de
      * novo pelo mesmo lado. Linhas [movementId, direction].

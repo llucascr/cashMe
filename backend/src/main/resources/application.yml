@@ -27,6 +27,8 @@ spring:
 
 server:
   port: ${PORT:8080}
+  # atrás do proxy do Railway: usa o X-Forwarded-Proto para o Swagger montar os links com https
+  forward-headers-strategy: framework
 
 cashme:
   jwt:
@@ -50,6 +52,8 @@ cashme:
     process-delay: 10s
     # rotina de reserva que relê todas as conexões, caso um aviso da Pluggy se perca
     resync-interval: 6h
+    # pedidos de atualização ao banco (spec 007): 6 por dia cabem no limite mensal do Open Finance
+    refresh-cron: "0 0 8,11,14,17,20,23 * * *"
     # primeira passada da rotina depois de a API subir
     first-resync: 1m
 

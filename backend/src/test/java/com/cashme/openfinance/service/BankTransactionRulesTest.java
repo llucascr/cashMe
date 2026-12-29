@@ -21,6 +21,7 @@ class BankTransactionRulesTest {
 
     static final ZoneId SP = ZoneId.of("America/Sao_Paulo");
     static final LocalDate CORTE = LocalDate.of(2026, 12, 12);
+    static final LocalDate HOJE = LocalDate.of(2026, 12, 16);
 
     @Test
     void dataDoBancoViraODiaNoFusoDoUsuario() {
@@ -103,9 +104,20 @@ class BankTransactionRulesTest {
     }
 
     @Test
-    void pendenteNoBancoEspera() {
-        // C23
-        BankTransaction t = tx("2026-12-14", BankTxDirection.DEBIT);
+    void pendenteComDataAteHojeJaViraLancamento() {
+        // spec 007, C1: pendente de hoje (16/12) ou de antes segue as regras de sempre
+        BankTransaction hoje = tx("2026-12-16", BankTxDirection.DEBIT);
+        hoje.setBankStatus(BankTxBankStatus.PENDING);
+        assertThat(eligibility(hoje, true)).isNull();
+        BankTransaction ontem = tx("2026-12-15", BankTxDirection.DEBIT);
+        ontem.setBankStatus(BankTxBankStatus.PENDING);
+        assertThat(eligibility(ontem, true)).isNull();
+    }
+
+    @Test
+    void pendenteComDataFuturaEspera() {
+        // spec 007, C4: Pix agendado para 18/12, hoje 16/12
+        BankTransaction t = tx("2026-12-18", BankTxDirection.DEBIT);
         t.setBankStatus(BankTxBankStatus.PENDING);
         assertThat(eligibility(t, true)).isEqualTo(PostingOutcome.WAITING_BANK);
     }
@@ -126,7 +138,7 @@ class BankTransactionRulesTest {
     }
 
     private static PostingOutcome eligibility(BankTransaction t, boolean linked) {
-        return BankTransactionRules.eligibility(t, CORTE, linked);
+        return BankTransactionRules.eligibility(t, CORTE, linked, HOJE);
     }
 
     private static BankTransaction tx(String date, BankTxDirection direction) {

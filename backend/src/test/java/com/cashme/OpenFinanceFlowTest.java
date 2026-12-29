@@ -70,6 +70,8 @@ class OpenFinanceFlowTest {
     WebhookProcessor processor;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    com.cashme.openfinance.service.RefreshService refresh;
 
     String token;
     String userId;
@@ -316,16 +318,23 @@ class OpenFinanceFlowTest {
     }
 
     @Test
-    void pendenteEsperaOBancoLancarEmDefinitivo() throws Exception {
-        // C23
+    void pendenteJaViraLancamentoEAgendadoEspera() throws Exception {
+        // spec 007: pendente de 15/12 entra na hora; Pix agendado para 18/12 espera a data
         String nubank = conta("Nubank", "CHECKING", 100000, "2026-12-01");
         PluggyTransaction pendente = new PluggyTransaction("pd", "acc-1", Instant.parse("2026-12-15T15:00:00Z"),
                 "Mercado", new BigDecimal("-30.00"), "DEBIT", "PENDING", null, null, null);
-        String contaBanco = cenarioConta(new ArrayList<>(List.of(pendente)), nubank);
-        assertThat(outcome(contaBanco, "pd")).isEqualTo("WAITING_BANK");
-        pluggy.transactions.put("acc-1", List.of(tx("pd", "acc-1", "2026-12-15T15:00:00Z", "-30.00", "DEBIT")));
+        PluggyTransaction agendado = new PluggyTransaction("ag", "acc-1", Instant.parse("2026-12-18T15:00:00Z"),
+                "Pix agendado", new BigDecimal("-50.00"), "DEBIT", "PENDING", null, null, null);
+        String contaBanco = cenarioConta(new ArrayList<>(List.of(pendente, agendado)), nubank);
+        assertThat(outcome(contaBanco, "pd")).isEqualTo("POSTED");
+        assertThat(outcome(contaBanco, "ag")).isEqualTo("WAITING_BANK");
+        long lancamentos = contarLancamentos();
+        // o banco liquida a compra: a mesma transação, agora definitiva, não cria outro lançamento
+        pluggy.transactions.put("acc-1", new ArrayList<>(List.of(
+                tx("pd", "acc-1", "2026-12-15T15:00:00Z", "-30.00", "DEBIT"), agendado)));
         sincronizar("item-1");
         assertThat(outcome(contaBanco, "pd")).isEqualTo("POSTED");
+        assertThat(contarLancamentos()).isEqualTo(lancamentos);
     }
 
     @Test
@@ -506,6 +515,26 @@ class OpenFinanceFlowTest {
                 userId)).isZero();
         assertThat(contarLancamentos()).isEqualTo(3);
         assertThat(saldo("2026-12-16")).isEqualTo(saldo);
+    }
+
+    // ---------------------------------------------------------------- spec 007, US-02
+
+    @Test
+    void atualizacaoDoDiaPulaQuemPrecisaReconectarESegueDepoisDeUmaRecusa() throws Exception {
+        pluggy.items.put("item-ok", item("item-ok", userId, "UPDATED"));
+        pluggy.items.put("item-cedo", item("item-cedo", userId, "UPDATED"));
+        pluggy.items.put("item-login", item("item-login", userId, "LOGIN_ERROR"));
+        conectar("item-cedo");
+        conectar("item-ok");
+        conectar("item-login");
+        pluggy.tooSoon.add("item-cedo");
+
+        assertThat(refresh.refreshAll()).isEqualTo(1);
+        assertThat(pluggy.updates).containsExactlyInAnyOrder("item-cedo", "item-ok");
+        // a recusa por ser cedo demais não muda a conexão
+        call(get("/api/open-finance/connections"))
+                .andExpect(jsonPath("$[?(@.connectorName=='Banco Teste' && @.status=='NEEDS_RECONNECT')]").isNotEmpty())
+                .andExpect(jsonPath("$[?(@.status=='ERROR')]").isEmpty());
     }
 
     // ---------------------------------------------------------------- ajudantes

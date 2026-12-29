@@ -79,13 +79,15 @@ public final class BankTransactionRules {
 
     /**
      * Por que a transação de uma conta não pode virar lançamento agora, ou {@code null} se pode. Na ordem: anterior à
-     * data de corte, pendente no banco e conta do banco sem ligação usável. No cartão vale a fatura do banco inteira.
+     * data de corte, pendente no banco com data futura (Pix agendado) e conta do banco sem ligação usável. A pendente
+     * com data até hoje já vira lançamento (spec 007, D-01): o saldo do banco já a descontou. No cartão vale a fatura
+     * do banco inteira.
      */
-    public static PostingOutcome eligibility(BankTransaction t, LocalDate cutoff, boolean linkUsable) {
+    public static PostingOutcome eligibility(BankTransaction t, LocalDate cutoff, boolean linkUsable, LocalDate today) {
         if (t.getOccurredOn().isBefore(cutoff)) {
             return PostingOutcome.BEFORE_CUTOFF;
         }
-        if (t.getBankStatus() == BankTxBankStatus.PENDING) {
+        if (t.getBankStatus() == BankTxBankStatus.PENDING && t.getOccurredOn().isAfter(today)) {
             return PostingOutcome.WAITING_BANK;
         }
         return linkUsable ? null : PostingOutcome.WAITING_LINK;

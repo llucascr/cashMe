@@ -90,6 +90,9 @@ class PluggyCompraSimulacaoTest {
     final Map<String, List<String>> transacoes = new LinkedHashMap<>();
     String token;
     String userId;
+    /** Pedidos de atualização ({@code PATCH /items}) recebidos e se a Pluggy responde 409. */
+    int atualizacoes;
+    boolean cedoDemais;
 
     @BeforeEach
     void sobe() throws Exception {
@@ -97,6 +100,8 @@ class PluggyCompraSimulacaoTest {
         jdbc.update("delete from pluggy_webhook_event");
         jdbc.update("delete from bank_connection");
         transacoes.clear();
+        atualizacoes = 0;
+        cedoDemais = false;
         transacoes.put(CONTA, new ArrayList<>());
         transacoes.put(CARTAO, new ArrayList<>());
         novoUsuario();
@@ -254,6 +259,145 @@ class PluggyCompraSimulacaoTest {
                 Long.class)).isZero();
     }
 
+    // ------------------------------------------------------------------ spec 007: pendente na hora
+
+    @Test
+    @DisplayName("C1 e C2: compra pendente entra na hora e liquidar não cria outro lançamento")
+    void pendenteEntraNaHora() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        registrar();
+        ligarConta(nubank);
+        pendente("p1", "2026-12-16T13:10:00.000Z", "-9.00", "PADARIA");
+        aviso("transactions/created");
+        assertThat(outcome("p1")).isEqualTo("POSTED");
+        assertThat(saldo("2026-12-16")).isEqualTo(99100);
+
+        sumir("p1");
+        compra(CONTA, "p1", "2026-12-16T13:10:00.000Z", "-9.00", "DEBIT", "PADARIA");
+        aviso("transactions/updated");
+        assertThat(outcome("p1")).isEqualTo("POSTED");
+        assertThat(lancamentos()).isEqualTo(1);
+        assertThat(saldo("2026-12-16")).isEqualTo(99100);
+    }
+
+    @Test
+    @DisplayName("C3: compra pendente cancelada some do saldo")
+    void pendenteCanceladaSome() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        registrar();
+        ligarConta(nubank);
+        pendente("p1", "2026-12-16T13:10:00.000Z", "-9.00", "PADARIA");
+        aviso("transactions/created");
+        assertThat(saldo("2026-12-16")).isEqualTo(99100);
+
+        sumir("p1");
+        avisoRemocao("p1");
+        assertThat(lancamentos()).isZero();
+        assertThat(saldo("2026-12-16")).isEqualTo(100000);
+    }
+
+    @Test
+    @DisplayName("C5: pendente reconhecida e depois cancelada deixa o lançamento que já existia")
+    void canceladaNaoApagaOQueJaExistia() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        call(post("/api/movements"), """
+                {"kind":"EXPENSE","status":"DONE","amountCents":900,"occurredOn":"2026-12-16","accountId":"%s"}"""
+                .formatted(nubank)).andExpect(status().isCreated());
+        registrar();
+        ligarConta(nubank);
+        pendente("p1", "2026-12-16T13:10:00.000Z", "-9.00", "PADARIA");
+        aviso("transactions/created");
+        assertThat(outcome("p1")).isEqualTo("MATCHED");
+
+        sumir("p1");
+        avisoRemocao("p1");
+        assertThat(lancamentos()).isEqualTo(1);
+        assertThat(saldo("2026-12-16")).isEqualTo(99100);
+    }
+
+    @Test
+    @DisplayName("C6: pendente trocada pela definitiva com outro id fica um lançamento só")
+    void pendenteTrocadaPorOutroId() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        registrar();
+        ligarConta(nubank);
+        pendente("p1", "2026-12-16T13:10:00.000Z", "-9.00", "PADARIA");
+        aviso("transactions/created");
+
+        // o usuário muda a descrição do lançamento criado pela pendente
+        String m1 = jdbc.queryForObject("select movement_id::text from bank_transaction where pluggy_transaction_id = 'p1'",
+                String.class);
+        jdbc.update("update movement set description = 'Pão de queijo', updated_at = created_at + interval '1 minute' "
+                + "where id = ?::uuid", m1);
+
+        // o banco troca a pendente pela definitiva, sem aviso de remoção
+        sumir("p1");
+        compra(CONTA, "d1", "2026-12-16T13:10:00.000Z", "-9.00", "DEBIT", "PADARIA");
+        aviso("transactions/created");
+        assertThat(jdbc.queryForObject("select count(*) from bank_transaction where pluggy_transaction_id = 'p1'",
+                Long.class)).isZero();
+        assertThat(outcome("d1")).isEqualTo("POSTED");
+        assertThat(lancamentos()).isEqualTo(1);
+        assertThat(saldo("2026-12-16")).isEqualTo(99100);
+        // a definitiva herdou o lançamento, com o que o usuário mudou
+        assertThat(jdbc.queryForObject("select movement_id::text from bank_transaction where pluggy_transaction_id = 'd1'",
+                String.class)).isEqualTo(m1);
+        assertThat(jdbc.queryForObject("select description from movement where id = ?::uuid", String.class, m1))
+                .isEqualTo("Pão de queijo");
+    }
+
+    @Test
+    @DisplayName("pendente liquidada por outro valor: o lançamento acompanha o banco")
+    void pendenteLiquidadaPorOutroValor() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        registrar();
+        ligarConta(nubank);
+        pendente("p1", "2026-12-16T13:10:00.000Z", "-9.00", "POSTO");
+        aviso("transactions/created");
+        assertThat(saldo("2026-12-16")).isEqualTo(99100);
+
+        sumir("p1");
+        compra(CONTA, "p1", "2026-12-16T13:10:00.000Z", "-9.50", "DEBIT", "POSTO");
+        aviso("transactions/updated");
+        assertThat(lancamentos()).isEqualTo(1);
+        assertThat(saldo("2026-12-16")).isEqualTo(99050); // 1.000,00 - 9,50
+        // já liquidada, ela não é mais tratada como pendente que some
+        assertThat(jdbc.queryForObject("select bank_status from bank_transaction where pluggy_transaction_id = 'p1'",
+                String.class)).isEqualTo("POSTED");
+    }
+
+    @Test
+    @DisplayName("C8: compra do atalho do iPhone é reconhecida quando chega pela Pluggy")
+    void compraDoAtalhoEReconhecidaPelaPluggy() throws Exception {
+        String nubank = conta("Nubank", 100000);
+        registrar();
+        ligarConta(nubank);
+        String res = call(post("/api/shortcut-keys"), "{\"name\":\"Nubank\",\"accountId\":\"%s\"}"
+                .formatted(nubank)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        mvc.perform(post("/api/shortcut/purchases").header("X-CashMe-Key", (String) JsonPath.read(res, "$.key"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amount\":\"R$ 14,90\",\"merchant\":\"Padaria\",\"card\":\"Nubank\"}"))
+                .andExpect(status().isOk());
+        assertThat(saldo("2026-12-16")).isEqualTo(98510);
+
+        pendente("p1", "2026-12-16T13:20:00.000Z", "-14.90", "PADARIA PAO QUENTE");
+        aviso("transactions/created");
+        assertThat(outcome("p1")).isEqualTo("MATCHED");
+        assertThat(lancamentos()).isEqualTo(1);
+        assertThat(saldo("2026-12-16")).isEqualTo(98510);
+    }
+
+    // ------------------------------------------------------------------ spec 007: atualização pedida
+
+    @Test
+    @DisplayName("pedir a atualização: 200 é aceita e 409 (cedo demais) não é erro")
+    void pedirAtualizacao() throws Exception {
+        assertThat(fake.delegate.updateItem(ITEM)).isTrue();
+        cedoDemais = true;
+        assertThat(fake.delegate.updateItem(ITEM)).isFalse();
+        assertThat(atualizacoes).isEqualTo(2);
+    }
+
     // ------------------------------------------------------------------ Pluggy simulada
 
     private void responde(HttpExchange ex) throws IOException {
@@ -264,6 +408,14 @@ class PluggyCompraSimulacaoTest {
             body = "{\"apiKey\":\"api-key-simulada\"}";
         } else if (!"api-key-simulada".equals(ex.getRequestHeaders().getFirst("X-API-KEY"))) {
             send(ex, 403, "{\"message\":\"Forbidden\"}");
+            return;
+        } else if (path.equals("/items/" + ITEM) && ex.getRequestMethod().equals("PATCH")) {
+            atualizacoes++;
+            if (cedoDemais) {
+                send(ex, 409, "{\"code\":409,\"message\":\"CLIENT_IS_UPDATING_BEFORE_ALLOWED_FREQUENCY\"}");
+            } else {
+                send(ex, 200, "{\"id\":\"" + ITEM + "\",\"status\":\"UPDATING\"}");
+            }
             return;
         } else if (path.equals("/items/" + ITEM)) {
             body = """
@@ -319,6 +471,21 @@ class PluggyCompraSimulacaoTest {
 
     /** Uma transação no JSON da Pluggy (campos de {@code GET /v2/transactions}). */
     private void compra(String account, String id, String date, String amount, String type, String description) {
+        transacao(account, id, date, amount, type, description, "POSTED");
+    }
+
+    /** Uma compra no débito que o banco ainda mostra como pendente. */
+    private void pendente(String id, String date, String amount, String description) {
+        transacao(CONTA, id, date, amount, "DEBIT", description, "PENDING");
+    }
+
+    /** A transação deixa de vir da Pluggy. */
+    private void sumir(String id) {
+        transacoes.values().forEach(list -> list.removeIf(json -> json.contains("\"id\":\"" + id + "\"")));
+    }
+
+    private void transacao(String account, String id, String date, String amount, String type, String description,
+            String status) {
         String meta = account.equals(CARTAO)
                 ? ",\"creditCardMetadata\":{\"installmentNumber\":1,\"totalInstallments\":1,\"totalAmount\":"
                         + amount + ",\"purchaseDate\":\"" + date + "\",\"payeeMCC\":5411}"
@@ -327,9 +494,9 @@ class PluggyCompraSimulacaoTest {
                 {"id":"%s","createdAt":"2026-12-16T14:40:00.000Z","updatedAt":"2026-12-16T14:40:00.000Z",
                 "description":"%s","descriptionRaw":"%s","currencyCode":"BRL","amount":%s,
                 "amountInAccountCurrency":null,"date":"%s","balance":null,"category":"Groceries",
-                "categoryId":"07010000","accountId":"%s","providerCode":null,"status":"POSTED",
+                "categoryId":"07010000","accountId":"%s","providerCode":null,"status":"%s",
                 "paymentData":null,"type":"%s","operationType":"COMPRA_CARTAO","merchant":null,"providerId":null%s}"""
-                .formatted(id, description, description, amount, date, account, type, meta));
+                .formatted(id, description, description, amount, date, account, status, type, meta));
     }
 
     // ------------------------------------------------------------------ ajudantes
@@ -344,6 +511,20 @@ class PluggyCompraSimulacaoTest {
         String falha = jdbc.query("select last_error from pluggy_webhook_event where status = 'FAILED' limit 1",
                 rs -> rs.next() ? rs.getString(1) : null);
         assertThat(falha).as("aviso da Pluggy falhou no processamento").isNull();
+    }
+
+    private void avisoRemocao(String... ids) throws Exception {
+        String lista = String.join("\",\"", ids);
+        mvc.perform(post("/api/webhooks/pluggy").header("X-Webhook-Secret", SECRET)
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"event":"transactions/deleted","eventId":"%s","clientId":"teste-client-id","itemId":"%s",
+                        "transactionIds":["%s"]}""".formatted(UUID.randomUUID(), ITEM, lista)))
+                .andExpect(status().isOk());
+        processor.processPending();
+    }
+
+    private long lancamentos() {
+        return jdbc.queryForObject("select count(*) from movement where user_id = ?::uuid", Long.class, userId);
     }
 
     private ResultActions registrar() throws Exception {

@@ -43,6 +43,7 @@ import com.cashme.openfinance.repository.BankTransactionRepository;
 import com.cashme.openfinance.service.MovementMatcher.Candidate;
 import com.cashme.openfinance.service.MovementMatcher.Mode;
 import com.cashme.openfinance.service.MovementMatcher.Target;
+import com.cashme.user.service.UserService;
 
 /**
  * Lançamento automático nas contas (US-04); os cartões ficam com o {@link BankInvoiceService}. Cada transação do banco que pode virar lançamento é reconhecida como um lançamento
@@ -66,13 +67,15 @@ public class AutoPostingService {
     private final MovementRepository movements;
     private final MovementService movementService;
     private final InvoiceService invoiceService;
+    private final UserService users;
     private final BankInvoiceService bankInvoices;
 
     public AutoPostingService(BankTransactionRepository bankTransactions, BankAccountRepository bankAccounts,
             BankConnectionRepository connections, AccountRepository accounts, CreditCardRepository cards,
             InvoiceRepository invoices, MovementRepository movements, MovementService movementService,
-            InvoiceService invoiceService, BankInvoiceService bankInvoices) {
+            InvoiceService invoiceService, BankInvoiceService bankInvoices, UserService users) {
         this.bankInvoices = bankInvoices;
+        this.users = users;
         this.bankTransactions = bankTransactions;
         this.bankAccounts = bankAccounts;
         this.connections = connections;
@@ -108,8 +111,11 @@ public class AutoPostingService {
         private int posted;
         private int matched;
 
+        private final LocalDate today;
+
         Run(UUID userId) {
             this.userId = userId;
+            this.today = users.today(userId);
         }
 
         void execute() {
@@ -148,7 +154,7 @@ public class AutoPostingService {
             BankAccount a = bankAccountById.get(t.getBankAccountId());
             LocalDate cutoff = cutoffByConnection.get(a.getConnectionId());
             boolean linkUsable = linkedAccount(a).filter(acc -> !acc.isArchived()).isPresent();
-            return BankTransactionRules.eligibility(t, cutoff, linkUsable);
+            return BankTransactionRules.eligibility(t, cutoff, linkUsable, today);
         }
 
         private void post(BankTransaction t) {
