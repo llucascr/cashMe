@@ -70,6 +70,8 @@ class OpenFinanceFlowTest {
     WebhookProcessor processor;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    com.cashme.openfinance.service.RefreshService refresh;
 
     String token;
     String userId;
@@ -513,6 +515,26 @@ class OpenFinanceFlowTest {
                 userId)).isZero();
         assertThat(contarLancamentos()).isEqualTo(3);
         assertThat(saldo("2026-12-16")).isEqualTo(saldo);
+    }
+
+    // ---------------------------------------------------------------- spec 007, US-02
+
+    @Test
+    void atualizacaoDoDiaPulaQuemPrecisaReconectarESegueDepoisDeUmaRecusa() throws Exception {
+        pluggy.items.put("item-ok", item("item-ok", userId, "UPDATED"));
+        pluggy.items.put("item-cedo", item("item-cedo", userId, "UPDATED"));
+        pluggy.items.put("item-login", item("item-login", userId, "LOGIN_ERROR"));
+        conectar("item-cedo");
+        conectar("item-ok");
+        conectar("item-login");
+        pluggy.tooSoon.add("item-cedo");
+
+        assertThat(refresh.refreshAll()).isEqualTo(1);
+        assertThat(pluggy.updates).containsExactlyInAnyOrder("item-cedo", "item-ok");
+        // a recusa por ser cedo demais não muda a conexão
+        call(get("/api/open-finance/connections"))
+                .andExpect(jsonPath("$[?(@.connectorName=='Banco Teste' && @.status=='NEEDS_RECONNECT')]").isNotEmpty())
+                .andExpect(jsonPath("$[?(@.status=='ERROR')]").isEmpty());
     }
 
     // ---------------------------------------------------------------- ajudantes

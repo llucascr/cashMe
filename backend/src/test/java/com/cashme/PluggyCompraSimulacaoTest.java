@@ -90,6 +90,9 @@ class PluggyCompraSimulacaoTest {
     final Map<String, List<String>> transacoes = new LinkedHashMap<>();
     String token;
     String userId;
+    /** Pedidos de atualização ({@code PATCH /items}) recebidos e se a Pluggy responde 409. */
+    int atualizacoes;
+    boolean cedoDemais;
 
     @BeforeEach
     void sobe() throws Exception {
@@ -97,6 +100,8 @@ class PluggyCompraSimulacaoTest {
         jdbc.update("delete from pluggy_webhook_event");
         jdbc.update("delete from bank_connection");
         transacoes.clear();
+        atualizacoes = 0;
+        cedoDemais = false;
         transacoes.put(CONTA, new ArrayList<>());
         transacoes.put(CARTAO, new ArrayList<>());
         novoUsuario();
@@ -330,6 +335,17 @@ class PluggyCompraSimulacaoTest {
         assertThat(saldo("2026-12-16")).isEqualTo(99100);
     }
 
+    // ------------------------------------------------------------------ spec 007: atualização pedida
+
+    @Test
+    @DisplayName("pedir a atualização: 200 é aceita e 409 (cedo demais) não é erro")
+    void pedirAtualizacao() throws Exception {
+        assertThat(fake.delegate.updateItem(ITEM)).isTrue();
+        cedoDemais = true;
+        assertThat(fake.delegate.updateItem(ITEM)).isFalse();
+        assertThat(atualizacoes).isEqualTo(2);
+    }
+
     // ------------------------------------------------------------------ Pluggy simulada
 
     private void responde(HttpExchange ex) throws IOException {
@@ -340,6 +356,14 @@ class PluggyCompraSimulacaoTest {
             body = "{\"apiKey\":\"api-key-simulada\"}";
         } else if (!"api-key-simulada".equals(ex.getRequestHeaders().getFirst("X-API-KEY"))) {
             send(ex, 403, "{\"message\":\"Forbidden\"}");
+            return;
+        } else if (path.equals("/items/" + ITEM) && ex.getRequestMethod().equals("PATCH")) {
+            atualizacoes++;
+            if (cedoDemais) {
+                send(ex, 409, "{\"code\":409,\"message\":\"CLIENT_IS_UPDATING_BEFORE_ALLOWED_FREQUENCY\"}");
+            } else {
+                send(ex, 200, "{\"id\":\"" + ITEM + "\",\"status\":\"UPDATING\"}");
+            }
             return;
         } else if (path.equals("/items/" + ITEM)) {
             body = """

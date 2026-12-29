@@ -1,6 +1,7 @@
 package com.cashme.openfinance.client;
 
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -11,7 +12,7 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -37,8 +38,9 @@ public class PluggyHttpClient implements PluggyClient {
     public PluggyHttpClient(PluggyProperties props, Clock clock) {
         this.props = props;
         this.clock = clock;
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(10));
+        // o cliente do JDK, porque o HttpURLConnection não faz PATCH (atualização do item, spec 007)
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
         factory.setReadTimeout(Duration.ofSeconds(30));
         this.http = RestClient.builder().baseUrl(baseUrl()).requestFactory(factory).build();
     }
@@ -70,6 +72,22 @@ public class PluggyHttpClient implements PluggyClient {
             if (e.getStatusCode().value() != HttpStatus.NOT_FOUND.value()) {
                 throw new PluggyException("Pluggy recusou a remoção do item: HTTP " + e.getStatusCode().value(), e);
             }
+        } catch (RestClientException e) {
+            throw new PluggyException("Falha ao falar com a Pluggy", e);
+        }
+    }
+
+    @Override
+    public boolean updateItem(String itemId) {
+        try {
+            http.patch().uri("/items/{id}", itemId).header("X-API-KEY", apiKey())
+                    .contentType(MediaType.APPLICATION_JSON).body(Map.of()).retrieve().toBodilessEntity();
+            return true;
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == HttpStatus.CONFLICT.value()) {
+                return false;
+            }
+            throw new PluggyException("Pluggy recusou a atualização do item: HTTP " + e.getStatusCode().value(), e);
         } catch (RestClientException e) {
             throw new PluggyException("Falha ao falar com a Pluggy", e);
         }

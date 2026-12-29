@@ -29,6 +29,10 @@ public class FakePluggyClient implements PluggyClient {
     public final Map<String, List<PluggyTransaction>> transactions = new LinkedHashMap<>();
     public final Map<String, List<PluggyBill>> bills = new LinkedHashMap<>();
     public final Set<String> deleted = new HashSet<>();
+    /** Itens com atualização pedida, em ordem. */
+    public final List<String> updates = new ArrayList<>();
+    /** Itens para os quais a Pluggy responde 409 (cedo demais). */
+    public final Set<String> tooSoon = new HashSet<>();
     public boolean failing;
     /** Quando preenchido, as chamadas vão para ele (o cliente HTTP de verdade contra uma Pluggy simulada). */
     public PluggyClient delegate;
@@ -40,6 +44,8 @@ public class FakePluggyClient implements PluggyClient {
         transactions.clear();
         bills.clear();
         deleted.clear();
+        updates.clear();
+        tooSoon.clear();
         failing = false;
         delegate = null;
     }
@@ -72,6 +78,16 @@ public class FakePluggyClient implements PluggyClient {
         failIfNeeded();
         deleted.add(itemId);
         items.remove(itemId);
+    }
+
+    @Override
+    public synchronized boolean updateItem(String itemId) {
+        if (delegate != null) {
+            return delegate.updateItem(itemId);
+        }
+        failIfNeeded();
+        updates.add(itemId);
+        return !tooSoon.contains(itemId);
     }
 
     @Override
